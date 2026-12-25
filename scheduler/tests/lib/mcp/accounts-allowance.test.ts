@@ -1,3 +1,6 @@
+jest.mock("@/lib/engagement", () => ({
+  engagementPlatforms: async () => ["x", "twitter", "linkedin", "facebook", "instagram"],
+}));
 import { getBillingStatus } from "@/lib/billing/subscriptions";
 import { listAccounts, listAccountsOutputSchema } from "@/lib/mcp/tools/accounts";
 import { prisma } from "@/lib/prisma";
@@ -54,6 +57,15 @@ it("does not show an old trial cap after upgrading", async () => {
   });
   const result = await listAccounts("user");
   expect(result.accounts.every((account) => account.trialAllowance === undefined)).toBe(true);
+});
+
+it("advertises paid X lookup in team discovery only with explicit author access", async () => {
+  const viewer = await listAccounts("owner", "team", { canEdit: false });
+  const author = await listAccounts("owner", "team", { canEdit: true });
+  const savedPost = await listAccounts("owner", "team");
+  expect(viewer.accounts[0].canLookupXUsers).toBe(false);
+  expect(author.accounts[0].canLookupXUsers).toBe(true);
+  expect(savedPost.accounts[0]).not.toHaveProperty("outboundMentionsEnabled");
 });
 
 it("returns a connection URL only when the authenticated user has no social accounts", async () => {

@@ -242,6 +242,7 @@ it.each([modernRequest, legacyRequest])(
           feature !== Feature.SOCIAL_INBOX &&
           feature !== Feature.TEAM_WORKSPACES &&
           feature !== Feature.FEED &&
+          feature !== Feature.ENGAGEMENT_ADVANCED &&
           feature !== Feature.BIGBANG,
       );
     const toolResponse = await POST(request("tools/list"));
@@ -366,7 +367,7 @@ it("returns the shared team screen only to the app and respects missing membersh
     );
   jest
     .mocked(readWorkspace)
-    .mockResolvedValueOnce({ name: "Team fixture" } as never)
+    .mockResolvedValueOnce({ name: "Team fixture", creatorId: "owner", accounts: [{ platform: "x" }] } as never)
     .mockRejectedValueOnce(new NotFoundError());
 
   const response = await POST(modernRequest("tools/list"));
@@ -385,7 +386,7 @@ it("returns the shared team screen only to the app and respects missing membersh
   const result = await callTool("get_simplepost_team_workspace", { workspaceId: "team-a" });
   expect(result.structuredContent).toEqual({ ready: true });
   expect(JSON.stringify(result.content)).not.toContain("Team fixture");
-  expect(result._meta).toMatchObject({ name: "Team fixture" });
+  expect(result._meta).toMatchObject({ name: "Team fixture", accounts: [{ platform: "x" }] });
   expect(readWorkspace).toHaveBeenCalledWith(actor, "team-a");
   expect(await callTool("get_simplepost_team_workspace", { workspaceId: "team-b" })).toMatchObject({ isError: true });
 });

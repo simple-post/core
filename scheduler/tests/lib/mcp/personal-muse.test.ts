@@ -38,6 +38,7 @@ function register(
   jest.mocked(registerAppTool).mockClear();
   registerTools(new McpServer({ name: "offline-muse-review", version: "1" }), {
     userId: "offline-muse-review",
+    engagementPlatforms: ["facebook"],
     scope,
     pluginExtensionsEnabled: extensions,
     videoEditorEnabled: videoEditor,
@@ -149,7 +150,7 @@ it("exports the actual registered schemas for every entitlement profile without 
     }));
   for (const profile of profiles) {
     expect(profile.tools).toHaveLength(
-      16 + (profile.profile.startsWith("extensions") ? 15 : 0) + (profile.profile.includes("analytics") ? 5 : 0),
+      17 + (profile.profile.startsWith("extensions") ? 15 : 0) + (profile.profile.includes("analytics") ? 5 : 0),
     );
     const validation = profile.tools.find((tool) => tool.name === "validate_post")!;
     if (profile.profile.includes("fitting")) expect(validation.inputSchema).toHaveProperty("properties.imageFit");

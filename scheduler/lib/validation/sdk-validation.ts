@@ -18,6 +18,7 @@ import { serverMessage } from "@/lib/i18n/server";
 import { mediaSourceExpiredError } from "@/lib/mcp/tool-errors";
 import { recordFittedSource } from "@/lib/media-library/usage";
 import { localSeriesStorage } from "@/lib/media-series/local-storage";
+import { assertMentionAccess } from "@/lib/outbound-mentions";
 import { assertInstagramPublishingAccess } from "@/lib/posting/instagram-publishing-access";
 import { prisma } from "@/lib/prisma";
 import { decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
@@ -72,6 +73,7 @@ export async function validatePostForAccounts(params: {
       id: { in: params.accountIds },
     },
   });
+  await assertMentionAccess(params.userId, accounts, params.accountOptions);
   await assertInstagramPublishingAccess(
     params.userId,
     accounts,

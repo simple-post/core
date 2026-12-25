@@ -669,6 +669,7 @@ describe("non-member isolation", () => {
     inspect_posts: {},
     list_social_monitors: {},
     manage_social_monitor: { action: "list" },
+    lookup_mention_candidates: { accountId, query: "alex", mode: "exact" },
   });
 
   it("covers every tool that accepts a workspaceId", async () => {

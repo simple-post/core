@@ -12,6 +12,13 @@ export const MCP_TOOL_ANNOTATIONS = {
     idempotentHint: true,
     openWorldHint: false,
   },
+  lookup_mention_candidates: {
+    title: "Find people and Pages to tag",
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
+  },
   get_tiktok_creator_info: {
     title: "Get TikTok creator posting settings",
     readOnlyHint: true,

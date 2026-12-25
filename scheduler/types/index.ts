@@ -234,6 +234,11 @@ export interface PlatformOptions {
 }
 
 export interface ConnectedAccount {
+  outboundMentionsEnabled?: boolean;
+  canLookupXUsers?: boolean;
+  canSearchMentionFollowers?: boolean;
+  canSearchFacebookPages?: boolean;
+  canLookupInstagramHandles?: boolean;
   id: string;
   userId: string;
   platform: string;

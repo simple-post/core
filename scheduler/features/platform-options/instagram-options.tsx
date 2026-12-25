@@ -31,6 +31,7 @@ export function InstagramOptions({
   options,
   viaFacebook,
   advanced = false,
+  peopleTags = false,
   onChange,
 }: {
   accountId: string;
@@ -38,6 +39,8 @@ export function InstagramOptions({
   options: AccountOptionsMap[string];
   viaFacebook: boolean;
   advanced?: boolean;
+  /** The people tags editor replaces the basic collaborator and photo tag fields. */
+  peopleTags?: boolean;
   onChange: (updates: Record<string, unknown>) => void;
 }) {
   const { copy } = useUiCopy();
@@ -61,29 +64,31 @@ export function InstagramOptions({
 
   return (
     <div className="space-y-4">
-      <div>
-        <Label htmlFor={`${accountId}-collaborators`} className="text-sm text-muted-foreground">
-          {copy("Collaborators")}
-        </Label>
-        <Input
-          id={`${accountId}-collaborators`}
-          value={collaborators}
-          placeholder={copy("username, another.account")}
-          onChange={(event) => {
-            const names = event.target.value
-              .split(",")
-              .map((name) => name.trim())
-              .filter(Boolean);
-            onChange({ collaborators: names.length > 0 ? names : undefined });
-          }}
-          className="mt-1 border-border"
-        />
-        <p className="mt-1 text-xs text-muted-foreground">
-          {storyOnly
-            ? copy("Stories cannot invite collaborators. Choose Feed only, Reel only, or both.")
-            : copy("Invite up to 3 Instagram usernames. Stories published alongside this post do not include them.")}
-        </p>
-      </div>
+      {!peopleTags && (
+        <div>
+          <Label htmlFor={`${accountId}-collaborators`} className="text-sm text-muted-foreground">
+            {copy("Collaborators")}
+          </Label>
+          <Input
+            id={`${accountId}-collaborators`}
+            value={collaborators}
+            placeholder={copy("username, another.account")}
+            onChange={(event) => {
+              const names = event.target.value
+                .split(",")
+                .map((name) => name.trim())
+                .filter(Boolean);
+              onChange({ collaborators: names.length > 0 ? names : undefined });
+            }}
+            className="mt-1 border-border"
+          />
+          <p className="mt-1 text-xs text-muted-foreground">
+            {storyOnly
+              ? copy("Stories cannot invite collaborators. Choose Feed only, Reel only, or both.")
+              : copy("Invite up to 3 Instagram usernames. Stories published alongside this post do not include them.")}
+          </p>
+        </div>
+      )}
 
       {advanced && (
         <div>
@@ -109,81 +114,83 @@ export function InstagramOptions({
         </div>
       )}
 
-      <div className="space-y-2">
-        <div>
-          <p className="text-sm text-muted-foreground">{copy("Photo tags")}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {copy(
-              "Tag public accounts. Feed photos need a position from the top left, between 0 and 1. Stories can omit it. Reels use the username only.",
-            )}
-          </p>
-        </div>
-        {tags.map((tag, index) => (
-          <div key={index} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_5rem_5rem_auto]">
-            {photos.length > 1 ? (
-              <Select
-                value={tag.mediaIndex === undefined ? String(photos[0]?.index ?? 0) : String(tag.mediaIndex)}
-                onValueChange={(value) => updateTag(index, { mediaIndex: Number(value) })}>
-                <SelectTrigger aria-label={copy("Tagged photo")} className="border-border sm:col-span-4">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {photos.map((photo, photoNumber) => (
-                    <SelectItem key={photo.index} value={String(photo.index)}>
-                      {copy("Photo {{number}}", { number: photoNumber + 1 })}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : null}
-            <Input
-              aria-label={copy("Username")}
-              value={tag.username ?? ""}
-              placeholder={copy("username")}
-              onChange={(event) => updateTag(index, { username: event.target.value })}
-              className="border-border"
-            />
-            {!video && (
-              <>
-                <PositionInput
-                  label={copy("Horizontal position")}
-                  value={tag.x}
-                  change={(x) => updateTag(index, { x })}
-                />
-                <PositionInput
-                  label={copy("Vertical position")}
-                  value={tag.y}
-                  change={(y) => updateTag(index, { y })}
-                />
-              </>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const next = tags.filter((_, tagIndex) => tagIndex !== index);
-                onChange({ userTags: next.length > 0 ? next : undefined });
-              }}>
-              {copy("Remove")}
-            </Button>
+      {!peopleTags && (
+        <div className="space-y-2">
+          <div>
+            <p className="text-sm text-muted-foreground">{copy("Photo tags")}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {copy(
+                "Tag public accounts. Feed photos need a position from the top left, between 0 and 1. Stories can omit it. Reels use the username only.",
+              )}
+            </p>
           </div>
-        ))}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() =>
-            onChange({
-              userTags: [
-                ...tags,
-                { username: "", ...(photos.length > 1 ? { mediaIndex: photos[0]?.index ?? 0 } : {}) },
-              ],
-            })
-          }>
-          {copy("Add tag")}
-        </Button>
-      </div>
+          {tags.map((tag, index) => (
+            <div key={index} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_5rem_5rem_auto]">
+              {photos.length > 1 ? (
+                <Select
+                  value={tag.mediaIndex === undefined ? String(photos[0]?.index ?? 0) : String(tag.mediaIndex)}
+                  onValueChange={(value) => updateTag(index, { mediaIndex: Number(value) })}>
+                  <SelectTrigger aria-label={copy("Tagged photo")} className="border-border sm:col-span-4">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {photos.map((photo, photoNumber) => (
+                      <SelectItem key={photo.index} value={String(photo.index)}>
+                        {copy("Photo {{number}}", { number: photoNumber + 1 })}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : null}
+              <Input
+                aria-label={copy("Username")}
+                value={tag.username ?? ""}
+                placeholder={copy("username")}
+                onChange={(event) => updateTag(index, { username: event.target.value })}
+                className="border-border"
+              />
+              {!video && (
+                <>
+                  <PositionInput
+                    label={copy("Horizontal position")}
+                    value={tag.x}
+                    change={(x) => updateTag(index, { x })}
+                  />
+                  <PositionInput
+                    label={copy("Vertical position")}
+                    value={tag.y}
+                    change={(y) => updateTag(index, { y })}
+                  />
+                </>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const next = tags.filter((_, tagIndex) => tagIndex !== index);
+                  onChange({ userTags: next.length > 0 ? next : undefined });
+                }}>
+                {copy("Remove")}
+              </Button>
+            </div>
+          ))}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              onChange({
+                userTags: [
+                  ...tags,
+                  { username: "", ...(photos.length > 1 ? { mediaIndex: photos[0]?.index ?? 0 } : {}) },
+                ],
+              })
+            }>
+            {copy("Add tag")}
+          </Button>
+        </div>
+      )}
 
       {video ||
       settings.shareToFeed !== undefined ||

@@ -51,7 +51,7 @@ const publishers: Record<
 function buildContent(message: string, mediaFiles: MediaFile[]): Content {
   const media: Media[] = mediaFiles.map((file) => {
     if (file.type === "image") {
-      return { type: "image", url: file.url, size: file.size, contentType: file.contentType };
+      return { type: "image", id: file.id, url: file.url, size: file.size, contentType: file.contentType };
     }
     if (file.type === "document") {
       return {
@@ -65,6 +65,7 @@ function buildContent(message: string, mediaFiles: MediaFile[]): Content {
     }
     return {
       type: "video",
+      id: file.id,
       url: file.url,
       size: file.size,
       contentType: file.contentType,
@@ -178,11 +179,9 @@ export async function validatePostForAccounts(params: {
     const warnings: ValidationResult["warnings"] = [];
 
     for (const { field, content } of segments) {
-      const validation = validateContentForPlatform(
-        account.platform,
-        content,
-        buildPostOptions(account, params.accountOptions)
-      );
+      const options = buildPostOptions(account, params.accountOptions);
+      if (field !== "text" && options.x) delete options.x.taggedUserIds;
+      const validation = validateContentForPlatform(account.platform, content, options);
       const withMeta = (issue: ValidationResult["errors"][number]) => ({
         ...issue,
         field: issue.field === "text" ? field : `${field}.${issue.field}`,

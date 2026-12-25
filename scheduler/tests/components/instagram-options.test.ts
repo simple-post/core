@@ -37,3 +37,10 @@ it("restores the advanced options and Page searches with explicit access", () =>
   expect(screen.getByLabelText("Search products")).toBeTruthy();
   expect(screen.getByLabelText("Instagram username")).toBeTruthy();
 });
+
+it("hides the basic people fields only when the people tags editor replaces them", () => {
+  render(createElement(InstagramOptions, { ...props, viaFacebook: false, peopleTags: true }));
+  expect(screen.queryByLabelText("Collaborators")).toBeNull();
+  expect(screen.queryByText("Photo tags")).toBeNull();
+  expect(screen.getByLabelText("Label this post as AI-generated")).toBeTruthy();
+});

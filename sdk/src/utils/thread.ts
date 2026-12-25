@@ -15,7 +15,7 @@ export interface ThreadChainState {
  * existing per-platform options for the account, not used standalone.
  */
 export type ReplyOverlay =
-  | { platform: "x"; options: { replyToId: string } }
+  | { platform: "x"; options: { replyToId: string; taggedUserIds?: undefined } }
   | { platform: "bluesky"; options: { replyTo: { root: BlueskyPostRef; parent: BlueskyPostRef } } }
   | { platform: "threads"; options: { replyToId: string } }
   | { platform: "telegram"; options: { replyTo: string } };
@@ -29,7 +29,7 @@ export function buildReplyOverlay(platform: Platform | string, chain: ThreadChai
   switch (platform) {
     case "x": {
       if (!chain.parentPostId) return undefined;
-      return { platform: "x", options: { replyToId: chain.parentPostId } };
+      return { platform: "x", options: { replyToId: chain.parentPostId, taggedUserIds: undefined } };
     }
     case "threads": {
       if (!chain.parentPostId) return undefined;

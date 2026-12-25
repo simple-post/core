@@ -61,6 +61,7 @@ describe("ChatGPT app submission metadata", () => {
       "prepare_post_video_upload",
       "whats_new",
       "submit_feedback",
+      "lookup_mention_candidates",
     ]);
     const submittedToolNames = knownToolNames.filter((name) => !pendingSubmission.has(name));
     expect(Object.keys(submission.tools).sort()).toEqual([...submittedToolNames].sort());

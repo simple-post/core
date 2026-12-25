@@ -99,6 +99,11 @@ export function registerMeasuredTool(
         async () => {
           if (
             context.readOnly &&
+            !(
+              name === "lookup_mention_candidates" &&
+              context.teamOnly &&
+              (input as { workspaceId?: string }).workspaceId
+            ) &&
             !PHOTO_VIDEO_TOOLS.has(name) &&
             (context.teamOnly || context.videoOnly || !PERSONAL_TRIAL_READS.has(name)) &&
             (!SAVED_DATA_TOOLS.has(name) || (name === "show_post_preview" && !(input as { postId?: string }).postId))

@@ -1,5 +1,6 @@
 import { assertHasConnectedAccounts } from "@/lib/mcp/connect-guidance";
 import { prisma } from "@/lib/prisma";
+import { youtubeUnsupported } from "@/lib/youtube/api-access";
 
 import type { AccountOptionsMap } from "@simple-post/sdk";
 
@@ -22,6 +23,7 @@ export async function resolveMcpAccountOptions(
     where: { userId, workspaceId: null, id: { in: accountIds } },
     select: { id: true, platform: true },
   });
+  if (accounts.some((account) => account.platform === "youtube")) youtubeUnsupported();
   if (accounts.length === 0) await assertHasConnectedAccounts(userId);
   let resolved = accountOptions;
   for (const account of accounts) {

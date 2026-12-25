@@ -37,6 +37,7 @@ export interface ValidationResult {
 export interface PlatformValidationRules {
   text?: {
     maxLength?: number; // text-only posts
+    maxUniqueLinks?: number; // per post, including each reply in a thread
     /** Classic short-post length (e.g. X 280); UI may show this until text exceeds it when maxLength is higher. */
     standardMaxLength?: number;
     maxCaptionLength?: number; // captions when media is attached

@@ -106,7 +106,7 @@ interface PostDraftContextValue extends PostDraftState {
   clearRecoveryDraft: () => void;
 }
 
-const DEFAULT_DRAFT: PostDraftState = {
+export const DEFAULT_DRAFT: PostDraftState = {
   message: "",
   media: [],
   selectedAccountIds: [],

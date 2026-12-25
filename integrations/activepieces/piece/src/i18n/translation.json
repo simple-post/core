@@ -1,5 +1,5 @@
 {
-  "Publish and schedule posts to X, LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and more from one place.": "Publish and schedule posts to X, LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and more from one place.",
+  "Publish and schedule posts to X, LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, Pinterest, and more from one place.": "Publish and schedule posts to X, LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, Pinterest, and more from one place.",
   "API Key": "API Key",
   "Base URL": "Base URL",
   "Your SimplePost API key. It starts with `sp_api_`.": "Your SimplePost API key. It starts with `sp_api_`.",
@@ -45,7 +45,7 @@
   "The post text. Leave empty only for media-only posts on platforms that allow it.": "The post text. Leave empty only for media-only posts on platforms that allow it.",
   "Images or videos to attach, in order. Use a public URL, or the URL returned by the **Upload Media** action. SimplePost copies external files into its own storage before publishing.": "Images or videos to attach, in order. Use a public URL, or the URL returned by the **Upload Media** action. SimplePost copies external files into its own storage before publishing.",
   "Additional posts published as a thread under the first one on X, Bluesky, Threads, and Telegram. Up to 24 replies.": "Additional posts published as a thread under the first one on X, Bluesky, Threads, and Telegram. Up to 24 replies.",
-  "Optional per-account platform settings keyed by account ID, e.g. `{ \"<accountId>\": { \"title\": \"My video\", \"privacyStatus\": \"public\" } }` for YouTube or `{ \"<accountId>\": { \"boardId\": \"123\" } }` for Pinterest.": "Optional per-account platform settings keyed by account ID, e.g. `{ \"<accountId>\": { \"title\": \"My video\", \"privacyStatus\": \"public\" } }` for YouTube or `{ \"<accountId>\": { \"boardId\": \"123\" } }` for Pinterest.",
+  "Optional per-account platform settings keyed by account ID, e.g. `{ \"<accountId>\": { \"boardId\": \"123\" } }` for Pinterest.": "Optional per-account platform settings keyed by account ID, e.g. `{ \"<accountId>\": { \"boardId\": \"123\" } }` for Pinterest.",
   "Optional content that replaces the shared text, media, or thread for specific accounts, keyed by account ID, e.g. `{ \"<accountId>\": { \"message\": \"Shorter text for X\" } }`.": "Optional content that replaces the shared text, media, or thread for specific accounts, keyed by account ID, e.g. `{ \"<accountId>\": { \"message\": \"Shorter text for X\" } }`.",
   "Automatically repost on X, Bluesky, Threads, and LinkedIn this many hours after publishing (1–720). Leave empty to use your SimplePost default.": "Automatically repost on X, Bluesky, Threads, and LinkedIn this many hours after publishing (1–720). Leave empty to use your SimplePost default.",
   "ID of a published SimplePost post to quote on X, Bluesky, Threads, and LinkedIn. Use the Post ID output of an earlier Create Post step.": "ID of a published SimplePost post to quote on X, Bluesky, Threads, and LinkedIn. Use the Post ID output of an earlier Create Post step.",

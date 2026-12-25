@@ -8,6 +8,7 @@ import {
 } from "@simple-post/sdk";
 import { z } from "zod";
 
+import { LINK_UTM_DESCRIPTION, LINK_UTM_FIELDS, type LinkUtmField } from "@/lib/link-utm/schema";
 import { timeZoneSchema } from "@/lib/preferences/publishing";
 
 const standardMediaFileSchema = MediaFileSchema.omit({ title: true }).extend({
@@ -25,6 +26,46 @@ const standardAccountOverridesSchema = z.record(
   }),
 );
 
+const wallTimeSchema = z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)]);
+
+/**
+ * The web composer's BIGBANG fields. An absent field leaves the saved post's value
+ * alone. A working copy is saved while the user types, so half-filled values are
+ * valid here and checked when the post is saved or scheduled.
+ */
+export const advancedEditorFields = {
+  utm: z
+    .object(
+      Object.fromEntries(LINK_UTM_FIELDS.map((field) => [field, z.string().max(200).default("")])) as Record<
+        LinkUtmField,
+        z.ZodDefault<z.ZodString>
+      >,
+    )
+    .nullable()
+    .optional()
+    .describe(LINK_UTM_DESCRIPTION),
+  firstComment: z
+    .object({ enabled: z.boolean(), text: z.string().max(10_000), delayMinutes: z.number().min(0).max(10_080) })
+    .optional(),
+  categoryId: z.string().min(1).max(100).nullable().optional().describe("Category ID from list_post_categories."),
+  repeat: z
+    .object({
+      unit: z.enum(["days", "weeks", "months"]),
+      interval: z.number(),
+      count: z.number().nullable(),
+      until: z.union([z.literal(""), z.iso.date()]).optional(),
+    })
+    .nullable()
+    .optional()
+    .describe("Repeats the post once it is scheduled. `count` is the total number of posts, or null for no limit."),
+  platformTimes: z
+    .record(z.string(), wallTimeSchema)
+    .nullable()
+    .optional()
+    .describe("Local time per platform, in plannedSchedule.timeZone. Null publishes everywhere at one time."),
+};
+export type AdvancedEditorField = keyof typeof advancedEditorFields;
+
 // Full SDK content preserves attached media and options. Publishing state is never scratch data.
 export const editorContentSchema = z
   .object({
@@ -38,10 +79,11 @@ export const editorContentSchema = z
     repost: RepostSettingsSchema.optional(),
     plannedSchedule: z
       .object({
-        localTime: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)]),
+        localTime: wallTimeSchema,
         timeZone: timeZoneSchema,
       })
       .optional(),
+    ...advancedEditorFields,
   })
   .strict();
 
@@ -57,7 +99,7 @@ const standardEditorContentSchema = z
     repost: RepostSettingsSchema.optional(),
     plannedSchedule: z
       .object({
-        localTime: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)]),
+        localTime: wallTimeSchema,
         timeZone: timeZoneSchema,
       })
       .optional(),

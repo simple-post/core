@@ -11,7 +11,9 @@ import {
 } from "@/lib/posting-slots/settings";
 import { isBigBangEnabled, requireBigBangScheduling } from "@/lib/scheduling/access";
 import { requireSchedulingSession } from "@/lib/scheduling/request-auth";
+import { resolveSchedulingWorkspace } from "@/lib/scheduling/workspace-scope";
 import { handleApiError } from "@/lib/utils/errors";
+import { assertSupportedAccounts, isExternalRestSession } from "@/lib/youtube/api-access";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +35,7 @@ export async function GET(req: NextRequest) {
     if (!(await isBigBangEnabled(userId))) {
       return NextResponse.json({ slots: await getUserPostingSlots(userId) });
     }
-    const scopes = await listPostingSlotScopes(userId, workspaceId);
+    const scopes = await listPostingSlotScopes(userId, workspaceId, isExternalRestSession(session));
     const slots = scopes.find((scope) => scope.accountId === null && scope.categoryId === null)?.slots ?? [];
     return NextResponse.json({ slots, scopes });
   } catch (error) {
@@ -60,6 +62,10 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ slots: saved });
     }
 
+    if (accountId && isExternalRestSession(session)) {
+      const { ownerId } = await resolveSchedulingWorkspace(userId, workspaceId, "write");
+      await assertSupportedAccounts(ownerId, [accountId]);
+    }
     const saved = await replaceScopedPostingSlots(userId, { workspaceId, accountId, categoryId, slots: body.slots });
     return NextResponse.json({ slots: saved, accountId, categoryId });
   } catch (error) {
@@ -70,9 +76,17 @@ export async function PUT(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const workspaceId = workspaceParam(req);
-    const { user } = await requireSchedulingSession(req, workspaceId);
+    const session = await requireSchedulingSession(req, workspaceId);
+    const { user } = session;
     await requireBigBangScheduling(user.id);
     const { changes } = slotChangesSchema.parse(await req.json());
+    if (isExternalRestSession(session)) {
+      const { ownerId } = await resolveSchedulingWorkspace(user.id, workspaceId, "write");
+      await assertSupportedAccounts(
+        ownerId,
+        changes.flatMap((c) => (c.accountId ? [c.accountId] : [])),
+      );
+    }
     await saveSlotChanges(user.id, workspaceId, changes);
     return NextResponse.json({ ok: true });
   } catch (error) {

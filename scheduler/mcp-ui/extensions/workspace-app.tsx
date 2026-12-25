@@ -1,16 +1,20 @@
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
+import { Feature } from "@prisma/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Plus, RefreshCw, Settings2, ArrowLeft, Film } from "lucide-react";
 import { Toaster } from "sonner";
 
 import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
+import { queryKeys } from "@/lib/query-client";
 
 import { DashboardStatusTabs } from "../../components/dashboard-status-tabs";
 import { OnboardingDialog, OnboardingGuide } from "../../components/onboarding/onboarding-guide";
 import { useStoredOnboardingDismissal } from "../../components/onboarding/use-stored-onboarding-dismissal";
 import { ScheduleCalendarProvider } from "../../components/schedule-calendar-context";
+import { PostCategoryBadge } from "../../components/scheduling/post-category-badge";
 import { Button } from "../../components/ui/button";
+import { ConfirmProvider } from "../../components/ui/confirm";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,11 +41,15 @@ import { PostListFooter } from "../../components/visual/posts-pagination";
 import { SectionNavigation } from "../../components/visual/section-link";
 import { TrialBannerView } from "../../components/visual/trial-banner";
 import { UserMenuLinks } from "../../components/visual/user-menu-links";
+import { workspaceHref } from "../../components/workspaces/workspace-href";
 import { UiLocaleProvider } from "../../lib/i18n/client";
+import { WIDGET_USER_ID } from "../adapters/auth-client";
+import { connectApi } from "../api-bridge";
 
 import { Calendar } from "./calendar";
 import { Editor } from "./editor";
 import { askChat, attachSelection, callTool, isWorkspaceLaunch, restoreEditorHint, useExtensionHost } from "./host";
+import { PersonalCategoryFilter } from "./scheduling-dashboard";
 import { ScopedWorkspaceSettings, WorkspaceInbox, WorkspaceTeamAccounts, WidgetWorkspaceSwitcher } from "./sections";
 import { ScheduleWorkspacePicker, TeamCalendar } from "./team-calendar";
 import { WidgetTeamWorkspace, type TeamView } from "./team-workspace";
@@ -82,7 +90,30 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [section, setSection] = useState<WorkspaceSection | "workspace-settings">("posts");
+  const [settingsAnchor, setSettingsAnchor] = useState<string>();
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+  // The web app's own feature list decides what is shown. The server enforces it again.
+  const features = launch?.features;
+  const hasFeature = (feature: Feature) => Boolean(features?.includes(feature));
+  const teams = hasFeature(Feature.TEAM_WORKSPACES);
+  const bigBang = hasFeature(Feature.BIGBANG);
+  const latestLaunch = useRef(launch);
+  // Layout effects run before the shared components' first requests.
+  useLayoutEffect(() => {
+    latestLaunch.current = launch;
+  }, [launch]);
+  useLayoutEffect(() => {
+    if (app) return connectApi(app, () => latestLaunch.current!);
+  }, [app]);
+  const featureKey = features?.join(",");
+  useLayoutEffect(() => {
+    if (featureKey !== undefined)
+      client.setQueryData(["features", WIDGET_USER_ID], featureKey ? featureKey.split(",") : []);
+  }, [client, featureKey]);
+  const trialUsage = JSON.stringify(launch?.trial ?? null);
+  useEffect(() => {
+    void client.invalidateQueries({ queryKey: queryKeys.billing });
+  }, [client, trialUsage]);
   const accountSync = useWorkspaceAccounts(app, Boolean(launch), connectingAccount);
   const accounts = accountSync.data?.accounts ?? launch?.accounts ?? [];
   const connectionLinks = accountSync.data?.connectionLinks ?? [];
@@ -176,6 +207,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
         status: launch.posts.status === "single" || launch.posts.status === "all" ? "drafts" : launch.posts.status,
         page: launch.posts.pagination?.page,
         limit: launch.posts.pagination?.limit,
+        categoryId: launch.categoryId ?? undefined,
         ...overrides,
       });
       setLaunch((current) => (background && current !== launch ? current : data));
@@ -186,7 +218,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     if (!busy && !editor && !showPhotoVideo && !teamSchedule) await refresh({}, true);
   });
   const hasLaunch = Boolean(launch);
-  const needsDashboardRefresh = hasLaunch && !launch?.postCounts;
+  const needsDashboardRefresh = hasLaunch && !(launch?.postCounts && launch.features);
   useEffect(() => {
     if (!app || !hasLaunch) return;
     let refreshing = false;
@@ -354,6 +386,12 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
   const canCompose = launch.canWrite && !workspaceId;
   const openLink = app ? (url: string) => void app.openLink({ url }) : undefined;
   function navigateSection(id: WorkspaceSection | "workspace-settings") {
+    // Library files are served to a signed-in browser session, so the library opens on the web.
+    if (id === "media") {
+      openLink?.(`${appOrigin}${workspaceHref("/media", workspaceId)}`);
+      return;
+    }
+    setSettingsAnchor(undefined);
     setSection(id);
     setTeamView(null);
     setSettings(false);
@@ -365,18 +403,27 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
   function followLink(href: string) {
     const url = new URL(href, appOrigin);
     if (url.protocol !== "https:" && url.protocol !== "http:") return;
+    // The open editor covers every section, so its links open on the web and leave the post in place.
+    if (editor) {
+      openLink?.(url.href);
+      return;
+    }
     const scope = url.searchParams.get("workspace") ?? undefined;
     const isSectionLink = url.origin === appOrigin && [...url.searchParams.keys()].every((key) => key === "workspace");
     if (isSectionLink && url.pathname === "/accounts" && scope === workspaceId) navigateSection("accounts");
-    else if (isSectionLink && !url.hash && url.pathname === "/workspaces/settings" && launch?.teamWorkspacesEnabled) {
-      if (scope === workspaceId) navigateSection("workspace-settings");
+    else if (isSectionLink && url.pathname === "/workspaces/settings" && teams && (!url.hash || bigBang)) {
+      const open = () => {
+        navigateSection("workspace-settings");
+        setSettingsAnchor(url.hash.slice(1) || undefined);
+      };
+      if (scope === workspaceId) open();
       else
         void switchWorkspace(scope).then((changed) => {
-          if (changed) setSection("workspace-settings");
+          if (changed) open();
         });
     } else if (
       url.origin === appOrigin &&
-      launch?.teamWorkspacesEnabled &&
+      teams &&
       workspaceId &&
       scope === workspaceId &&
       url.pathname.startsWith("/posts/")
@@ -448,6 +495,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                 platformAccountId: getPlatformName(account.platform),
               })),
             )}
+            metrics={bigBang && post.category ? <PostCategoryBadge category={post.category} className="mt-2" /> : null}
             dateLabel={postCardDateLabel(post, locale, copy, launch.schedule.timeZone)}
             waitingForTikTok={post.recovery?.state === "waiting"}
             selection={
@@ -542,7 +590,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
         <WorkspaceHeader
           brand={<SimplePostBrand logoSrc={`${appOrigin}/simplepost-logo.png`} showName={false} />}
           switcher={
-            editor || showPhotoVideo || chooserOnly ? undefined : launch.teamWorkspacesEnabled && app ? (
+            editor || showPhotoVideo || chooserOnly ? undefined : teams && app ? (
               <WidgetWorkspaceSwitcher
                 app={app}
                 workspaceId={workspaceId}
@@ -562,8 +610,11 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
               <WorkspaceNavigation
                 mobileBar
                 active={section === "workspace-settings" ? null : section}
-                includeInbox={launch.inboxEnabled}
-                showAnalytics={launch.analyticsEnabled}
+                includeMedia={
+                  hasFeature(Feature.MEDIA) && (!workspaceId || teamSchedule?.workspacePermissions?.canEdit === true)
+                }
+                includeInbox={hasFeature(Feature.SOCIAL_INBOX)}
+                showAnalytics={hasFeature(Feature.POST_ANALYTICS)}
                 renderItem={({ id, label, className, children }) => (
                   <button
                     type="button"
@@ -580,7 +631,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
           actions={
             editor || showPhotoVideo ? undefined : (
               <>
-                {(canCompose || (launch.teamWorkspacesEnabled && teamSchedule?.workspacePermissions?.canEdit)) && (
+                {(canCompose || (teams && teamSchedule?.workspacePermissions?.canEdit)) && (
                   <Button
                     size="sm"
                     className="size-11 gap-2 px-0 lg:h-9 lg:w-auto lg:px-3"
@@ -778,9 +829,6 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
             incoming={incoming}
             canValidate={launch.canValidate}
             canWrite={launch.canWrite}
-            imageFittingEnabled={launch.imageFittingEnabled}
-            instagramPublishing={launch.instagramPublishingEnabled === true}
-            instagramAdvanced={launch.instagramAdvancedEnabled === true}
             settingsUrl={slotsUrl}
             onConnectAccount={
               canCompose && noAccounts
@@ -790,7 +838,6 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                     })
                 : undefined
             }
-            videoEditorEnabled={launch.videoEditorEnabled}
             startVideo={launch.openVideo && launch.requestedPostId === editor.postId}
             videoEditorUrl={
               launch.videoEditorUrl ??
@@ -807,6 +854,8 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
             onCommitted={(next) => {
               setEditor(next);
               if (next.postId) dismiss();
+              void client.invalidateQueries({ queryKey: ["posting-slots"] });
+              void client.invalidateQueries({ queryKey: ["categories"] });
               void act(() => refresh());
             }}
           />
@@ -824,12 +873,13 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
               </>
             ) : (
               <>
-                {section === "workspace-settings" && app && launch.teamWorkspacesEnabled && (
+                {section === "workspace-settings" && app && teams && (
                   <ScopedWorkspaceSettings
                     key={workspaceId ?? "personal"}
                     app={app}
                     workspaceId={workspaceId}
                     canCollaborate={Boolean(launch.canCollaborate)}
+                    anchor={settingsAnchor}
                     onBack={() => navigateSection("posts")}
                     onLeave={() => {
                       setSection("posts");
@@ -837,20 +887,18 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                     }}
                   />
                 )}
-                {section === "posts" && workspaceId && app && launch.teamWorkspacesEnabled && (
+                {section === "posts" && workspaceId && app && teams && (
                   <WidgetTeamWorkspace
                     key={workspaceId}
                     app={app}
                     workspaceId={workspaceId}
                     appOrigin={appOrigin}
                     canCollaborate={Boolean(launch.canCollaborate)}
-                    instagramPublishing={launch.instagramPublishingEnabled === true}
-                    instagramAdvanced={launch.instagramAdvancedEnabled === true}
                     view={teamView}
                     onChange={setTeamView}
                   />
                 )}
-                {section === "posts" && workspaceId && app && teamSchedule && !launch.teamWorkspacesEnabled && (
+                {section === "posts" && workspaceId && app && teamSchedule && !teams && (
                   <TeamCalendar
                     key={workspaceId}
                     workspaceId={workspaceId}
@@ -861,7 +909,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                     onRefresh={() => navigateTeam()}
                   />
                 )}
-                {section === "analytics" && app && launch.analyticsEnabled && (
+                {section === "analytics" && app && hasFeature(Feature.POST_ANALYTICS) && (
                   <Suspense fallback={<p role="status">{t("loading")}</p>}>
                     <WorkspaceAnalytics
                       key={workspaceId ?? "personal"}
@@ -871,7 +919,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                     />
                   </Suspense>
                 )}
-                {section === "inbox" && app && launch.inboxEnabled && (
+                {section === "inbox" && app && hasFeature(Feature.SOCIAL_INBOX) && (
                   <WorkspaceInbox
                     key={workspaceId ?? "personal"}
                     app={app}
@@ -896,6 +944,16 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                         onOpenHelp={openLink}
                       />
                     }
+                    filters={
+                      app && bigBang ? (
+                        <PersonalCategoryFilter
+                          value={launch.categoryId}
+                          onChange={(category) =>
+                            void act(() => refresh({ categoryId: category ?? undefined, page: 1 }))
+                          }
+                        />
+                      ) : undefined
+                    }
                     calendar={
                       <Calendar
                         dashboard
@@ -906,7 +964,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                         selectedId={selected?.id}
                         onSelect={select}
                         onNavigate={(input) => void act(() => refresh(input))}
-                        onSettings={canCompose ? () => openLink?.(slotsUrl) : undefined}
+                        onSettings={canCompose ? () => followLink(slotsUrl) : undefined}
                       />
                     }>
                     <Tabs
@@ -1050,9 +1108,11 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
   return (
     <UiLocaleProvider locale={locale} messages={messages}>
       <QueryClientProvider client={client}>
-        <SectionNavigation.Provider value={followLink}>
-          <ScheduleCalendarProvider>{content}</ScheduleCalendarProvider>
-        </SectionNavigation.Provider>
+        <ConfirmProvider>
+          <SectionNavigation.Provider value={followLink}>
+            <ScheduleCalendarProvider>{content}</ScheduleCalendarProvider>
+          </SectionNavigation.Provider>
+        </ConfirmProvider>
         <Toaster />
       </QueryClientProvider>
       <ConnectingAccountDialog platform={startingConnection} />

@@ -4,6 +4,7 @@ import { type McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { pricingEnabled } from "@/lib/billing/plans";
+import type { BillingTrialStatus } from "@/lib/billing/subscriptions";
 import type { Locale } from "@/lib/i18n/locales";
 import { localizedPostStatus, localizedSchedulePeriod } from "@/lib/i18n/presentation";
 import { authoredError, canonicalMessage, displayError, serverMessage, serverT } from "@/lib/i18n/server";
@@ -94,7 +95,7 @@ import { getTikTokCreatorInfo, getTikTokCreatorInfoSchema, getTikTokCreatorInfoO
 import { createValidatePostOutputSchema, createValidatePostSchema, validatePost } from "./tools/validation";
 import { registerWorkspaceTools } from "./tools/workspaces";
 import { POST_PREVIEW_WIDGET_URI, registerMcpUiResources, SCHEDULE_WIDGET_URI } from "./ui/resources";
-import { youtubeAnalyticsMessage, youtubeAnalyticsNotice, youtubeAnalyticsToolGuidance } from "./youtube-analytics";
+import { youtubeAnalyticsToolGuidance } from "./youtube-analytics";
 
 import type { ReplyVerificationResult } from "@simple-post/sdk";
 
@@ -115,7 +116,7 @@ export const FIRST_COMMENT_INSTRUCTIONS = `# First comment
 Use the \`firstComment\` field on \`validate_post\`, \`preview_post\`, \`create_post\`, and \`update_scheduled_post\` when the user wants SimplePost to automatically post a first comment (e.g. a link, call-to-action, or extra context) after the post is published.
 
 - Shape: \`{ enabled: true, text: "...", delayMinutes: 0 }\`. Set \`delayMinutes: 0\` to post the first comment immediately with the post, or a positive integer (up to 10080 minutes / 7 days) to delay it after publication.
-- **Platform support**: ready out of the box with default permissions on \`x\`, \`bluesky\`, \`threads\`, \`linkedin\`, and \`telegram\`. Also supported on \`facebook\`, \`instagram\`, and \`youtube\` when the connected account has comment-write permissions granted. Not supported on \`tiktok\`, \`pinterest\`, \`forem\`, or Meta Stories — those accounts are skipped with a validation warning while the post itself still publishes normally.
+- **Platform support**: ready out of the box with default permissions on \`x\`, \`bluesky\`, \`threads\`, \`linkedin\`, and \`telegram\`. Also supported on \`facebook\` and \`instagram\` when the connected account has comment-write permissions granted. Not supported on \`tiktok\`, \`pinterest\`, \`forem\`, or Meta Stories — those accounts are skipped with a validation warning while the post itself still publishes normally.
 - Inspect \`post.firstCommentStatus\`, \`post.firstCommentDueAt\`, and \`post.firstCommentErrorMessage\` on tool results to report whether the first comment was posted immediately, scheduled for later, or failed.`;
 
 const threadsPaidPartnershipToolGuidance =
@@ -164,7 +165,7 @@ export const SERVER_INSTRUCTIONS = `SimplePost lets the user save drafts, previe
 # Connection handoff and unsupported actions
 
 - To connect or add a social account, read \`list_accounts\` or the workspace and show the requested platform’s \`connectionLinks\` URL unchanged. Ask which platform only if unclear. OAuth links go to provider authorization after any required SimplePost sign-in; manual providers open a web setup form. The user approves access in the browser. Never ask for provider passwords, keys, or tokens in chat. When they return, refresh accounts and verify the requested platform before continuing. Reconnection of an existing account, disconnection, and other account management remain in the SimplePost web app.
-- If the user asks to delete, edit, undo, remove, or take down a post already published on a social platform such as X, Instagram, Facebook, YouTube, Threads, Telegram, or Bluesky, do not call a SimplePost tool for that action. Explain that SimplePost tools can only manage drafts and future scheduled posts, and direct them to the social platform.
+- If the user asks to delete, edit, undo, remove, or take down a post already published on a social platform such as X, Instagram, Facebook, Threads, Telegram, or Bluesky, do not call a SimplePost tool for that action. Explain that SimplePost tools can only manage drafts and future scheduled posts, and direct them to the social platform.
 - Do not inspect accounts or posts merely to confirm that an unsupported action is unsupported.
 - If the user asks for generic writing, brainstorming, translation, arithmetic, meeting calendars, reminders, or SEO research without a social publishing action or selected SimplePost editor, do not call any SimplePost tool. Writing changes to a selected SimplePost working copy are supported through the editor tools when available.
 
@@ -219,7 +220,7 @@ There are two supported ways to provide media:
 - **Registered chat file parameter**. Use \`upload_media\` with \`file\` only when the chat client supplies that structured file parameter directly for the current attached or generated file. Pass it unchanged. Never construct a file object from a filename, file id, displayed path, or earlier message, and never pass base64 bytes.
 
 Notes:
-- Some platforms require media: Instagram needs at least one image or video; YouTube needs a video. \`validate_post\` and \`preview_post\` will surface these requirements as errors.
+- Some platforms require media: Instagram needs at least one image or video. \`validate_post\` and \`preview_post\` will surface these requirements as errors.
 - Videos benefit from a \`thumbnailUrl\` but it is optional.
 - Allowed upload types: image/jpeg, image/png, image/gif, image/webp, video/mp4, video/quicktime, video/webm. Maximum 500MB per file.
 - \`upload_media\` validates that image/video bytes match the declared type before returning a SimplePost URL.
@@ -287,7 +288,7 @@ export interface McpToolAuthContext {
   uiLocale?: Locale;
   readOnly?: boolean;
   onboardingTrialDays?: number | null;
-  dashboardTrial?: import("@/lib/billing/subscriptions").BillingTrialStatus | null;
+  dashboardTrial?: BillingTrialStatus | null;
   imageFittingEnabled?: boolean;
   linkUtmEnabled?: boolean;
   bigBangEnabled?: boolean;
@@ -1281,7 +1282,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "create_post",
     {
       title: mcpText("createPost"),
-      description: `Connected-account publishing supports X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and Telegram. Use this when the user wants to publish a social post now, schedule it for later, or save a draft to connected accounts, with optional media, thread replies,${context.bigBangEnabled ? " first comment (immediate or delayed), advanced scheduling," : ""} or a quoted SimplePost source. Do not use for copywriting alone, private messages, or editing already-published social content. One call covers every selected account; use accountOverrides for per-account text or thread shape instead of creating separate posts. postingMode "now" publishes immediately, "schedule" requires a future timezone-aware scheduledFor, and "draft" saves without publishing. The tool validates internally and returns per-account results. TikTok defaults to public (PUBLIC_TO_EVERYONE) when privacy is omitted. Photo posts use message as the description and as a short title, and default autoAddMusic to true. Pass autoAddMusic:false, title, description, or photoCoverIndex inside accountOptions[accountId] to override. Respect an explicit audience by passing privacyLevel in accountOptions keyed by account ID. get_tiktok_creator_info returns allowed choices when needed. ${TIKTOK_INTERACTION_GUIDANCE} ${threadsPaidPartnershipToolGuidance}${context.bigBangEnabled ? BIGBANG_POST_TOOL_GUIDANCE : ""}${context.linkUtmEnabled ? " Optional utm adds campaign parameters to http and https links in the post text, thread, and per-account text. The saved text stays as written." : ""}`,
+      description: `Connected-account publishing supports X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, Pinterest, and Telegram. Use this when the user wants to publish a social post now, schedule it for later, or save a draft to connected accounts, with optional media, thread replies,${context.bigBangEnabled ? " first comment (immediate or delayed), advanced scheduling," : ""} or a quoted SimplePost source. Do not use for copywriting alone, private messages, or editing already-published social content. One call covers every selected account; use accountOverrides for per-account text or thread shape instead of creating separate posts. postingMode "now" publishes immediately, "schedule" requires a future timezone-aware scheduledFor, and "draft" saves without publishing. The tool validates internally and returns per-account results. TikTok defaults to public (PUBLIC_TO_EVERYONE) when privacy is omitted. Photo posts use message as the description and as a short title, and default autoAddMusic to true. Pass autoAddMusic:false, title, description, or photoCoverIndex inside accountOptions[accountId] to override. Respect an explicit audience by passing privacyLevel in accountOptions keyed by account ID. get_tiktok_creator_info returns allowed choices when needed. ${TIKTOK_INTERACTION_GUIDANCE} ${threadsPaidPartnershipToolGuidance}${context.bigBangEnabled ? BIGBANG_POST_TOOL_GUIDANCE : ""}${context.linkUtmEnabled ? " Optional utm adds campaign parameters to http and https links in the post text, thread, and per-account text. The saved text stays as written." : ""}`,
       inputSchema: linkUtmSchema(
         postToolSchema(bigBangCreatePostSchema, context, createPostSchema),
         context.linkUtmEnabled,
@@ -1407,9 +1408,6 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
         ]
           .filter(Boolean)
           .join(", ");
-        const hasPublishedYouTube = result.posts.some(
-          (post) => post.status === "posted" && post.accounts.some((account) => account.platform === "youtube"),
-        );
         const text =
           result.status === "single"
             ? result.posts.length > 0
@@ -1426,8 +1424,8 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
                 result.connectAccountsUrl,
               );
         return {
-          structuredContent: { ...result, ...(hasPublishedYouTube && { youtubeAnalytics: youtubeAnalyticsNotice() }) },
-          content: [{ type: "text", text: hasPublishedYouTube ? `${text}\n\n${youtubeAnalyticsMessage()}` : text }],
+          structuredContent: result,
+          content: [{ type: "text", text }],
         };
       } catch (error) {
         return errorResult(error, context);

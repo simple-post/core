@@ -4,6 +4,7 @@ import { resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
 import { prisma } from "@/lib/prisma";
 import { calendarMarkerSelect } from "@/lib/threads-schedule-markers";
 import { NotFoundError } from "@/lib/utils/errors";
+import { youtubeTeamPost } from "@/lib/youtube/api-access";
 
 export async function scheduleWorkspaceChoices(context: McpToolAuthContext) {
   if (!context.teamWorkspacesEnabled || !hasMcpScope(context.scope, "posts:read")) return undefined;
@@ -36,7 +37,7 @@ export async function loadTeamCalendar(context: McpToolAuthContext, id: string, 
       members: { where: { userId: context.userId }, select: { role: true, approver: true } },
       threadsScheduleMarkers: { where: { scheduledFor: { gte: from, lt: to } }, select: calendarMarkerSelect },
       posts: {
-        where: { plannedAt: { gte: from, lt: to } },
+        where: { NOT: youtubeTeamPost, plannedAt: { gte: from, lt: to } },
         orderBy: [{ plannedAt: "asc" }, { id: "asc" }],
         select: {
           id: true,

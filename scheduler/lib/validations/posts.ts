@@ -27,13 +27,13 @@ export type ValidationRequestInput = z.infer<typeof validationRequestSchema>;
 export const postingModeSchema = z.enum(["now", "schedule", "draft"]);
 
 // "next_slot" (advanced scheduling) schedules into the next free posting slot
-// of each platform; it is only accepted for accounts with the BIGBANG feature.
+// of each account; it is only accepted for accounts with the BIGBANG feature.
 export const requestPostingModeSchema = z.enum(["now", "schedule", "draft", "next_slot"]);
 
 // Advanced scheduling inputs. Sending any of them without the BIGBANG feature
 // is rejected with 403 by the post endpoints.
-const BIGBANG_REQUIRED = "Requires the advanced scheduling feature; returns 403 otherwise.";
-const POSTING_MODE_DESCRIPTION = `now, schedule or draft. "next_slot" schedules each platform into its next free posting slot. ${BIGBANG_REQUIRED.replace("Requires", '"next_slot" requires')}`;
+const POSTING_MODE_DESCRIPTION =
+  'Use "draft" to save, "now" to publish, "schedule" to set a time or "next_slot" to use each account’s next free slot.';
 
 const advancedSchedulingFields = {
   categoryId: z
@@ -42,17 +42,15 @@ const advancedSchedulingFields = {
     .max(100)
     .nullable()
     .optional()
-    .describe(`The post's category id (null removes it on update). ${BIGBANG_REQUIRED}`),
+    .describe(`The post's category id (null removes it on update).`),
   accountSchedules: accountSchedulesSchema
     .optional()
     .describe(
-      `Per-account publish times. With postingMode schedule or draft; scheduledFor is derived from the earliest time. ${BIGBANG_REQUIRED}`,
+      `Per-account publish times. With postingMode schedule or draft; scheduledFor is derived from the earliest time.`,
     ),
   timeZone: timeZoneSchema
     .optional()
-    .describe(
-      `IANA timezone used by postingMode "next_slot". Defaults to the account timezone preference. ${BIGBANG_REQUIRED}`,
-    ),
+    .describe(`IANA timezone used by postingMode "next_slot". Defaults to the account timezone preference.`),
 };
 const repeatDates = z.array(z.iso.datetime()).min(1).max(51).optional();
 

@@ -1,3 +1,9 @@
+jest.mock("@/lib/youtube/api-access", () => ({
+  ...jest.requireActual("@/lib/youtube/api-access"),
+  externalPostListFilter: jest.fn(async () => ({})),
+  assertSupportedAccounts: jest.fn(),
+  assertSupportedPost: jest.fn(),
+}));
 import { PostsModel } from "@/lib/db";
 import {
   formatConnectAccountsGuidance,
@@ -51,7 +57,7 @@ describe("account resolution ahead of media import", () => {
       message: expect.stringContaining(`[Connect a social account](${CONNECT_URL})`),
     });
     expect(prisma.connectedAccount.count).toHaveBeenCalledWith({
-      where: { userId: "user", workspaceId: null },
+      where: { userId: "user", workspaceId: null, platform: { not: "youtube" } },
       take: 1,
     });
   });

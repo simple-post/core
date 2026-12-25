@@ -10,6 +10,7 @@ import { createServerCopy } from "@/lib/i18n/server";
 import { validationDisplay } from "@/lib/i18n/validation-display";
 import { resolveCampaignUtm } from "@/lib/link-utm/access";
 import { tagPostContent } from "@/lib/link-utm/apply";
+import { withoutYouTube, youtubeMcpHint } from "@/lib/mcp/youtube-access";
 import { ingestPostMedia } from "@/lib/media-ingestion";
 import { requireAuth } from "@/lib/middleware/auth";
 import { prisma } from "@/lib/prisma";
@@ -32,6 +33,10 @@ export async function POST(req: NextRequest) {
       await requireBigBang(session.user.id);
     }
 
+    const skipped =
+      session.session?.token === "mcp" &&
+      req.headers.get("X-SimplePost-WebMCP") === "1" &&
+      (await withoutYouTube(session.user.id, validated));
     if (isExternalRestSession(session)) await assertSupportedAccounts(session.user.id, validated.accountIds);
 
     // Fitting derives new images from the sources and returns them for the
@@ -84,6 +89,7 @@ export async function POST(req: NextRequest) {
     const copy = createServerCopy(locale);
     return NextResponse.json({
       ...validationDisplay(validation, locale),
+      ...(skipped && { notice: youtubeMcpHint }),
       ...(imageFitHelp ? { imageFitHelp: copy(imageFitHelp) } : {}),
       ...(validated.imageFit
         ? {

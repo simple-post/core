@@ -63,7 +63,7 @@ const loadPost = jest.fn();
 const updatePost = jest.fn();
 const accountOptions = {
   "tiktok-1": { privacyLevel: "SELF_ONLY" as const, allowComment: false },
-  "youtube-1": { privacyStatus: "unlisted" as const },
+  "facebook-1": { published: false as const },
 };
 
 it.each([
@@ -144,7 +144,7 @@ it.each(["now", "schedule", "draft"] as const)(
       "user-1",
       createPostSchema.parse({
         message: "هدوء التفاصيل ✨ #IBDesign",
-        accountIds: ["tiktok-1", "youtube-1"],
+        accountIds: ["tiktok-1", "facebook-1"],
         media: [{ type: "image", url: "https://example.com/photo.jpg" }],
         accountOptions: { "tiktok-1": { title: "Title", description: "Caption #tag", privacyLevel: "SELF_ONLY" } },
         postingMode,
@@ -170,7 +170,7 @@ it("returns a warning while scheduling beyond active trial expiry", async () => 
     trial: { status: "active", expiresAt: "2026-09-25T12:00:00.000Z" },
   } as never);
   jest.mocked(validatePostForAccounts).mockResolvedValueOnce({
-    accounts: [{ id: "youtube-1", platform: "youtube" }],
+    accounts: [{ id: "facebook-1", platform: "facebook" }],
     results: [],
     summary: { isValid: true, errors: [], warnings: [] },
   } as never);
@@ -179,7 +179,7 @@ it("returns a warning while scheduling beyond active trial expiry", async () => 
     "user-1",
     createPostSchema.parse({
       message: "Future post",
-      accountIds: ["youtube-1"],
+      accountIds: ["facebook-1"],
       postingMode: "schedule",
       scheduledFor: "2099-01-01T10:00:00Z",
     }),
@@ -207,7 +207,7 @@ beforeEach(() => {
   (prisma.connectedAccount.findMany as jest.Mock).mockImplementation(async ({ where }) =>
     [
       { id: "tiktok-1", platform: "tiktok" },
-      { id: "youtube-1", platform: "youtube" },
+      { id: "facebook-1", platform: "facebook" },
     ].filter((account) => where.id.in.includes(account.id)),
   );
   savePost.mockImplementation(async (post) => ({ ...post, id: "post-1" }));
@@ -215,7 +215,7 @@ beforeEach(() => {
   (validatePostForAccounts as jest.Mock).mockResolvedValue({
     accounts: [
       { id: "tiktok-1", platform: "tiktok" },
-      { id: "youtube-1", platform: "youtube" },
+      { id: "facebook-1", platform: "facebook" },
     ],
     results: [],
     summary: { isValid: true, errors: [], warnings: [] },
@@ -260,7 +260,7 @@ it.each(["now", "schedule", "draft"] as const)(
       "user-1",
       createPostSchema.parse({
         message: "Video",
-        accountIds: ["tiktok-1", "youtube-1"],
+        accountIds: ["tiktok-1", "facebook-1"],
         accountOptions,
         postingMode,
         ...(postingMode === "schedule" ? { scheduledFor: "2099-01-01T10:00:00Z" } : {}),
@@ -321,7 +321,7 @@ it.each(["now", "schedule", "draft"] as const)(
       "user-1",
       createPostSchema.parse({
         message: "Video",
-        accountIds: ["tiktok-1", "youtube-1"],
+        accountIds: ["tiktok-1", "facebook-1"],
         postingMode,
         ...(postingMode === "schedule" ? { scheduledFor: "2099-01-01T10:00:00Z" } : {}),
       }),

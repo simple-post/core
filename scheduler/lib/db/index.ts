@@ -657,7 +657,7 @@ export class PostsModel {
     if (
       excludeYouTube &&
       (post.accounts.some((account) => account.platform === "youtube") ||
-        Object.values({ ...snapshot.repostResults, ...snapshot.accountResults }).some(
+        Object.values({ ...snapshot.firstCommentResults, ...snapshot.repostResults, ...snapshot.accountResults }).some(
           (result) => result.platform === "youtube",
         ))
     )

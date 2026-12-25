@@ -21,7 +21,7 @@ export default defineRoute({
         path: z.object({
           platform: z.string().meta({
             description: "Social platform slug.",
-            example: "youtube",
+            example: "instagram",
           }),
         }),
       },

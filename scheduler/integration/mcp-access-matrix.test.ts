@@ -191,6 +191,9 @@ const TOOL_RULES: Record<string, Rule> = {
   refresh_inbox: rule([W], "personal", "ok"),
   reply_to_inbox_item: rule([W], "personal", "not_found"),
   like_inbox_item: rule([W], "personal", "not_found"),
+  // Social monitors (ENGAGEMENT_ADVANCED)
+  list_social_monitors: rule([R], "personal", "ok"),
+  manage_social_monitor: rule([W], "personal", "ok"),
   // Posts and accounts
   list_accounts: rule([A], "personal", "ok"),
   get_tiktok_creator_info: rule([A], "personal", "not_found"),
@@ -201,7 +204,8 @@ const TOOL_RULES: Record<string, Rule> = {
   reply_to_post: rule([W], "personal", "validation_error"),
   record_threads_schedule: rule([W], "personal", "ok"),
   create_post: rule([W], "personal", "ok"),
-  inspect_posts: rule([R], "workspace", "ok"),
+  // Accepts a workspace only with ENGAGEMENT_ADVANCED; see expectedOutcome.
+  inspect_posts: rule([R], "personal", "ok"),
   get_schedule: rule([R], "workspace", "ok"),
   show_schedule: rule([R], "workspace", "ok"),
   update_scheduled_post: rule([W], "personal", "not_found"),
@@ -298,7 +302,8 @@ function expectedOutcome(s: Scenario, tool: string): Outcome {
   const trialRead = s.billing === "expired" && EXPIRED_TRIAL_READS.has(tool);
   if (isReadOnly(s) && !READABLE_WHEN_READ_ONLY.has(tool) && !trialRead && !teamScheduling) return "read_only_error";
   // Team-only connections must name a workspace; tools without a workspace ID ask for a plan before checking scopes.
-  if (s.billing === "teamOnly" && toolRule.team === "personal") return "billing_error";
+  const workspaceHistory = tool === "inspect_posts" && s.features.includes("ENGAGEMENT_ADVANCED");
+  if (s.billing === "teamOnly" && toolRule.team === "personal" && !workspaceHistory) return "billing_error";
   if (!toolRule.scopes.every((scope) => hasScope(s, scope))) return "scope_error";
   return typeof toolRule.allowed === "function" ? toolRule.allowed(s) : toolRule.allowed;
 }
@@ -388,6 +393,8 @@ function argsFor(tool: string, f: Fixture): Record<string, unknown> {
     refresh_inbox: { platforms: ["bluesky"] },
     reply_to_inbox_item: { itemId: FAKE, body: "x", idempotencyKey: key },
     like_inbox_item: { itemId: FAKE },
+    list_social_monitors: {},
+    manage_social_monitor: { action: "list" },
     list_accounts: {},
     get_tiktok_creator_info: { accountId: FAKE },
     // Both sources: rejected after the scope check and before any download.
@@ -401,7 +408,7 @@ function argsFor(tool: string, f: Fixture): Record<string, unknown> {
     reply_to_post: { accountId: FAKE, parentPostId: "1", message: "x", idempotencyKey: key },
     record_threads_schedule: { handle: "matrix", message: "Matrix", scheduledFor: futureAt(3), idempotencyKey: key },
     create_post: { message: "Matrix", accountIds: [f.accountId], postingMode: "draft" },
-    inspect_posts: { ...(ws && { workspaceId: ws }) },
+    inspect_posts: {},
     get_schedule: {},
     show_schedule: {},
     update_scheduled_post: { postId: FAKE, message: "x" },

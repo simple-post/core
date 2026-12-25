@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useState } from "react";
 
-import { SimplePostVideoEditor } from "@/components/browser-video-editor";
+import { embeddedEditor, focusEditor, SimplePostVideoEditor } from "@/components/browser-video-editor";
 import { MediaContext } from "@/components/partner-context";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -8,6 +8,7 @@ import { depthPreview } from "@/components/video-depth-preview";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { Batch } from "@/lib/media-series/plan";
 import { cutFor, saveCut } from "@/lib/media-series/video";
+import { cn } from "@/lib/utils";
 
 import { VideoProgress } from "./video-progress";
 
@@ -18,19 +19,22 @@ import type { EditorAsset } from "@simple-post/video-editor";
 type Props = {
   rows: Batch[];
   index: number;
-  items: Item[];
+  items: Pick<Item, "id" | "name">[];
   close: () => void;
   save: (rows: Batch[], all: boolean) => Promise<void>;
+  /** Fills a mobile app's web view, which has no media context. */
+  embedded?: boolean;
+  workspaceId?: string | null;
 };
 
 export default function SeriesVideo(props: Props) {
   const ctx = useContext(MediaContext);
-  const workspaceId = ctx?.workspaceId ?? null;
+  const workspaceId = props.workspaceId ?? ctx?.workspaceId ?? null;
   const key = JSON.stringify([ctx?.userId, workspaceId, props.index, props.rows[props.index].assetIds]);
   return <Editor key={key} {...props} workspaceId={workspaceId} />;
 }
 
-function Editor({ rows, index, items, close, save, workspaceId }: Props & { workspaceId: string | null }) {
+function Editor({ rows, index, items, close, save, embedded, workspaceId }: Props & { workspaceId: string | null }) {
   const row = rows[index];
   const { copy } = useUiCopy();
   const [cut, edit] = useState<VideoProject>(() => cutFor(row));
@@ -120,7 +124,11 @@ function Editor({ rows, index, items, close, save, workspaceId }: Props & { work
       }}>
       <DialogContent
         aria-describedby={undefined}
-        className="flex h-[min(96dvh,1000px)] max-w-[98vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(97vw,1560px)]">
+        onOpenAutoFocus={embedded ? focusEditor : undefined}
+        className={cn(
+          "flex h-[min(96dvh,1000px)] max-w-[98vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(97vw,1560px)]",
+          embedded && embeddedEditor,
+        )}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3 pr-12">
           <div className="mr-auto">
             <DialogTitle className="text-base">Video for post {index + 1}</DialogTitle>

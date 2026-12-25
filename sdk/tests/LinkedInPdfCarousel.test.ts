@@ -206,7 +206,7 @@ describe("LinkedIn PDF carousel support", () => {
         .mockResolvedValueOnce({ data: { status: "AVAILABLE" } });
 
       const promise = publisher.postContent({
-        text: "Check out our Q4 playbook",
+        text: "Check out our Q4 playbook (free) #Growth",
         media: [
           {
             type: "document",
@@ -264,7 +264,7 @@ describe("LinkedIn PDF carousel support", () => {
         "https://api.linkedin.com/rest/posts",
         {
           author: "urn:li:person:member_42",
-          commentary: "Check out our Q4 playbook",
+          commentary: String.raw`Check out our Q4 playbook \(free\) #Growth`,
           visibility: "PUBLIC",
           distribution: {
             feedDistribution: "MAIN_FEED",

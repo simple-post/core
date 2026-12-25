@@ -27,6 +27,7 @@ the Scheduler, MCP server, and self-hosted HTTP server.
 
 ### Fixed
 
+- LinkedIn PDF posts and quotes escape the characters that LinkedIn’s Posts API reserves, such as parentheses, asterisks and underscores, so the text is sent as you typed it. Hashtags stay clickable.
 - Billing shows that a plan ends with the current period after a customer cancels in the Stripe portal under flexible billing, and the cancellation is counted in the funnel.
 - Telegram text posts without a `parseMode` send a literal `&`, `<` or `>` as typed instead of failing validation and blocking every selected network. Telegram's HTML tags still work, and an explicit `parseMode` is still checked strictly.
 - Telegram posts to public channels and supergroups return a post link when the account was connected by its numeric chat ID.

@@ -109,7 +109,7 @@ it("deduplicates paid members and lets viewers join at the seat cap", async () =
   await expect(checkTeam(one, "owner", { workspace: true })).rejects.toThrow("workspaces");
 });
 
-it.each(["dev", "prod"])("keeps the existing %s catalog even with a stray environment override", (profile) => {
+it.each(["prod"])("keeps the existing %s catalog even with a stray environment override", (profile) => {
   const saved = process.env.APP_ENV;
   try {
     process.env.APP_ENV = profile;

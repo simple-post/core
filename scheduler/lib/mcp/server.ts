@@ -282,6 +282,8 @@ Example: a long single post on X and LinkedIn plus a thread on Bluesky and Threa
 - It cannot edit or discard posts that are already published, failed, pending, or due for dispatch.`;
 
 export interface McpToolAuthContext {
+  /** Platforms with ENGAGEMENT_ADVANCED. Empty keeps those tools and fields out of the listing. */
+  engagementPlatforms?: string[];
   mediaEnabled?: boolean;
   mediaPilot?: boolean;
   partnerPilot?: boolean;

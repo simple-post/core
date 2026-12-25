@@ -11,8 +11,8 @@ import { prisma } from "@/lib/prisma";
 
 const mockPlatform = jest.fn(async (_user: string, _feature: string) => false);
 jest.mock("@/lib/feature-platforms", () => ({ hasPlatformFeature: (u: string, f: string) => mockPlatform(u, f) }));
-const mockEngagement = jest.fn(async (..._args: string[]) => true);
-jest.mock("@/lib/engagement", () => ({ hasEngagement: (...args: string[]) => mockEngagement(...args) }));
+const mockEngagement = jest.fn(async (..._args: string[]) => ["instagram"]);
+jest.mock("@/lib/engagement", () => ({ engagementPlatforms: (...args: string[]) => mockEngagement(...args) }));
 let mockAllowNewFacebookConnections = true;
 
 jest.mock("@/lib/accounts/instagram-facebook-config", () => ({
@@ -49,7 +49,7 @@ jest.mock("@/lib/oauth", () => ({
 beforeEach(() => {
   jest.clearAllMocks();
   mockPlatform.mockResolvedValue(false);
-  mockEngagement.mockResolvedValue(true);
+  mockEngagement.mockResolvedValue(["instagram"]);
   jest.mocked(prisma.connectedAccount.findFirst).mockReset();
   mockAllowNewFacebookConnections = true;
   process.env.NEXT_PUBLIC_APP_URL = "https://simplepost.example";
@@ -175,7 +175,7 @@ it.each([false, true])("checks both workspace grants before Page inbox reconnect
 
 it("asks for nothing new and keeps Page inbox access closed without advanced engagement", async () => {
   mockPlatform.mockResolvedValue(true);
-  mockEngagement.mockResolvedValue(false);
+  mockEngagement.mockResolvedValue([]);
   const params = { params: Promise.resolve({ platform: "instagram" }) };
   const connect = await start(
     new NextRequest("https://simplepost.example/api/connect/instagram?method=facebook"),

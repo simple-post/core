@@ -12,6 +12,7 @@ import {
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
 import { appSettings } from "@/lib/config/runtime";
+import { engagementPlatforms } from "@/lib/engagement";
 import { intersectPlatforms, platformGrantWhere, scopedFeaturePlatforms } from "@/lib/feature-platforms";
 import { requireSocialInbox, usersWithFeature } from "@/lib/features";
 import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
@@ -22,7 +23,9 @@ import { BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/error
 import { youtubeUnsupported } from "@/lib/youtube/api-access";
 import type { AccountPublishResult, ConnectedAccount, MediaFile } from "@/types";
 
-import { enabledInboxScopes, hasInboxScopes } from "./permissions";
+import { enabledInboxScopes, hasInboxScopes, storiesEnabled } from "./permissions";
+import { ADVANCED_INBOX_KINDS } from "./schemas";
+import { validateStoryTarget, checkStoryReply, sendStoryReply, storyOpen } from "./story-replies";
 
 import type { SocialActivityAccount, SocialActivityError, SocialComment } from "@simple-post/sdk";
 
@@ -51,7 +54,7 @@ const ACTION_TIMEOUT_MS = 90_000;
 
 class InboxReconnectRequiredError extends BadRequestError {}
 
-export type SocialActivityKind = "comment" | "reply" | "quote";
+export type SocialActivityKind = "comment" | "reply" | "quote" | "story_reply";
 
 export interface SocialInboxQuery {
   excludeYouTube?: boolean;
@@ -682,6 +685,13 @@ function accountLabel(account: { displayName: string | null; username: string | 
   return account.displayName || account.username || "Connected account";
 }
 
+/** Activity from ENGAGEMENT_ADVANCED stays out of sight wherever the grant is missing, even if it was stored earlier. */
+function visibleKinds(engaged: string[]) {
+  return {
+    OR: [{ kind: { notIn: [...ADVANCED_INBOX_KINDS] } }, { platform: { in: engaged } }],
+  } satisfies Prisma.SocialActivityItemWhereInput;
+}
+
 export async function getSocialInbox(userId: string, options: SocialInboxQuery = {}) {
   const actorId = options.actorId ?? userId;
   await requireSocialInbox(userId);
@@ -695,6 +705,7 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
     options.excludeYouTube ? PlatformSchema.options.filter((platform) => platform !== "youtube") : undefined,
   );
   const platforms = intersectPlatforms(allowedPlatforms, selected);
+  const engaged = await engagementPlatforms(userId, actorId);
   const limit = Math.max(1, Math.min(options.limit ?? 30, 100));
   const cursor = decodePostCursor(options.cursor);
   if (options.cursor && !cursor) throw new BadRequestError("Invalid inbox cursor");
@@ -705,9 +716,19 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
         account: { workspaceId: options.workspaceId ?? null },
         isOwnActivity: false,
         kind: options.kind,
+        AND: [visibleKinds(engaged)],
         platform: { in: platforms },
         accountId: options.accountId,
-        ...(options.needsReply ? { canReply: true, replies: { none: { status: "sent" } } } : {}),
+        ...(options.needsReply
+          ? {
+              canReply: true,
+              NOT: {
+                kind: "story_reply",
+                ...(storiesEnabled() ? { eventAt: { lte: new Date(Date.now() - 86_400_000) } } : {}),
+              },
+              replies: { none: { status: "sent" } },
+            }
+          : {}),
         ...(cursor
           ? { OR: [{ eventAt: { lt: cursor.createdAt } }, { eventAt: cursor.createdAt, id: { lt: cursor.id } }] }
           : {}),
@@ -776,7 +797,10 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
         body: item.body,
         createdAt: item.createdAtNative?.toISOString() ?? item.eventAt.toISOString(),
         author: item.author ? (object(item.author) as SocialComment["author"]) : undefined,
-        canReply: item.canReply && !(item.platform === "threads" && reply?.status === "sent"),
+        canReply:
+          item.canReply &&
+          (item.kind !== "story_reply" || storyOpen(item.eventAt)) &&
+          !(item.platform === "threads" && reply?.status === "sent"),
         canLike: item.canLike && (item.platform !== "x" || hasInboxScopes(item.account.scope, ["like.write"])),
         liked: item.liked,
         likeStatus: item.likeStatus ?? undefined,
@@ -812,7 +836,7 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
           (account.socialActivitySync?.lastErrorCode === "authentication" ||
             !hasInboxScopes(
               account.scope,
-              enabledInboxScopes(mapPlatformName(account.platform)).filter((scope) => scope !== "like.read"),
+              enabledInboxScopes(mapPlatformName(account.platform), engaged).filter((scope) => scope !== "like.read"),
             ))
             ? `/api/connect/${account.platform}?inboxAccountId=${encodeURIComponent(account.id)}`
             : undefined,
@@ -1290,7 +1314,7 @@ async function refreshInboxAccounts(
   };
 }
 
-async function ownedItem(userId: string, itemId: string, workspaceId: string | null) {
+async function ownedItem(userId: string, itemId: string, workspaceId: string | null, actorId = userId) {
   const platforms = await scopedFeaturePlatforms("SOCIAL_INBOX", userId);
   const item = await prisma.socialActivityItem.findFirst({
     where: {
@@ -1300,6 +1324,7 @@ async function ownedItem(userId: string, itemId: string, workspaceId: string | n
       isOwnActivity: false,
       account: { userId, workspaceId },
       post: { userId },
+      AND: [visibleKinds(await engagementPlatforms(userId, actorId))],
     },
   });
   if (!item) throw new NotFoundError("Social inbox item not found");
@@ -1404,6 +1429,7 @@ export async function sendSocialReply(
     idempotencyKey: string;
     workspaceId?: string | null;
     excludeYouTube?: boolean;
+    actorId?: string;
   },
 ) {
   await requireSocialInbox(userId);
@@ -1411,7 +1437,7 @@ export async function sendSocialReply(
   if (!body || body.length > 5000) throw new BadRequestError("Replies must be between 1 and 5,000 characters.");
   if (!/^[a-zA-Z0-9_-]{12,160}$/u.test(input.idempotencyKey)) throw new BadRequestError("Invalid reply key");
   const workspaceId = input.workspaceId ?? null;
-  const item = await ownedItem(userId, input.itemId, workspaceId);
+  const item = await ownedItem(userId, input.itemId, workspaceId, input.actorId);
   if (input.excludeYouTube && item.platform === "youtube") youtubeUnsupported();
   const key = { userId_idempotencyKey: { userId, idempotencyKey: input.idempotencyKey } };
   let reply = await prisma.socialActivityReply.findUnique({ where: key });
@@ -1429,9 +1455,11 @@ export async function sendSocialReply(
     }
     throw new ConflictError("This inbox item already has a reply.");
   }
+  if (item.kind === "story_reply") checkStoryReply(item.eventAt, body);
   if (!item.canReply) throw new BadRequestError("Replies are unavailable for this item.");
   const account = await refreshedAccount(userId, item.accountId, workspaceId);
   await requireSocialInbox(userId);
+  if (item.kind === "story_reply") validateStoryTarget(account, object(item.providerData).recipient);
   if (item.platform === "threads") {
     await checkThreadsReply(account, item);
     // A competing delivery can finish during a paginated read. The pending
@@ -1470,11 +1498,15 @@ export async function sendSocialReply(
     throw new ConflictError("A reply is already pending for this item, or this key belongs to a different reply.");
   }
 
-  const response = await replyToSocialComment({
-    account: socialAccount(account),
-    target: providerTarget(item),
-    text: body,
-  }).catch(() => ({
+  const response = await (
+    item.kind === "story_reply"
+      ? sendStoryReply(account, object(item.providerData).recipient, body)
+      : replyToSocialComment({
+          account: socialAccount(account),
+          target: providerTarget(item),
+          text: body,
+        })
+  ).catch(() => ({
     ok: false as const,
     error: { code: "uncertain" as const, message: "Check the platform to confirm delivery." },
   }));

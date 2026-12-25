@@ -134,7 +134,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       const comments =
         engagement && inboxScopes.includes("instagram_business_manage_comments") && (await eligible("SOCIAL_INBOX"));
       const shopping = alreadyUsesFacebook && request.nextUrl.searchParams.get("shopping") === "1";
-      if (shopping) await requireInstagramAdvanced(session.user.id);
+      if (shopping) {
+        await requireInstagramAdvanced(session.user.id);
+        if (userId !== session.user.id) await requireInstagramAdvanced(userId);
+      }
       const authorization = new URL(facebook.authUrl);
       authorization.search = new URLSearchParams({
         client_id: facebook.clientId,

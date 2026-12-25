@@ -201,6 +201,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
   authContext = {
     ...authContext,
     engagementPlatforms: await engagementPlatforms(authContext.userId),
+    instagramAdvanced: bigBangEnabled && (await hasFeature(authContext.userId, Feature.INSTAGRAM_ADVANCED)),
     imageFittingEnabled,
     linkUtmEnabled: bigBangEnabled,
     bigBangEnabled,

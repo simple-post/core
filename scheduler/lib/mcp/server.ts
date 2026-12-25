@@ -293,6 +293,8 @@ Example: a long single post on X and LinkedIn plus a thread on Bluesky and Threa
 export interface McpToolAuthContext {
   /** Platforms with ENGAGEMENT_ADVANCED. Empty keeps those tools and fields out of the listing. */
   engagementPlatforms?: string[];
+  /** INSTAGRAM_ADVANCED. Without it, shopping fields stay out of tool instructions. */
+  instagramAdvanced?: boolean;
   mediaEnabled?: boolean;
   mediaPilot?: boolean;
   partnerPilot?: boolean;

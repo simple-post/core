@@ -166,6 +166,8 @@ export async function handleInstagramFacebookCallback(
             "instagram_manage_messages",
             "pages_manage_metadata",
           ].filter((permission) => engagement && granted.has(permission)),
+          // Shopping has its own INSTAGRAM_ADVANCED grant, checked when the permission is requested.
+          ...["catalog_management", "instagram_shopping_tag_products"].filter((permission) => granted.has(permission)),
         ].join(","),
         instagramViaFacebook: true,
         ...(ctx.source && { source: ctx.source }),

@@ -16,6 +16,7 @@ import { listAccounts } from "@/lib/mcp/tools/accounts";
 import { createPost } from "@/lib/mcp/tools/posts";
 import { executePostUpdate } from "@/lib/posting/update-post";
 import { prisma } from "@/lib/prisma";
+import { isBigBangEnabled } from "@/lib/scheduling/access";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
 
 const getPost = jest.fn();
@@ -41,6 +42,7 @@ jest.mock("@/lib/utils/storage-lifecycle", () => ({
   queueStorageDeletion: jest.fn(),
 }));
 jest.mock("@/lib/posting/update-post", () => ({ executePostUpdate: jest.fn() }));
+jest.mock("@/lib/scheduling/access", () => ({ isBigBangEnabled: jest.fn(async () => true) }));
 jest.mock("@/lib/mcp/tools/posts", () => ({ createPost: jest.fn(), inspectPosts: jest.fn() }));
 jest.mock("@/lib/mcp/tools/accounts", () => ({ listAccounts: jest.fn() }));
 jest.mock("@/lib/mcp/tools/schedule", () => ({ getSchedule: jest.fn() }));
@@ -258,4 +260,127 @@ it("keeps the claim when publishing may have reached a platform", async () => {
     "do not retry",
   );
   expect(prisma.postEditorSession.updateMany).toHaveBeenCalledTimes(1);
+});
+
+describe("advanced fields", () => {
+  const advanced = {
+    ...content,
+    accountIds: ["x", "li"],
+    utm: { source: "newsletter", medium: "", campaign: "", content: "", term: "" },
+    firstComment: { enabled: true, text: " Link ", delayMinutes: 5 },
+    categoryId: "category",
+    repeat: { unit: "weeks", interval: 1, count: 3 },
+    platformTimes: { x: "2099-01-05T09:00", linkedin: "2099-01-05T11:00" },
+    plannedSchedule: { localTime: "2099-01-05T09:00", timeZone: "Asia/Tokyo" },
+  };
+  const accounts = [
+    { id: "x", platform: "x" },
+    { id: "li", platform: "linkedin" },
+  ];
+  beforeEach(() => {
+    jest.mocked(isBigBangEnabled).mockResolvedValue(true);
+    jest.mocked(executePostUpdate).mockResolvedValue({ success: true } as never);
+    jest.mocked(prisma.connectedAccount.findMany).mockResolvedValue(accounts as never);
+  });
+  const useSession = (payload: unknown) =>
+    jest.mocked(prisma.postEditorSession.findFirst).mockResolvedValue({ ...session, payload } as never);
+  const submitted = () => jest.mocked(executePostUpdate).mock.calls[0][2] as Record<string, unknown>;
+
+  it("saves them in the shape the web composer submits", async () => {
+    useSession(advanced);
+    await commitEditor("owner", {
+      sessionId: session.id,
+      expectedRevision: 4,
+      mode: "schedule",
+      scheduledLocal: "2099-01-05T09:00",
+      timeZone: "Asia/Tokyo",
+    });
+    expect(submitted()).toMatchObject({
+      utm: { source: "newsletter" },
+      firstComment: { enabled: true, text: "Link", delayMinutes: 5 },
+      categoryId: "category",
+      accountSchedules: [
+        { accountId: "x", scheduledFor: "2099-01-05T00:00:00.000Z" },
+        { accountId: "li", scheduledFor: "2099-01-05T02:00:00.000Z" },
+      ],
+      // A finite series is created up front. Only an open-ended one keeps a rule.
+      repeatRule: null,
+    });
+    expect(submitted().repeatDates).toHaveLength(2);
+    for (const field of ["repeat", "platformTimes"]) expect(submitted()).not.toHaveProperty(field);
+  });
+
+  it("leaves stored settings alone when the working copy does not mention them", async () => {
+    await commitEditor("owner", { sessionId: session.id, expectedRevision: 4, mode: "draft" });
+    for (const field of ["utm", "firstComment", "categoryId", "repeatRule", "accountSchedules"])
+      expect(submitted()).not.toHaveProperty(field);
+  });
+
+  it("does not schedule repeats when saving a draft", async () => {
+    useSession(advanced);
+    await commitEditor("owner", { sessionId: session.id, expectedRevision: 4, mode: "draft" });
+    expect(submitted()).not.toHaveProperty("repeatDates");
+    expect(submitted()).not.toHaveProperty("accountSchedules");
+  });
+
+  it("checks the tagged text and the first comment", async () => {
+    useSession({ ...advanced, message: "https://example.com" });
+    jest.mocked(validatePostForAccounts).mockResolvedValueOnce({
+      platforms: [],
+      summary: { isValid: true, errors: [], warnings: [] },
+      results: [],
+      accounts: [],
+    });
+    await validateEditor("owner", { sessionId: session.id, expectedRevision: 4, mediaPreflight: true });
+    expect(validatePostForAccounts).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: "https://example.com/?utm_source=newsletter",
+        firstComment: expect.objectContaining({ enabled: true }),
+      }),
+    );
+  });
+
+  it("opens a saved post with every setting that would be published", async () => {
+    getPost.mockResolvedValue({
+      ...post,
+      accountIds: ["x", "li"],
+      status: "scheduled",
+      scheduledFor: new Date("2099-01-05T00:00:00Z"),
+      utm: { source: "newsletter" },
+      firstCommentEnabled: true,
+      firstCommentText: "Link",
+      firstCommentDelayMinutes: 5,
+      categoryId: "category",
+      accountSchedules: [
+        { accountId: "x", scheduledFor: new Date("2099-01-05T00:00:00Z") },
+        { accountId: "li", scheduledFor: new Date("2099-01-05T02:00:00Z") },
+      ],
+      accountResults: { x: { success: true } },
+    });
+    jest
+      .mocked(prisma.userPublishingPreferences.findUnique)
+      .mockResolvedValue({ timeZone: "Asia/Tokyo", calendarView: "week", defaultAccountIds: [] } as never);
+    jest.mocked(listAccounts).mockResolvedValue({ accounts: [] } as never);
+    jest.mocked(prisma.postEditorSession.count).mockResolvedValue(0);
+    jest
+      .mocked(prisma.postEditorSession.create)
+      .mockImplementation(({ data }) => Promise.resolve({ ...session, ...data }) as never);
+    await expect(startEditor("owner", post.id)).resolves.toMatchObject({
+      publishedAccountIds: ["x"],
+      content: {
+        utm: { source: "newsletter", campaign: "" },
+        firstComment: { enabled: true, text: "Link", delayMinutes: 5 },
+        categoryId: "category",
+        platformTimes: { x: "2099-01-05T09:00", linkedin: "2099-01-05T11:00" },
+      },
+    });
+  });
+
+  it("hides them once access ends", async () => {
+    useSession(advanced);
+    jest.mocked(isBigBangEnabled).mockResolvedValue(false);
+    const { content: visible } = await readEditor("owner", session.id);
+    for (const field of ["utm", "firstComment", "categoryId", "repeat", "platformTimes"])
+      expect(visible).not.toHaveProperty(field);
+  });
 });

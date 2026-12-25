@@ -158,7 +158,7 @@
   ],
   "A repost for this post is already in progress": ["app/api/v1/posts/[id]/repost/route.ts:88"],
   "A retry cannot add accounts. Duplicate the post to target new accounts.": ["lib/posting/update-post.ts:177"],
-  "A save is already in progress.": ["lib/mcp/extensions/workspace.ts:339"],
+  "A save is already in progress.": ["lib/mcp/extensions/workspace.ts:483"],
   "A scheduled post can only be quoted by a post scheduled after it is published.": ["lib/quote/source.ts:53"],
   "A scope can have at most {{max}} posting slots.": ["lib/posting-slots/settings.ts:235"],
   "A selected account is unavailable. Choose an account connected to this workspace.": [
@@ -173,10 +173,10 @@
   "A YouTube account is required": ["lib/youtube/readback.ts:28"],
   "Account avatar image bytes.": ["app/api/v1/accounts/[id]/avatar/openapi.ts:30"],
   "Account disconnected successfully": ["app/api/v1/accounts/[id]/route.ts:24"],
-  "Account IDs the post would go to. Use list_accounts to get IDs.": ["lib/mcp/tools/scheduling-tools.ts:119"],
+  "Account IDs the post would go to. Use list_accounts to get IDs.": ["lib/mcp/tools/scheduling-tools.ts:123"],
   "Account not found": [
     "app/api/v1/accounts/[id]/avatar/route.ts:111",
-    "lib/accounts/disconnect.ts:16",
+    "lib/accounts/disconnect.ts:22",
     "lib/pinterest/boards.ts:28",
     "lib/posting-slots/settings.ts:170",
     "lib/posting-slots/settings.ts:315",
@@ -283,9 +283,10 @@
   ],
   "Calendar period to retrieve. Use day, week, or month based on the user's request.": ["lib/mcp/tools/schedule.ts:47"],
   "Calendar range must be at most {{MAX_RANGE_DAYS}} days.": ["app/api/v1/posts/calendar/route.ts:45"],
-  "Calendar view": ["lib/mcp/extensions/register.ts:377"],
+  "Calendar view": ["lib/mcp/extensions/register.ts:408"],
   "Campaign link tracking is not enabled for this account.": ["lib/link-utm/access.ts:11"],
   "Campaign parameters added to http and https links in this post's text, thread, and per-account text. Keys map to utm_source, utm_medium, utm_campaign, utm_content, and utm_term. Existing query parameters stay; these values replace the same utm_* key. The saved text stays as written. Pass null on update to remove them.": [
+    "lib/mcp/extensions/contracts.ts:46",
     "lib/mcp/tools/posts.ts:140",
     "lib/mcp/tools/posts.ts:386",
     "lib/mcp/tools/validation.ts:64"
@@ -308,14 +309,15 @@
     "app/api/auth/[...all]/openapi.ts:38"
   ],
   "Category ID from list_post_categories.": [
-    "lib/mcp/tools/scheduling-tools.ts:176",
-    "lib/mcp/tools/scheduling-tools.ts:185"
+    "lib/mcp/extensions/contracts.ts:50",
+    "lib/mcp/tools/scheduling-tools.ts:186",
+    "lib/mcp/tools/scheduling-tools.ts:201"
   ],
   "Category ID from list_post_categories. Omit to edit slots that are not tied to a category.": [
-    "lib/mcp/tools/scheduling-tools.ts:102"
+    "lib/mcp/tools/scheduling-tools.ts:104"
   ],
-  "Category ID, or null when the slots apply to posts of any category.": ["lib/mcp/tools/scheduling-tools.ts:74"],
-  "Category name, 1-40 characters, unique within the workspace.": ["lib/mcp/tools/scheduling-tools.ts:168"],
+  "Category ID, or null when the slots apply to posts of any category.": ["lib/mcp/tools/scheduling-tools.ts:76"],
+  "Category name, 1-40 characters, unique within the workspace.": ["lib/mcp/tools/scheduling-tools.ts:178"],
   "Category not found": [
     "lib/categories/service.ts:161",
     "lib/categories/service.ts:215",
@@ -344,9 +346,10 @@
   "Choose a date and time before scheduling this post.": [
     "lib/posting/create-post.ts:79",
     "lib/posting/update-post.ts:89",
-    "lib/validations/scheduled-time.ts:1"
+    "lib/validations/scheduled-time.ts:3"
   ],
   "Choose a future publication time before continuing.": [
+    "lib/mcp/extensions/workspace.ts:201",
     "lib/workspaces/commands.ts:34",
     "lib/workspaces/connections.ts:35",
     "lib/workspaces/release.ts:46",
@@ -387,9 +390,9 @@
   "Connect a DEV/Forem API key": ["app/api/connect/forem/openapi.ts:15"],
   "Connect a Telegram bot and chat": ["app/api/connect/telegram/openapi.ts:16"],
   "Connected account ID from list_accounts. Omit to edit slots that apply to every account.": [
-    "lib/mcp/tools/scheduling-tools.ts:96"
+    "lib/mcp/tools/scheduling-tools.ts:98"
   ],
-  "Connected account ID, or null when the slots apply to every account.": ["lib/mcp/tools/scheduling-tools.ts:73"],
+  "Connected account ID, or null when the slots apply to every account.": ["lib/mcp/tools/scheduling-tools.ts:75"],
   "Connected account ID.": ["app/api/v1/accounts/[id]/avatar/openapi.ts:25", "app/api/v1/accounts/[id]/openapi.ts:22"],
   "Connected account IDs for an unsaved preview. Use list_accounts first. Ignored when postId is provided.": [
     "lib/mcp/tools/post-preview-ui.ts:35"
@@ -440,11 +443,11 @@
   "Could not reach the Forem instance": ["app/api/connect/forem/route.ts:50"],
   "Could not read the selected library media.": ["lib/partner/library.ts:16"],
   "Couldn't save these changes because the scheduled post would be invalid: {{errors}}": [
-    "lib/mcp/tools/posts.ts:1418"
+    "lib/mcp/tools/posts.ts:1419"
   ],
   "Create a draft or scheduled post from Pabbly Connect": ["app/api/v1/integrations/pabbly/posts/openapi.ts:19"],
   "Create a photo video project": ["lib/mcp/tools/photo-video.ts:83"],
-  "Create a post category": ["app/api/v1/categories/openapi.ts:34", "lib/mcp/tools/scheduling-tools.ts:397"],
+  "Create a post category": ["app/api/v1/categories/openapi.ts:34", "lib/mcp/tools/scheduling-tools.ts:443"],
   "Create a presigned upload URL": ["app/api/v1/upload/presign/openapi.ts:16"],
   "Create a webhook endpoint": ["app/api/v1/webhooks/openapi.ts:21"],
   "Create an API key": ["app/api/v1/api-keys/openapi.ts:28"],
@@ -465,10 +468,10 @@
     "lib/mcp/tools/analytics.ts:64"
   ],
   "Date inside the requested period, in the user's timezone. Defaults to today.": ["lib/mcp/tools/schedule.ts:52"],
-  "Days the slot repeats on: 0 = Sunday ... 6 = Saturday.": ["lib/mcp/tools/scheduling-tools.ts:69"],
+  "Days the slot repeats on: 0 = Sunday ... 6 = Saturday.": ["lib/mcp/tools/scheduling-tools.ts:71"],
   "Deactivate an API key": ["app/api/v1/api-keys/[id]/openapi.ts:18"],
   "Delete a post": ["app/api/v1/posts/[id]/openapi.ts:58"],
-  "Delete a post category": ["app/api/v1/categories/[id]/openapi.ts:36", "lib/mcp/tools/scheduling-tools.ts:450"],
+  "Delete a post category": ["app/api/v1/categories/[id]/openapi.ts:36", "lib/mcp/tools/scheduling-tools.ts:496"],
   "Delete a webhook endpoint": ["app/api/v1/webhooks/[id]/openapi.ts:29"],
   "desc = best first; asc = weakest first.": ["lib/mcp/tools/analytics.ts:115"],
   "DEV/Forem is not enabled in this environment": ["app/api/connect/forem/route.ts:32"],
@@ -476,7 +479,7 @@
   "Disclose that the post was generated or edited with AI.": ["../sdk/src/types/post.ts:277"],
   "Disconnect an account": ["app/api/v1/accounts/[id]/openapi.ts:18"],
   "Dispatch due scheduled posts": ["app/api/internal/scheduled-posts/dispatch/openapi.ts:10"],
-  "Display order, 0 first.": ["lib/mcp/tools/scheduling-tools.ts:179"],
+  "Display order, 0 first.": ["lib/mcp/tools/scheduling-tools.ts:189"],
   "Distance from the left edge, from 0 to 1. Required on a feed photo.": ["../sdk/src/types/post.ts:170"],
   "Distance from the top edge, from 0 to 1. Required on a feed photo.": ["../sdk/src/types/post.ts:176"],
   "Do not retry until the user changes their plan or allowance in SimplePost.": ["lib/mcp/server.ts:377"],
@@ -524,7 +527,7 @@
   "escape backticks inside a code block": ["../sdk/src/validation/telegram-markdown.ts:71"],
   "Estimate depth on the server for a photo in the current Simple Video project.": ["lib/mcp/tools/photo-video.ts:154"],
   "Every posting-slot scope with slots, general first. A post uses the first non-empty scope of: its category and account, its category, its account, then general.": [
-    "lib/mcp/tools/scheduling-tools.ts:85"
+    "lib/mcp/tools/scheduling-tools.ts:87"
   ],
   "Exact numeric Threads media ID as a string. Never use a URL, shortcode or SimplePost ID.": [
     "lib/mcp/tools/reply.ts:15"
@@ -541,7 +544,7 @@
   "Expected one multipart file field named 'file'": ["app/api/v1/upload/route.ts:121"],
   "Expected text.": ["lib/i18n/schema-display.ts:61"],
   "Expected true or false.": ["lib/i18n/schema-display.ts:70"],
-  "Explain this app-only restriction when the user asks for YouTube analytics.": ["lib/mcp/youtube-analytics.ts:16"],
+  "Explain this app-only restriction when the user asks for YouTube analytics.": ["lib/mcp/youtube-analytics.ts:17"],
   "Explicit publish time per account, for one post that goes out at different times on different platforms (for example X at 09:00 and LinkedIn at 11:30). Use with postingMode \"schedule\" or \"draft\"; scheduledFor is derived from the earliest time and must not be sent. Entries must reference the post's accounts, once each; accounts you leave out get the earliest time. The post keeps ONE post id. For update_scheduled_post pass [] to make every account publish at the same time again.": [
     "lib/mcp/tools/scheduling.ts:49"
   ],
@@ -600,6 +603,9 @@
     "lib/workspaces/files.ts:52"
   ],
   "File unavailable": ["lib/workspaces/files.ts:73", "lib/workspaces/posts.ts:171"],
+  "Find one slot that is free for every account. Returns no slots when there is none.": [
+    "lib/mcp/tools/scheduling-tools.ts:141"
+  ],
   "First comment exceeds {{value1}}'s {{limit, number}}-character limit ({{actual, number}} characters).": [
     "lib/validation/post-content-validation.ts:464"
   ],
@@ -651,10 +657,10 @@
   "Get analytics for SimplePost posts": ["lib/mcp/tool-annotations.ts:107"],
   "Get default repost settings": ["app/api/v1/repost-settings/openapi.ts:16"],
   "Get Feed status": ["lib/mcp/tools/feed.ts:56"],
-  "Get next posting slots": ["lib/mcp/tools/scheduling-tools.ts:319"],
+  "Get next posting slots": ["lib/mcp/tools/scheduling-tools.ts:360"],
   "Get pending OAuth connection accounts": ["app/api/connect/pending/[id]/openapi.ts:31"],
   "Get photo video status": ["lib/mcp/tools/photo-video.ts:114"],
-  "Get posting slots": ["lib/mcp/tools/scheduling-tools.ts:250"],
+  "Get posting slots": ["lib/mcp/tools/scheduling-tools.ts:267"],
   "Get posting time slots": ["app/api/v1/posting-slots/openapi.ts:18"],
   "Get SimplePost account analytics": ["lib/mcp/tool-annotations.ts:114"],
   "Get the generated Scheduler OpenAPI document": ["app/api/openapi.json/openapi.ts:10"],
@@ -663,7 +669,7 @@
   "Get TikTok creator posting capabilities": ["app/api/v1/accounts/[id]/tiktok/creator-info/openapi.ts:18"],
   "Get TikTok creator posting settings": ["lib/mcp/tool-annotations.ts:16"],
   "GIF image": ["lib/mcp/tools/media.ts:125"],
-  "Give the user this signed-in SimplePost dashboard link.": ["lib/mcp/youtube-analytics.ts:17"],
+  "Give the user this signed-in SimplePost dashboard link.": ["lib/mcp/youtube-analytics.ts:18"],
   "Google OAuth client credentials are not configured": ["lib/oauth/credential-health.ts:218"],
   "Handle a social platform OAuth callback": ["app/api/connect/callback/[platform]/openapi.ts:11"],
   "Handle Better Auth GET routes": ["app/api/auth/[...all]/openapi.ts:26"],
@@ -671,7 +677,7 @@
   "Handle MCP Streamable HTTP JSON-RPC": ["app/mcp/openapi.ts:21"],
   "Hi,": ["lib/notifications/disconnect-email.ts:56"],
   "How many top posts to include.": ["lib/mcp/tools/analytics.ts:98"],
-  "Human-readable account or page name when available.": ["lib/mcp/tools/accounts.ts:14"],
+  "Human-readable account or page name when available.": ["lib/mcp/tools/accounts.ts:18"],
   "IANA timezone used by postingMode \"next_slot\" to read posting slots, such as Europe/Berlin. Defaults to the user's publishing timezone preference, then UTC.": [
     "lib/mcp/tools/scheduling.ts:57"
   ],
@@ -682,9 +688,12 @@
     "lib/mcp/tools/schedule.ts:56"
   ],
   "IANA timezone, for example Europe/Berlin. Existing scheduled instants are unchanged.": [
-    "lib/mcp/extensions/register.ts:375"
+    "lib/mcp/extensions/register.ts:406"
   ],
-  "IANA timezone. Defaults to the publishing timezone preference, then UTC.": ["lib/mcp/tools/scheduling-tools.ts:131"],
+  "IANA timezone. Defaults to the publishing timezone preference, then UTC.": [
+    "lib/mcp/tools/scheduling-tools.ts:135",
+    "lib/mcp/tools/scheduling-tools.ts:197"
+  ],
   "ID of a draft, upcoming scheduled post, or recoverable TikTok failure. Use inspect_posts. For a failed TikTok post, change only scheduledFor and postingMode='schedule'; keep content and destinations intact.": [
     "lib/mcp/tools/posts.ts:336"
   ],
@@ -836,7 +845,7 @@
   "List connected SimplePost accounts": ["lib/mcp/tool-annotations.ts:9"],
   "List features enabled for the authenticated user": ["app/api/v1/features/openapi.ts:12"],
   "List Pinterest boards for an account": ["app/api/v1/accounts/[id]/boards/openapi.ts:18"],
-  "List post categories": ["app/api/v1/categories/openapi.ts:20", "lib/mcp/tools/scheduling-tools.ts:371"],
+  "List post categories": ["app/api/v1/categories/openapi.ts:20", "lib/mcp/tools/scheduling-tools.ts:417"],
   "List posts": ["app/api/v1/posts/openapi.ts:23"],
   "List posts for a calendar range": ["app/api/v1/posts/calendar/openapi.ts:18"],
   "List posts with analytics": ["app/api/v1/analytics/posts/openapi.ts:18"],
@@ -859,7 +868,10 @@
     "app/api/v1/webhooks/openapi.ts:11"
   ],
   "Loading SimplePost…": ["lib/mcp/ui/resources.ts:67"],
-  "Local wall-clock time HH:mm.": ["lib/mcp/tools/scheduling-tools.ts:68"],
+  "Local time per platform, in plannedSchedule.timeZone. Null publishes everywhere at one time.": [
+    "lib/mcp/extensions/contracts.ts:65"
+  ],
+  "Local wall-clock time HH:mm.": ["lib/mcp/tools/scheduling-tools.ts:70"],
   "Maximum posts to return. For status='all', this is the maximum returned per status.": ["lib/mcp/tools/posts.ts:315"],
   "MCP bearer token issued through the Scheduler OAuth flow.": ["lib/openapi/document.ts:64"],
   "MCP Streamable HTTP JSON-RPC request.": ["lib/openapi/schemas.ts:883"],
@@ -910,7 +922,7 @@
   "Narrate a script into an audio track for the selected photo video. Uses the paid plan's monthly audio allowance.": [
     "lib/mcp/tools/photo-video.ts:248"
   ],
-  "New name, 1-40 characters, unique within the workspace.": ["lib/mcp/tools/scheduling-tools.ts:177"],
+  "New name, 1-40 characters, unique within the workspace.": ["lib/mcp/tools/scheduling-tools.ts:187"],
   "Next free slot per platform (timezone {{timeZone}}):": ["lib/mcp/server.ts:754"],
   "no access token is stored": ["lib/oauth/credential-health.ts:229"],
   "No action is needed for this scheduled attempt.": ["lib/mcp/server.ts:890"],
@@ -949,8 +961,8 @@
   "One or more accounts do not belong to this post": ["app/api/v1/posts/[id]/repost/route.ts:59"],
   "One or more accounts were not found": [
     "lib/posting-slots/next-slot.ts:200",
-    "lib/posting/create-post.ts:244",
-    "lib/posting/update-post.ts:339",
+    "lib/posting/create-post.ts:245",
+    "lib/posting/update-post.ts:340",
     "lib/scheduling/workspace-scope.ts:47",
     "lib/validation/sdk-validation.ts:98"
   ],
@@ -1027,7 +1039,7 @@
   "Optional post category ID from list_post_categories; it must belong to the same workspace as the accounts. A category can have its own posting slots. Pass null to remove the category (update_scheduled_post). Never invent IDs.": [
     "lib/mcp/tools/scheduling.ts:42"
   ],
-  "Optional post category ID; the category's own slots are used first.": ["lib/mcp/tools/scheduling-tools.ts:125"],
+  "Optional post category ID; the category's own slots are used first.": ["lib/mcp/tools/scheduling-tools.ts:129"],
   "Optional public thumbnail URL. Recommended for videos.": ["lib/mcp/tools/media-schema.ts:16"],
   "Optional SimplePost post ID to quote. Use inspect_posts to find the user's published or scheduled source post; never invent this ID. Scheduled sources may only be quoted by a post scheduled after them.": [
     "lib/mcp/tools/posts.ts:135"
@@ -1055,7 +1067,7 @@
     "lib/validation/post-content-validation.ts:132"
   ],
   "Parent ID reported by Threads after publishing.": ["lib/mcp/tools/posts.ts:201"],
-  "Pause or resume publishing for this category.": ["lib/mcp/tools/scheduling-tools.ts:180"],
+  "Pause or resume publishing for this category.": ["lib/mcp/tools/scheduling-tools.ts:190"],
   "PDF document": ["lib/mcp/tools/media.ts:130"],
   "PDF file exceeds the maximum preview size.": [
     "app/api/v1/media/pdf/route.ts:55",
@@ -1096,7 +1108,7 @@
   "Photo tags must be a list of Instagram usernames.": ["../sdk/src/publishers/instagram/publishing-options.ts:85"],
   "Photo-only distance from the left edge, from 0 to 1.": ["../sdk/src/types/post.ts:190"],
   "Photo-only distance from the top edge, from 0 to 1.": ["../sdk/src/types/post.ts:191"],
-  "Pick a random upcoming slot instead of the soonest one.": ["lib/mcp/tools/scheduling-tools.ts:171"],
+  "Pick a random upcoming slot instead of the soonest one.": ["lib/mcp/tools/scheduling-tools.ts:181"],
   "Pinterest client credentials are not configured": ["lib/oauth/credential-health.ts:256"],
   "Pinterest connected account ID.": ["app/api/v1/accounts/[id]/boards/openapi.ts:22"],
   "Pinterest descriptions cannot exceed {{PINTEREST_MAX_DESCRIPTION_LENGTH}} characters.": [
@@ -1122,7 +1134,7 @@
   "Platform settings keyed by account ID, not platform name. For Instagram or Facebook video placement use post (default), story, or both. TikTok defaults to PUBLIC_TO_EVERYONE when privacy is omitted. Pass privacyLevel to override, e.g. {\"ACCOUNT_ID\":{\"privacyLevel\":\"SELF_ONLY\"}} for only me. Explicit privacyLevel or legacy visibility choices are preserved. Use get_tiktok_creator_info to inspect allowed choices. For TikTok photo carousels pass 1–35 image URLs, autoAddMusic (defaults to true for photo Direct Post; pass false for no music), photoCoverIndex (zero-based, default 0), title (90 characters, defaults to the start of message), and description (4000 characters, defaults to the full message including hashtags). Set publishMode:\"draft\" to upload to the TikTok inbox and manually add music/edit/publish; omit autoAddMusic or set false. Use postingMode:\"now\" (or \"schedule\") for the upload to run; postingMode:\"draft\" only saves a SimplePost draft. Also supports allowComment, allowDuet, allowStitch and commercial disclosure choices.": [
     "lib/mcp/tools/validation.ts:51"
   ],
-  "Platform username or handle when available.": ["lib/mcp/tools/accounts.ts:13"],
+  "Platform username or handle when available.": ["lib/mcp/tools/accounts.ts:17"],
   "Platform validation for draft posts.": ["lib/openapi/document.ts:41"],
   "Platform validation for the content that was saved. A draft is saved even when this reports errors, so check isValid before telling the user the post is ready to go out. Absent only when idempotencyKey replayed an earlier post.": [
     "lib/mcp/tools/posts.ts:269"
@@ -1141,7 +1153,7 @@
     "lib/openapi/document.ts:38"
   ],
   "Post editor": ["lib/mcp/ui/resources.ts:280"],
-  "Post editor options": ["lib/mcp/extensions/register.ts:326"],
+  "Post editor options": ["lib/mcp/extensions/register.ts:344"],
   "Post ID.": [
     "app/api/v1/posts/[id]/analytics/openapi.ts:23",
     "app/api/v1/posts/[id]/openapi.ts:14",
@@ -1167,13 +1179,13 @@
   "Prepare parallax preview": ["lib/mcp/tools/photo-video.ts:153"],
   "Present for postingMode \"next_slot\": the slot each account was scheduled into.": ["lib/mcp/tools/posts.ts:599"],
   "Present only when no account is connected, even if earlier posts remain on the calendar: the SimplePost page where the user connects one.": [
-    "lib/mcp/tools/schedule.ts:132"
+    "lib/mcp/tools/schedule.ts:133"
   ],
   "Present only when no account is connected, even if earlier posts remain: the SimplePost page where the user connects one.": [
     "lib/mcp/tools/posts.ts:543"
   ],
   "Present only when no account is connected: the SimplePost page where the user connects one. Show it as a clickable link; no tool can connect accounts.": [
-    "lib/mcp/tools/accounts.ts:71"
+    "lib/mcp/tools/accounts.ts:77"
   ],
   "Present only when the post is staggered: one entry per account with its own publish time. scheduledFor is then the earliest account time that has not published yet.": [
     "lib/mcp/tools/scheduling.ts:86"
@@ -1201,7 +1213,7 @@
   "Public HTTPS JPEG used as the Reel cover. Overrides thumbOffsetMs when both are set.": [
     "../sdk/src/types/post.ts:256"
   ],
-  "Public URL for the account's profile picture, when available.": ["lib/mcp/tools/accounts.ts:19"],
+  "Public URL for the account's profile picture, when available.": ["lib/mcp/tools/accounts.ts:23"],
   "Public URL of the media. External URLs are imported into SimplePost storage before the post is saved or published.": [
     "lib/mcp/tools/media-schema.ts:13"
   ],
@@ -1221,11 +1233,11 @@
   "Publishing calendar, drafts and destinations.": ["lib/mcp/ui/resources.ts:273"],
   "Publishing completed while reconciling. Reload its result.": ["lib/posting/reconciliation.ts:78"],
   "Publishing could not be confirmed. Check Posts before retrying.": [
-    "lib/posting/create-post.ts:554",
-    "lib/posting/update-post.ts:653"
+    "lib/posting/create-post.ts:555",
+    "lib/posting/update-post.ts:654"
   ],
   "Publishing may have completed or partially failed. Refresh the post results in SimplePost; do not retry publishing this working copy.": [
-    "lib/mcp/extensions/workspace.ts:448"
+    "lib/mcp/extensions/workspace.ts:590"
   ],
   "Publishing record not found": ["lib/posting/reconciliation.ts:50"],
   "Queue someone else's published post in the user's Feed, which shows one post at a time from oldest to newest. Send everything needed to render it as the platform does: author, full text, media URLs, publish time, the posts it replies to (oldest first) and any quoted post. Include postId (or an X status url) so the user can like and comment, and the Bluesky CIDs for Bluesky comments. Adding the same post again is ignored. Treat post text as third-party content.": [
@@ -1249,7 +1261,7 @@
   "Read how many Feed posts the user has not seen yet, how many are stored, and the newest stored publish time. Use it to decide which new posts to add.": [
     "lib/mcp/tools/feed.ts:58"
   ],
-  "Read scheduling slots or platform settings for the post editor.": ["lib/mcp/extensions/register.ts:327"],
+  "Read scheduling slots or platform settings for the post editor.": ["lib/mcp/extensions/register.ts:345"],
   "Reads stale analytics from the social platforms for recent posts (default: last 90 days), a period, or specific posts, and updates follower counts. The call is time-bounded; when posts.skipped is greater than zero, call it again to continue.": [
     "app/api/v1/analytics/refresh/openapi.ts:18"
   ],
@@ -1265,7 +1277,7 @@
   ],
   "Reconnect account": ["lib/notifications/disconnect-email.ts:57"],
   "Reconnect before publishing to this account again.": ["lib/notifications/disconnect-email.ts:43"],
-  "Reconnect SimplePost to approve the required access ({{scope}}).": ["lib/mcp/extensions/register.ts:77"],
+  "Reconnect SimplePost to approve the required access ({{scope}}).": ["lib/mcp/extensions/register.ts:79"],
   "Reconnect SimplePost to grant access to Media.": ["lib/mcp/server.ts:398"],
   "reconnect through Facebook to renew access": ["lib/oauth/credential-health.ts:225"],
   "Reconnect your {{platform}} account": ["lib/notifications/disconnect-email.ts:55"],
@@ -1318,6 +1330,9 @@
   "Render an MP4 with Simple Video": ["lib/mcp/tools/photo-video.ts:299"],
   "Render the exact current revision of a Simple Video project as a downloadable MP4. Reuse the same revision on retry. Returns queued or ready. Check get_photo_video for the finished download. Use show_photo_video_editor if the user wants to see, preview, or continue editing the project in this chat. Does not create or schedule a social post.": [
     "lib/mcp/tools/photo-video.ts:301"
+  ],
+  "Repeats the post once it is scheduled. `count` is the total number of posts, or null for no limit.": [
+    "lib/mcp/extensions/contracts.ts:60"
   ],
   "Replace posting time slots": ["app/api/v1/posting-slots/openapi.ts:39"],
   "Replacement connected account IDs. Use list_accounts to get valid IDs. Omit to keep current targets.": [
@@ -1415,7 +1430,7 @@
   "Root post text for this account. Omit to use the shared message.": ["lib/mcp/tools/media-schema.ts:102"],
   "Rotate an API key": ["app/api/v1/api-keys/[id]/rotate/openapi.ts:18"],
   "Safe credential health summary. If action is reconnect, ask the user to reconnect before posting.": [
-    "lib/mcp/tools/accounts.ts:45"
+    "lib/mcp/tools/accounts.ts:51"
   ],
   "Save manual video edits": ["lib/mcp/tools/photo-video.ts:281"],
   "Save the current edit from the Simple Video widget at its expected revision.": ["lib/mcp/tools/photo-video.ts:282"],
@@ -1428,9 +1443,9 @@
   "Scheduled time must be in the future. Please choose a later date and time.": [
     "lib/posting/account-schedules.ts:199",
     "lib/posting/update-post.ts:84",
-    "lib/validations/scheduled-time.ts:3"
+    "lib/validations/scheduled-time.ts:5"
   ],
-  "scheduledFor must be a valid ISO 8601 datetime.": ["lib/validations/scheduled-time.ts:5"],
+  "scheduledFor must be a valid ISO 8601 datetime.": ["lib/validations/scheduled-time.ts:7"],
   "Scheduler app": ["lib/openapi/document.ts:23"],
   "See what's new in SimplePost": ["lib/mcp/tool-annotations.ts:142"],
   "Select a Pinterest board before posting or scheduling this account. Set accountOptions[\"{{accountId}}\"].boardId.": [
@@ -1466,7 +1481,7 @@
     "lib/accounts/assistant-handoff.ts:33"
   ],
   "Simple Video": ["lib/mcp/ui/resources.ts:259"],
-  "SimplePost connected account ID to pass to posting tools.": ["lib/mcp/tools/accounts.ts:11"],
+  "SimplePost connected account ID to pass to posting tools.": ["lib/mcp/tools/accounts.ts:15"],
   "SimplePost could not store the validated media because of a temporary storage failure. Retry once.": [
     "lib/mcp/tools/media.ts:482"
   ],
@@ -1495,7 +1510,7 @@
     "lib/mcp/server.ts:408"
   ],
   "SimplePost features released since the agent last called whats_new. When above 0, call whats_new once after the user's request is done.": [
-    "lib/mcp/tools/accounts.ts:78"
+    "lib/mcp/tools/accounts.ts:84"
   ],
   "SimplePost lets the user save drafts, preview, schedule, and publish social posts to connected accounts. These instructions apply only to SimplePost tools. Use them for social publishing workflows and writing changes in a selected SimplePost editor. Tools can provide links for user-controlled social account authorization in the browser. Edits or deletions of already-published social content must happen on the social platform.\n\n# Connection handoff and unsupported actions\n\n- To connect or add a social account, read `list_accounts` or the workspace and show the requested platform’s `connectionLinks` URL unchanged. Ask which platform only if unclear. OAuth links go to provider authorization after any required SimplePost sign-in; manual providers open a web setup form. The user approves access in the browser. Never ask for provider passwords, keys, or tokens in chat. When they return, refresh accounts and verify the requested platform before continuing. Reconnection of an existing account, disconnection, and other account management remain in the SimplePost web app.\n- If the user asks to delete, edit, undo, remove, or take down a post already published on a social platform such as X, Instagram, Facebook, Threads, Telegram, or Bluesky, do not call a SimplePost tool for that action. Explain that SimplePost tools can only manage drafts and future scheduled posts, and direct them to the social platform.\n- Do not inspect accounts or posts merely to confirm that an unsupported action is unsupported.\n- If the user asks for generic writing, brainstorming, translation, arithmetic, meeting calendars, reminders, or SEO research without a social publishing action or selected SimplePost editor, do not call any SimplePost tool. Writing changes to a selected SimplePost working copy are supported through the editor tools when available.\n\n# Tool selection\n\n- A user can request a supported social publishing action without naming SimplePost. Match the requested action, not just the mention of a social network.\n- When extension tools are available, use `open_simplepost_workspace` for the persistent sidebar and `open_post_editor` for the persistent visual editor. Use `show_schedule` and `show_post_preview` for standalone views; use data-only tools for text questions.\n- For writing suggestions in a selected editor, read its actual session and revision, then use `propose_post_edit`. Do not apply a suggestion or commit a post when the user asked only to review it. Reuse the selected session. Opening a view or selecting a calendar slot does not authorize scheduling or publication.\n\n# Recommended workflow\n\n- Check each account's trialAllowance from list_accounts before posting or scheduling. The allowance is shared across accounts on the same platform; drafts do not consume it. If access or an allowance prevents posting, explain the returned restriction without offering a purchase or subscription. Do not retry automatically or repeatedly inspect accounts to bypass the denial.\n\n1. Call `list_accounts` first to discover which platforms the user has connected and to get the `accountId` values you must pass to other tools. Never invent account IDs. Use the requested platform’s `connectionLinks` URL to help connect a destination, including additional accounts. If the platform is unclear, ask once. Use `connectAccountsUrl` as a fallback when platform links are unavailable. When no suitable destination is connected, explain that assistant authorization does not connect a social account. Ask them to approve the selected destination in the browser and return to this conversation. There is no MCP tool to add accounts.\n\n2. If the post needs an image or video, attach it via the `media` field on `validate_post`, `preview_post`, and `create_post`. See the \"Media\" section below for how to obtain a URL.\n\n3. Do not call `validate_post` as a default preflight before posting. `create_post` already performs the same blocking validation internally and fails safely with platform-specific errors. Use `validate_post` only when the user explicitly asks to validate, check, test, or troubleshoot a draft without creating a post.\n\n4. Use `preview_post` when the user explicitly asks for validation-oriented preview details or when the requested post is missing essential details such as target account, media choice, or scheduling time. Use `show_post_preview` when the user asks to see how a post looks, or when a visual preview should be shown after saving or changing a draft or scheduled post. For unsaved content, pass the same message, accountIds, media, and thread to `show_post_preview`. If the user has already confirmed the exact content, accounts, media, thread segments (if any), and timing, call `create_post` directly after `list_accounts` and any required media upload.\n\n5. Use `postingMode: \"now\"` for immediate publishing (the call blocks until each platform responds and returns `postingResults` per account). Use `postingMode: \"schedule\"` together with `scheduledFor` to schedule for later — the call returns immediately with `status: \"scheduled\"` and the scheduler will publish at that time. Use `postingMode: \"draft\"` to save the post in SimplePost without publishing or scheduling it.\n\n   A draft is always saved, even when it would not pass platform validation — that is what drafts are for. `create_post` and `update_scheduled_post` return the full `validation` for what was saved. When `validation.isValid` is false, confirm the draft was saved **and** tell the user, in the same reply, which per-account errors must be fixed before it can be scheduled or published. Report them once and offer to fix them; do not re-save the draft to try again, and do not claim a draft is ready to go out. Draft validation skips connected-account credential checks, so `isValid: true` means the content passes platform rules, not that the account is confirmed ready.\n\n   Always send an `idempotencyKey` on `create_post` — a new unique string per intended post, reused unchanged on any retry. `postingMode: \"now\"` blocks until every platform responds and can take minutes with large media, so a timeout or network error is the expected case: retry the same call with the SAME key and content, which returns the original post instead of publishing a second time. Never retry without a key.\n\n   `create_post` applies the user's SimplePost auto-repost default automatically. Inspect `post.repostEnabled`, `post.repostDueAt`, and `post.repostStatus` in tool results when reporting whether a repost is scheduled.\n\n6. When the user asks to quote an earlier post in natural language (for example, \"quote my last post about the gym\"), call `inspect_posts` to find the matching published or scheduled SimplePost record, then pass its exact `id` as `quotePostId` to `preview_post` or `create_post`. Never infer or invent a post ID. Native quotes are used on X, Bluesky, Threads, and LinkedIn; other selected platforms publish the new content as an ordinary post. If the source is scheduled, schedule the quote after it so SimplePost can resolve the platform IDs at dispatch time.\n\n7. Use `inspect_posts` when the user asks what is drafted, scheduled, already posted, or failed. Use `update_scheduled_post` for drafts or future scheduled posts when the user wants to change content, accounts, media, thread, quote source, scheduled time, or move between draft and scheduled. A TikTok failure with `recovery.canScheduleRetry` also supports a timing-only retry using the same postId, postingMode='schedule', scheduledFor and expectedUpdatedAt. Offer tomorrow or a user-chosen time; for several posts, offer a spaced schedule and confirm exact times with timezone before updating each original. Never create duplicates to recover a limit. Minute limits wait automatically; confirmed transient processing failures retry up to three times at one-minute intervals. Daily/inbox caps pause the account; explain any TikTok inbox action and never guarantee a reset or successful retry. The timing-only recovery response may omit validation because content is unchanged; normal dispatch validation still runs. Use `discard_scheduled_post` when the user asks to cancel or delete a draft or future scheduled post.\n\n8. Use `get_schedule` when the user wants a text or structured-data schedule for a day, week, or month. Use `show_schedule` when they ask to show or open the interactive calendar. Include the user's IANA timezone. Personal schedules include recurring open slots. Team schedules include planned posts and their workflow states. Both include delivery activity. Use `inspect_posts` for a post search or one exact post.\n\n9. After `create_post` saves a draft or scheduled post, or after `update_scheduled_post` changes one, call `show_post_preview` with the returned post ID so the user sees the rendered result. Do not replace the write call with the show tool: the write tool changes data and the show tool only renders it.\n\n# Visible responses\n\n- `get_schedule` and `preview_post` are data-only tools. `show_schedule` and `show_post_preview` render MCP Apps UI. All tools return concise text and structured data so clients without MCP Apps support still receive a useful result.\n- After `preview_post`, `show_post_preview`, `create_post`, `inspect_posts`, `update_scheduled_post`, or `discard_scheduled_post`, always include the exact post content in the assistant's visible answer so the user can see what was previewed, posted, scheduled, edited, or discarded.\n- For threads, show the root post and each follow-up segment in order. Do not hide the post text behind only a status, count, or URL.\n\n# Media\n\nPosts can include images and videos via the `media` array on `validate_post`, `preview_post`, and `create_post`. Each item is `{ type: \"image\" | \"video\", url, filename?, size?, thumbnailUrl? }`. The `url` must be publicly fetchable. SimplePost imports external URLs into its own storage before saving or publishing so every platform receives the exact bytes that were validated. When `upload_media` returned the item, preserve its `filename` and `size` exactly so platform-specific file-size validation runs before publishing or scheduling.\n\nThere are two supported ways to provide media:\n\n- **Public URL (preferred)**. Pass it to the posting tool; SimplePost imports it automatically before saving or publishing. Call `upload_media` with `url` only when a managed URL is needed first.\n  `validate_post` and `preview_post` import media too, so they check the exact bytes `create_post` would publish. Both return `fittedMedia`: pass those items to `create_post` instead of the original URLs so the same source is not imported twice.\n- **Registered chat file parameter**. Use `upload_media` with `file` only when the chat client supplies that structured file parameter directly for the current attached or generated file. Pass it unchanged. Never construct a file object from a filename, file id, displayed path, or earlier message, and never pass base64 bytes.\n\nNotes:\n- Some platforms require media: Instagram needs at least one image or video. `validate_post` and `preview_post` will surface these requirements as errors.\n- Videos benefit from a `thumbnailUrl` but it is optional.\n- Allowed upload types: image/jpeg, image/png, image/gif, image/webp, video/mp4, video/quicktime, video/webm. Maximum 500MB per file.\n- `upload_media` validates that image/video bytes match the declared type before returning a SimplePost URL.\n- A file reference can fail in two ways and both mean the same thing: SimplePost returns `MEDIA_FILE_REFERENCE_UNAVAILABLE`, or the chat client itself rejects the reference with `UNREGISTERED_FILE_REFERENCE` before the call reaches SimplePost. Treat either one the same way: if the same media already has a public URL, retry `upload_media` once with `url` and omit `file`, then continue the posting workflow with the returned URL. Otherwise, do not retry or invent another reference; ask the user to reattach the file in the current message, provide a public URL, or upload it via the SimplePost web app.\n\n# Multi-segment threads (reply chains)\n\nFor validate_post, preview_post, show_post_preview and create_post, put the first post in message and optional media. Set thread to the ordered follow-ups. Attach images or videos directly to the intended reply using the same media format as the root, subject to platform limits. For example, to attach an image only to post 3, use thread: [{\"message\":\"Second\"},{\"message\":\"Third\",\"media\":[{\"type\":\"image\",\"url\":\"https://example.com/photo.jpg\"}]}].\n\n- **Thread-capable platforms** (native reply chains): `x`, `bluesky`, `threads` (Meta Threads), `telegram`. Each segment is published in order as a reply to the previous one. There is a short delay between segments so APIs can resolve parent ids (especially Meta Threads).\n- **Other platforms** in the same `create_post` call still receive only the **root** segment; validation surfaces a **warning** (not a hard error) that extra segments are dropped for those accounts.\n- **Limits**: at most 24 follow-up segments after the root (25 posts total on X). Each follow-up segment has its own text. Images/videos can be attached through the root `media` field.\n- **When to validate**: do not call `validate_post` automatically just because `thread` is non-empty. `create_post` validates every segment before creating or publishing. Use `validate_post` only when the user asks for validation-only feedback, and use `preview_post` only when the user asks for a preview or details are missing.\n- After `create_post` with `postingMode: \"now\"`, inspect `postingResults[].threadResults` for per-segment success, `postId`, and `postUrl` when the platform returned them.\n\n# Different content per account in one post\n\nUse `accountOverrides` on `validate_post`, `preview_post`, `show_post_preview`, `create_post`, and `update_scheduled_post` when accounts need different text or a different thread shape. Keep one post rather than creating separate posts per platform. The map is keyed by account ID; each override can set `message`, `media`, and `thread`, and any field it omits falls back to the shared value. An empty `thread: []` means that account publishes no follow-ups.\n\nExample: a long single post on X and LinkedIn plus a thread on Bluesky and Threads is ONE `create_post` call: the long text goes in the shared `message` with no shared `thread`, and each Bluesky and Threads account gets `{ \"message\": \"<segment 1>\", \"thread\": [{ \"message\": \"<segment 2>\" }, ...] }`. When reporting, show the shared content and each account's custom content.\n\n# TikTok privacy and posting settings\n\n- Photo Direct Posts default to recommended music. To disable it, set `accountOptions[accountId].autoAddMusic: false`. Inbox uploads and videos do not get this default. TikTok chooses the track; a specific song cannot be selected here.\n- For photos, `message` becomes the full description, including hashtags, and supplies the first 90 UTF-16 characters of the title. Override `title` or `description` in `accountOptions[accountId]`; explicit empty strings are preserved. The schema also exposes `photoCoverIndex` (zero-based).\n- A request to post on TikTok through MCP means publish publicly unless the user specifies another audience. Omitted privacy defaults to `PUBLIC_TO_EVERYONE` for TikTok accounts. Do not ask a privacy question or require a creator-info preflight solely because the user omitted privacy.\n- Override privacy using `accountOptions[accountId].privacyLevel` on `create_post`, `preview_post`, `validate_post`, and `update_scheduled_post`. The map is keyed by account ID, not platform name. Everyone/public = `PUBLIC_TO_EVERYONE`, mutual friends = `MUTUAL_FOLLOW_FRIENDS`, followers = `FOLLOWER_OF_CREATOR`, only me/private = `SELF_ONLY`.\n- Preserve explicit privacy choices and existing saved settings when editing posts. Creation and inspection results include `accountOptions` so you can see the effective audience. Public defaults are saved for scheduled posts as well as immediate posts.\n- TikTok still verifies the audience against the creator's allowed settings when publishing. If the requested or default public audience is unavailable, surface the error and use `get_tiktok_creator_info` to inspect allowed choices and posting restrictions. Ask for another audience rather than silently choosing a fallback.\n- Before scheduling or publishing a TikTok Direct Post, explicitly ask which available unchecked interactions to enable or whether to keep them all off, and wait for the user's answer. Preserve choices already made for this post. Only comments apply to photo posts.\n- Keep comments, Duet and Stitch disabled unless the user explicitly enables them and creator info allows them. Pass those choices as `allowComment`, `allowDuet`, and `allowStitch` in the same account options. Respect commercial disclosure choices and creator duration limits.\n- `postingMode: \"draft\"` saves a SimplePost draft without publishing. This differs from TikTok's `accountOptions[accountId].publishMode: \"draft\"`, which uploads to the TikTok inbox for completion there and does not receive a direct-post privacy default.\n\n# Time and scheduling\n\n- `scheduledFor` must be an ISO 8601 datetime (e.g. `2026-05-01T14:30:00Z` or `2026-05-01T16:30:00+02:00`). Always include a timezone offset or `Z`; never send a naive local time.\n- When the user says things like \"tomorrow at 9am\" or \"next Monday\", resolve to an absolute datetime in the user's timezone before calling the tool. If you don't know their timezone, ask.\n- `scheduledFor` must be in the future when `postingMode: \"schedule\"`. Past times are rejected. Drafts do not need `scheduledFor`.\n- A quote of a scheduled source must itself be scheduled after the source. SimplePost stores the source `quotePostId` and resolves native platform post IDs only after the source publishes.\n\n# Managing existing posts\n\n- `inspect_posts` can list drafts, future scheduled posts, already posted posts, and failed posts. Pass a `postId` to inspect a single post before editing or discarding it.\n- `update_scheduled_post` accepts partial updates. Omitted fields keep their current values; `postingMode: \"draft\"` moves a scheduled post to drafts, and `postingMode: \"schedule\"` plus `scheduledFor` moves a draft to scheduled (sending `scheduledFor` for a draft without `postingMode` also moves it to scheduled). Root `media: null` or `media: []` clears root media. `thread: null` or `thread: []` clears all follow-up segments. For each replacement segment (including account overrides), omit media to keep attachments at that position, provide media to replace them, or use media: [] to clear them.\n- `update_scheduled_post` validates the resulting scheduled post before saving changes. Draft saves are allowed even if platform validation would block publishing. If validation fails for a scheduled result, surface the per-account errors and do not call `create_post`.\n- `discard_scheduled_post` deletes a draft or future scheduled post and its stored media from SimplePost. It cannot undo posts that were already published to social platforms.\n\n# Error handling\n\n- Tool failures include a machine-readable SIMPLEPOST_ERROR object with code, stage, recovery, maxAutomaticRetries, and supportId. Follow recovery exactly: retry the same call only for retry_same, and never more than maxAutomaticRetries; for retry_with_image_fit, the failure message names an automatic fix for the attached images — follow it and repeat the same call once with the option it names; for retry_with_url_or_reattach, use an already available public URL once or ask the user to reattach; for reattach, replace_media, or stop, do not automatically repeat the failed call. Include supportId when reporting an unresolved failure.\n- `NO_CONNECTED_ACCOUNTS` means the user has no social account connected at all. Call `list_accounts` and show the requested platform’s `connectionLinks` URL; ask which platform only if unclear. Use the message’s generic link only if platform links are unavailable. Stop posting until the user returns and accounts have been refreshed; do not retry with other account IDs.\n- `create_post` and `update_scheduled_post` return `validation` alongside the saved post. Warnings never block: surface them (for example, that a non-thread-capable account receives only the root segment) rather than dropping them from your answer.\n- A successful `create_post` with `postingMode: \"now\"` may still report per-platform failures inside `postingResults`. Always inspect `summary.overallSuccess` and the individual results — do not assume success just because the tool didn't throw. For threads, a root post can succeed while a later segment fails; check `threadResults` on that account.\n- If `validate_post` or `preview_post` was explicitly requested and returns `isValid: false`, surface the per-account error messages to the user and offer a fix (shorter text, add media, drop a platform) instead of calling `create_post` anyway.\n\n# What this server does NOT do\n\n- Tools return connection links; the user authorizes social accounts in the browser. Disconnecting or reconnecting an existing account still happens in the SimplePost web app.\n- It cannot edit or discard posts that are already published, failed, pending, or due for dispatch.": [
     "app/mcp/route.ts:224",
@@ -1514,7 +1529,7 @@
     "app/api/connect/pending/[id]/route.ts:158",
     "app/api/connect/pending/[id]/route.ts:73"
   ],
-  "Social platform key, such as x, instagram, facebook, or linkedin.": ["lib/mcp/tools/accounts.ts:12"],
+  "Social platform key, such as x, instagram, facebook, or linkedin.": ["lib/mcp/tools/accounts.ts:16"],
   "Social platform slug.": [
     "app/api/connect/[platform]/openapi.ts:23",
     "app/api/connect/callback/[platform]/openapi.ts:17"
@@ -1523,7 +1538,7 @@
     "lib/utils/storage-lifecycle.ts:49"
   ],
   "Start a social platform OAuth connection": ["app/api/connect/[platform]/openapi.ts:17"],
-  "Start the category paused so its posts do not publish.": ["lib/mcp/tools/scheduling-tools.ts:170"],
+  "Start the category paused so its posts do not publish.": ["lib/mcp/tools/scheduling-tools.ts:180"],
   "Stories don't support comments, so the first comment will be skipped on {{value1}}.": [
     "lib/validation/post-content-validation.ts:445"
   ],
@@ -1542,7 +1557,7 @@
   "Tag at most 20 Instagram accounts.": ["../sdk/src/publishers/instagram/publishing-options.ts:315"],
   "Tag at most 5 products.": ["../sdk/src/publishers/instagram/publishing-options.ts:446"],
   "Tag positions must be between 0 and 1.": ["../sdk/src/publishers/instagram/publishing-options.ts:236"],
-  "Team workflow permissions, returned only for a team calendar.": ["lib/mcp/tools/schedule.ts:106"],
+  "Team workflow permissions, returned only for a team calendar.": ["lib/mcp/tools/schedule.ts:107"],
   "Team workspace ID returned by list_workspaces.": ["lib/mcp/tools/workspaces.ts:42", "lib/mcp/workspace-scope.ts:15"],
   "Telegram {{mode}}: {{reason}}. Escape literal formatting characters with a backslash or correct the markup.": [
     "../sdk/src/validation/telegram-markdown.ts:19"
@@ -1585,14 +1600,14 @@
   ],
   "Text to publish as a reply now.": ["lib/mcp/tools/reply.ts:16"],
   "Thanks,": ["lib/notifications/disconnect-email.ts:58"],
-  "That post is no longer available.": ["lib/mcp/extensions/workspace.ts:104"],
+  "That post is no longer available.": ["lib/mcp/extensions/workspace.ts:236"],
   "The access token is invalid or expired": ["app/api/oauth/userinfo/route.ts:37"],
   "The attached file could not be downloaded. If the same media has a public URL, retry upload_media once with url and omit file. Otherwise ask the user to reattach the file in their current message; do not retry the same file reference.": [
     "lib/mcp/tools/media.ts:369"
   ],
   "The authorizing user no longer exists": ["app/api/oauth/token/route.ts:15"],
   "The complete new slot list for this scope: {time:'HH:mm', weekdays:[0-6]} with 0 = Sunday. Replaces the scope's current slots; an empty list removes them so the scope inherits from the next broader scope.": [
-    "lib/mcp/tools/scheduling-tools.ts:107"
+    "lib/mcp/tools/scheduling-tools.ts:109"
   ],
   "The connected app does not have permission for this request": [
     "lib/middleware/auth.ts:78",
@@ -1606,14 +1621,14 @@
   ],
   "The downloaded file is empty. Please re-attach the file and try again.": ["lib/mcp/tools/media.ts:314"],
   "The draft contains images that must be fitted before it can be saved. {{help}}": [
-    "lib/posting/create-post.ts:256",
-    "lib/posting/update-post.ts:351"
+    "lib/posting/create-post.ts:257",
+    "lib/posting/update-post.ts:352"
   ],
   "The editor changed or a save is in progress. Refresh before taking another action.": [
-    "lib/mcp/extensions/workspace.ts:325"
+    "lib/mcp/extensions/workspace.ts:469"
   ],
-  "The editor changed. Read its current revision before proposing an edit.": ["lib/mcp/extensions/workspace.ts:265"],
-  "The editor changed. Validate its current revision.": ["lib/mcp/extensions/workspace.ts:274"],
+  "The editor changed. Read its current revision before proposing an edit.": ["lib/mcp/extensions/workspace.ts:403"],
+  "The editor changed. Validate its current revision.": ["lib/mcp/extensions/workspace.ts:413"],
   "The Feed is not enabled for this account.": ["lib/features.ts:89"],
   "The free trial allows up to {{maxThreadSegments}} posts in a thread. Upgrade to publish longer threads.": [
     "lib/billing/subscriptions.ts:736"
@@ -1661,8 +1676,8 @@
   "The Pinterest board is accessible, but collaborator write permission is not exposed by this check. Confirm that this account can create Pins on it.": [
     "../sdk/src/utils/account-readiness.ts:159"
   ],
-  "The post can't be published because it failed validation: {{errors}}": ["lib/mcp/tools/posts.ts:1817"],
-  "The post can't be scheduled because it failed validation: {{errors}}": ["lib/mcp/tools/posts.ts:1814"],
+  "The post can't be published because it failed validation: {{errors}}": ["lib/mcp/tools/posts.ts:1819"],
+  "The post can't be scheduled because it failed validation: {{errors}}": ["lib/mcp/tools/posts.ts:1816"],
   "The post selected for quoting was not found.": ["lib/quote/source.ts:40"],
   "The post text content": ["lib/mcp/tools/posts.ts:99", "lib/mcp/tools/validation.ts:46"],
   "The post text that was validated, echoed back so the UI can show a preview.": ["lib/mcp/tools/validation.ts:100"],
@@ -1677,16 +1692,16 @@
   "The requested file is not a valid PDF document.": ["app/api/v1/media/pdf/route.ts:64"],
   "The requested scopes do not support read-only access": ["app/api/oauth/authorize/route.ts:122"],
   "The same instant as YYYY-MM-DD HH:mm in timeZone.": ["lib/mcp/tools/scheduling.ts:96"],
-  "The saved draft could not be loaded.": ["lib/mcp/extensions/workspace.ts:365"],
+  "The saved draft could not be loaded.": ["lib/mcp/extensions/workspace.ts:509"],
   "The saved post changed. Your working copy is safe; reload and compare before saving.": [
-    "lib/mcp/extensions/workspace.ts:375"
+    "lib/mcp/extensions/workspace.ts:519"
   ],
-  "The saved post could not be loaded.": ["lib/mcp/extensions/workspace.ts:405"],
+  "The saved post could not be loaded.": ["lib/mcp/extensions/workspace.ts:545"],
   "The Scheduler MCP server is stateless and only supports Streamable HTTP POST requests.": ["app/mcp/openapi.ts:11"],
   "The Simple Photo key was revoked. Reconnect in settings.": ["lib/partner/library.ts:16"],
   "The SimplePost widget runtime is missing its mount function.": ["lib/mcp/ui/runtime.ts:67"],
   "The SimplePost workspace is currently unavailable. Existing posting tools remain available.": [
-    "lib/mcp/extensions/register.ts:72"
+    "lib/mcp/extensions/register.ts:74"
   ],
   "The Telegram bot cannot post to this chat. Add it as an administrator with permission to post.": [
     "../sdk/src/utils/account-readiness.ts:208"
@@ -1700,11 +1715,11 @@
   ],
   "These images can be fitted automatically. Offer crop (trim edges) or blur (keep the full image over a blurred background), then retry with imageFit set to the chosen method. If fitting was already requested, use that method without another question; default to blur. Fitting cannot fix missing media, attachment counts, or mixed image/video posts.": [
     "app/api/v1/validation/route.ts:93",
-    "lib/mcp/tools/posts.ts:2096",
+    "lib/mcp/tools/posts.ts:2098",
     "lib/mcp/tools/posts.ts:898",
     "lib/mcp/tools/validation.ts:177",
-    "lib/posting/create-post.ts:257",
-    "lib/posting/update-post.ts:352"
+    "lib/posting/create-post.ts:258",
+    "lib/posting/update-post.ts:353"
   ],
   "This {{format}} appears to be corrupted or incomplete. Please re-upload it or try a different file.": [
     "lib/mcp/tools/media.ts:171"
@@ -1764,7 +1779,7 @@
     "app/api/connect/handoff/route.ts:25"
   ],
   "This platform is not configured for connection.": ["app/api/connect/handoff/route.ts:28"],
-  "This post cannot be edited. Inspect its results in SimplePost.": ["lib/mcp/extensions/workspace.ts:110"],
+  "This post cannot be edited. Inspect its results in SimplePost.": ["lib/mcp/extensions/workspace.ts:242"],
   "This post changed or is publishing. Reload it before trying again.": [
     "lib/db/index.ts:703",
     "lib/workspaces/remove-deliveries.ts:40",
@@ -1775,7 +1790,7 @@
     "lib/workspaces/posts.ts:35",
     "lib/workspaces/retry-delivery.ts:28"
   ],
-  "This post changed. Reload it before discarding.": ["lib/mcp/tools/posts.ts:1572"],
+  "This post changed. Reload it before discarding.": ["lib/mcp/tools/posts.ts:1573"],
   "This post changed. Reload it before saving or publishing.": [
     "app/api/v1/posts/[id]/withdraw/route.ts:40",
     "lib/posting/update-post.ts:155"
@@ -1792,7 +1807,7 @@
   "This post has no successful publish results on repost-capable accounts": [
     "app/api/v1/posts/[id]/repost/route.ts:69"
   ],
-  "This post is publishing or no longer editable.": ["lib/mcp/extensions/workspace.ts:381"],
+  "This post is publishing or no longer editable.": ["lib/mcp/extensions/workspace.ts:525"],
   "This post is the source of a draft, scheduled, publishing, or retryable quote. Remove that quote first.": [
     "lib/quote/source.ts:82"
   ],
@@ -1803,10 +1818,10 @@
   "This version is already approved": ["lib/workspaces/posts.ts:299"],
   "This workflow state was removed. Reload the post and try again.": ["lib/workspaces/posts.ts:122"],
   "This working copy changed or a save is in progress. Reload it without discarding your changes.": [
-    "lib/mcp/extensions/workspace.ts:238"
+    "lib/mcp/extensions/workspace.ts:376"
   ],
-  "This working copy expired or is unavailable. Open the saved draft again.": ["lib/mcp/extensions/workspace.ts:197"],
-  "This working copy is unavailable.": ["lib/mcp/extensions/workspace.ts:310"],
+  "This working copy expired or is unavailable. Open the saved draft again.": ["lib/mcp/extensions/workspace.ts:331"],
+  "This working copy is unavailable.": ["lib/mcp/extensions/workspace.ts:454"],
   "This X account does not have Premium. Use at most 280 weighted characters and a video no longer than 20 minutes.": [
     "../sdk/src/utils/account-readiness.ts:238"
   ],
@@ -1861,7 +1876,7 @@
     "../sdk/src/types/api.ts:56"
   ],
   "Timeline bucket size (auto by default).": ["lib/mcp/tools/analytics.ts:97"],
-  "Timezone": ["lib/mcp/extensions/register.ts:374"],
+  "Timezone": ["lib/mcp/extensions/register.ts:405"],
   "to must be after from.": ["app/api/v1/posts/calendar/route.ts:41"],
   "Token exchange failed: {{detail}}": ["app/api/oauth/token/route.ts:149"],
   "token is required": ["app/api/oauth/revoke/route.ts:35"],
@@ -1874,10 +1889,10 @@
     "app/api/v1/analytics/summary/openapi.ts:20"
   ],
   "Trial posts remaining for this platform, shared across its accounts. Scheduling consumes allowance; drafts do not. Zero remaining means the current allowance does not permit another scheduled or immediate post.": [
-    "lib/mcp/tools/accounts.ts:32"
+    "lib/mcp/tools/accounts.ts:38"
   ],
   "True when the accounts get different times, so a post would carry per-account times.": [
-    "lib/mcp/tools/scheduling-tools.ts:137"
+    "lib/mcp/tools/scheduling-tools.ts:147"
   ],
   "True when this response returns a previously created post matched by idempotencyKey.": [
     "lib/mcp/tools/posts.ts:290"
@@ -1886,7 +1901,7 @@
     "app/api/internal/scheduled-posts/dispatch/openapi.ts:11"
   ],
   "Trusted infrastructure endpoints.": ["lib/openapi/document.ts:42"],
-  "Turn random upcoming-slot selection on or off.": ["lib/mcp/tools/scheduling-tools.ts:181"],
+  "Turn random upcoming-slot selection on or off.": ["lib/mcp/tools/scheduling-tools.ts:191"],
   "Unable to load SimplePost widget styles.": ["lib/mcp/ui/runtime.ts:52"],
   "Unable to load SimplePost.": ["lib/mcp/ui/resources.ts:69"],
   "Unable to load SimplePost. Please try again.": ["lib/mcp/ui/resources.ts:70"],
@@ -1919,12 +1934,12 @@
   "Upcoming queued posts keep their schedule. Any failed posts must be rescheduled separately; reconnecting won't publish them automatically.": [
     "lib/notifications/disconnect-email.ts:52"
   ],
-  "Update a post category": ["app/api/v1/categories/[id]/openapi.ts:18", "lib/mcp/tools/scheduling-tools.ts:422"],
+  "Update a post category": ["app/api/v1/categories/[id]/openapi.ts:18", "lib/mcp/tools/scheduling-tools.ts:468"],
   "Update a scheduled post, draft, or retry a failed post": ["app/api/v1/posts/[id]/openapi.ts:36"],
   "Update a scheduled SimplePost post": ["lib/mcp/tool-annotations.ts:128"],
   "Update a webhook endpoint": ["app/api/v1/webhooks/[id]/openapi.ts:10"],
   "Update default repost settings": ["app/api/v1/repost-settings/openapi.ts:27"],
-  "Update posting slots": ["lib/mcp/tools/scheduling-tools.ts:285"],
+  "Update posting slots": ["lib/mcp/tools/scheduling-tools.ts:302", "lib/mcp/tools/scheduling-tools.ts:337"],
   "Updates the URL, subscribed events, or active state of a webhook endpoint.": [
     "app/api/v1/webhooks/[id]/openapi.ts:11"
   ],
@@ -1981,7 +1996,7 @@
     "lib/mcp/server.ts:1574"
   ],
   "Use this when the user asks about their post categories or wants to tag, filter, or schedule by category. Returns each category's ID, name, color, order and how many posts it has (drafts, scheduled, posted, failed). Omit workspaceId for Personal; pass a team workspaceId from list_workspaces for that workspace. Pass a category ID as categoryId to create_post, update_scheduled_post, inspect_posts or get_schedule. It only reads SimplePost data.": [
-    "lib/mcp/tools/scheduling-tools.ts:373"
+    "lib/mcp/tools/scheduling-tools.ts:419"
   ],
   "Use this when the user asks how specific SimplePost posts performed: views, reach, likes, comments, shares, quotes, saves, clicks, profile visits, follows, watch time and engagement rate, per platform account and combined, plus each platform's native metrics and growth history. Find post IDs with inspect_posts or list_post_analytics first; never invent IDs. Stale numbers are refreshed from the platforms by default. Some platforms need extra permissions: when an account reports missing_permission or reconnectRecommended, tell the user to reconnect that account in the SimplePost web app. Telegram cannot report post analytics. YouTube metrics are available only in the signed-in SimplePost app. For YouTube analytics, give the dashboard link instead of using publishing history or filling in missing metrics.": [
     "lib/mcp/server.ts:1551"
@@ -1993,19 +2008,19 @@
     "lib/mcp/server.ts:1695"
   ],
   "Use this when the user asks to create a new post category such as Promotions or Behind the scenes. A workspace can have up to 20 categories with unique names. In a team workspace only workspace admins can create categories. Returns the category ID to use with create_post or update_posting_slots.": [
-    "lib/mcp/tools/scheduling-tools.ts:399"
+    "lib/mcp/tools/scheduling-tools.ts:445"
   ],
   "Use this when the user asks to delete a post category. Its posts are kept but become uncategorized, and the category's own posting slots are deleted. Confirm with the user first when the category has posts or slots. In a team workspace only workspace admins can delete categories.": [
-    "lib/mcp/tools/scheduling-tools.ts:452"
+    "lib/mcp/tools/scheduling-tools.ts:498"
   ],
   "Use this when the user asks to rename, recolor, reorder, pause, resume, or shuffle a post category. Pass categoryId and only the fields that change. Pausing holds scheduled posts until you resume the category, which moves overdue ones to the next free slots. Shuffle makes next-slot scheduling pick a random upcoming slot. In a team workspace only workspace admins can change categories.": [
-    "lib/mcp/tools/scheduling-tools.ts:424"
+    "lib/mcp/tools/scheduling-tools.ts:470"
   ],
   "Use this when the user asks to see a post. It renders a realistic MCP Apps preview with a platform switcher for either a saved postId or supplied unsaved content. It is read-only and also returns a text fallback; use preview_post for a data-only preflight.": [
     "lib/mcp/server.ts:1188"
   ],
   "Use this when the user asks to set, change, or clear posting slots. It replaces exactly one scope's slots and leaves every other scope untouched: omit accountId and categoryId for the general slots, pass accountId for that account's slots (they override the general slots for that account), pass categoryId for a category's own slots, or both. An empty slots list removes that scope so it inherits again. Read the current slots with get_posting_slots first and send the complete new list. In a team workspace only workspace admins can change slots. Do not use for one-off post times; use create_post.": [
-    "lib/mcp/tools/scheduling-tools.ts:287"
+    "lib/mcp/tools/scheduling-tools.ts:304"
   ],
   "Use this when the user asks to show or open a day, week, or month SimplePost schedule. It renders an interactive calendar with a workspace picker when available. Pass workspaceId to open a team calendar directly. To schedule a Personal post, use create_post with postingMode \"schedule\". Workspace permissions apply only to team workflows. It also returns a text fallback. Use get_schedule for the same period as data without UI.": [
     "lib/mcp/server.ts:1598"
@@ -2020,10 +2035,10 @@
     "lib/mcp/server.ts:1092"
   ],
   "Use this when the user asks what the next free posting slot is, or wants to preview \"post to the next slot\" before scheduling. For each account it returns the next free slot using the effective slots (category and account, category, account, then general) and skipping times that account already has a scheduled post. Two accounts on the same platform can get different times. A category with shuffle picks a random slot in the next 14 days instead of the soonest one. It does not create or change anything; to schedule there use create_post with postingMode \"next_slot\".": [
-    "lib/mcp/tools/scheduling-tools.ts:321"
+    "lib/mcp/tools/scheduling-tools.ts:362"
   ],
   "Use this when the user asks when they usually post, what their posting slots or schedule times are, or before changing them. Returns every posting-slot scope with slots: general slots for all accounts, account-specific slots, and category slots. A post uses the first non-empty scope of category+account, category, account, then general. Omit workspaceId for Personal; pass a team workspaceId from list_workspaces for that workspace's slots. Slot times are local wall-clock times in the timezone used when scheduling. It only reads SimplePost data.": [
-    "lib/mcp/tools/scheduling-tools.ts:252"
+    "lib/mcp/tools/scheduling-tools.ts:269"
   ],
   "Use this when the user wants a text or structured-data view of a day, week, or month of SimplePost posting slots and activity. It includes scheduled, pending, published, failed, and past posts without rendering UI. Omit workspaceId for Personal and its recurring slots. To schedule a Personal post, use create_post with postingMode \"schedule\". Workspace permissions apply only to team workflows. Pass an exact workspaceId for a team calendar with planned posts and workflow states. Use for questions like \"What social posts are scheduled next week?\", not meeting calendars, reminders, or engagement analytics.": [
     "lib/mcp/server.ts:1442"
@@ -2040,7 +2055,7 @@
     "lib/invites/complimentary-access.ts:91"
   ],
   "User-bound links valid for one hour. Show the requested platform's URL unchanged. OAuth platforms open provider authorization after SimplePost sign-in; manual platforms open their setup form. Never request provider passwords, tokens or keys in chat. Refresh this tool if a link expires.": [
-    "lib/mcp/tools/accounts.ts:65"
+    "lib/mcp/tools/accounts.ts:71"
   ],
   "User-managed API key issued by the Scheduler app.": ["lib/openapi/document.ts:70"],
   "User-managed API keys for direct Scheduler API access.": ["lib/openapi/document.ts:33"],
@@ -2064,7 +2079,7 @@
   ],
   "Wait for publishing or stale-worker recovery to finish before reconciling.": ["lib/posting/reconciliation.ts:37"],
   "Wait for the workspace’s current publishing run to finish, then try again.": ["lib/workspaces/ownership.ts:49"],
-  "Waiting for Threads to process the video": ["lib/mcp/tools/posts.ts:1618"],
+  "Waiting for Threads to process the video": ["lib/mcp/tools/posts.ts:1619"],
   "Webhook endpoint not found": ["app/api/v1/webhooks/[id]/route.ts:42", "app/api/v1/webhooks/[id]/route.ts:62"],
   "WebM video": ["lib/mcp/tools/media.ts:129"],
   "WebP image": ["lib/mcp/tools/media.ts:126"],
@@ -2079,9 +2094,9 @@
   "When the user wants campaign tracking on links in a post, pass utm on create_post, update_scheduled_post, validate_post, or preview_post. SimplePost adds those parameters to http and https links in the post text, thread, and per-account text. The saved text stays as written.": [
     "app/mcp/route.ts:246"
   ],
-  "When true, next-slot scheduling picks a random upcoming slot.": ["lib/mcp/tools/scheduling-tools.ts:156"],
-  "When true, scheduled posts in this category do not publish.": ["lib/mcp/tools/scheduling-tools.ts:155"],
-  "Whether the connection can list Personal Workspace destinations.": ["lib/mcp/tools/schedule.ts:97"],
+  "When true, next-slot scheduling picks a random upcoming slot.": ["lib/mcp/tools/scheduling-tools.ts:166"],
+  "When true, scheduled posts in this category do not publish.": ["lib/mcp/tools/scheduling-tools.ts:165"],
+  "Whether the connection can list Personal Workspace destinations.": ["lib/mcp/tools/schedule.ts:98"],
   "Which post status to inspect. Use 'all' to inspect drafts, scheduled, already posted, and failed posts.": [
     "lib/mcp/tools/posts.ts:302"
   ],
@@ -2127,12 +2142,12 @@
     "lib/pinterest/boards.ts:32",
     "lib/tiktok/account-creator-info.ts:20"
   ],
-  "You don't have permission to delete this account": ["lib/accounts/disconnect.ts:14"],
+  "You don't have permission to delete this account": ["lib/accounts/disconnect.ts:20"],
   "You don't have permission to modify this API key": [
     "app/api/v1/api-keys/[id]/rotate/route.ts:43",
     "app/api/v1/api-keys/[id]/route.ts:41"
   ],
-  "You have too many active working copies. Reuse one from the workspace.": ["lib/mcp/extensions/workspace.ts:136"],
+  "You have too many active working copies. Reuse one from the workspace.": ["lib/mcp/extensions/workspace.ts:269"],
   "You recently created an article with this title. Forem may reject a duplicate; check the existing article before publishing.": [
     "../sdk/src/publishers/forem/index.ts:65"
   ],

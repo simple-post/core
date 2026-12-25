@@ -77,6 +77,7 @@ const scheduleEntrySchema = z.object({
   platforms: z.array(z.string()),
   errorMessage: z.string().nullable(),
   workflowState: z.string().optional(),
+  category: z.object({ name: z.string(), color: z.string(), paused: z.boolean().optional() }).optional(),
 });
 
 const scheduleDaySchema = z.object({
@@ -263,6 +264,7 @@ interface CalendarPost {
   platforms: string[];
   errorMessage?: string | null;
   workflowState?: string;
+  category?: { name: string; color: string; paused?: boolean } | null;
   accountSchedules?: Array<{ accountId: string; scheduledFor: Date }>;
   accountResults?: AccountResultsMap | null;
   errorDetails?: { retryAccountIds?: unknown } | null;
@@ -548,6 +550,10 @@ export async function getSchedule(
         status,
         platforms,
         ...(post.workflowState && { workflowState: post.workflowState }),
+        ...(bigBang &&
+          post.category && {
+            category: { name: post.category.name, color: post.category.color, paused: post.category.paused },
+          }),
         errorMessage,
       });
 

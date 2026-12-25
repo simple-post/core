@@ -71,6 +71,8 @@ const NEW_TOOLS = [
   "update_post_category",
   "delete_post_category",
 ];
+/** Hidden from the model. The MCP App's settings editor calls them. */
+const APP_TOOLS = ["save_posting_slot_scopes"];
 const FULL_SCOPE = "accounts:read posts:read posts:validate posts:write";
 
 function register(context: Partial<Context> = {}) {
@@ -195,11 +197,15 @@ describe("schema gating", () => {
 
   it("keeps the public tool list unchanged without BIGBANG", () => {
     const names = register().map((call) => call[1]);
-    for (const name of NEW_TOOLS) expect(names).not.toContain(name);
+    for (const name of [...NEW_TOOLS, ...APP_TOOLS]) expect(names).not.toContain(name);
     expect(register({ bigBangEnabled: true }).map((call) => call[1])).toEqual(
-      expect.arrayContaining([...names, ...NEW_TOOLS]),
+      expect.arrayContaining([...names, ...NEW_TOOLS, ...APP_TOOLS]),
     );
-    expect(register({ bigBangEnabled: true }).length).toBe(names.length + NEW_TOOLS.length);
+    expect(register({ bigBangEnabled: true }).length).toBe(names.length + NEW_TOOLS.length + APP_TOOLS.length);
+    for (const name of APP_TOOLS)
+      expect(tool(register({ bigBangEnabled: true }), name).config._meta).toMatchObject({
+        ui: { visibility: ["app"] },
+      });
   });
 
   it("keeps the advanced guidance out of the base instructions", () => {

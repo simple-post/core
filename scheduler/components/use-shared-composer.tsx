@@ -4,12 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Feature } from "@prisma/client";
 import { canFitImageIssue } from "@simple-post/sdk/image-fit";
-import { FIRST_COMMENT_CAPABLE_PLATFORMS, REPOST_CAPABLE_PLATFORMS } from "@simple-post/sdk/platform-names";
 
+import { ComposerPlatformOptions } from "@/components/composer-platform-options";
 import { DestinationSummary } from "@/components/destination-summary";
-import { ComposerFirstComment } from "@/components/visual/composer-first-comment";
-import { ComposerLinkUtm } from "@/components/visual/composer-link-utm";
-import { ComposerRepost } from "@/components/visual/composer-repost";
 import { ComposerValidation } from "@/components/visual/composer-validation";
 import { useComposerUploads } from "@/components/workspaces/uploads";
 import { VideoPlacement } from "@/features/platform-options/video-placement";
@@ -30,9 +27,6 @@ import { WebImageFitReview } from "./image-fit-review";
 import { PostContentEditor } from "./post-content-editor";
 import { usePostDraft } from "./post-draft-context";
 import { TikTokSettings } from "./tiktok-settings";
-
-const REPOST_CAPABLE_PLATFORM_IDS = new Set<string>([...REPOST_CAPABLE_PLATFORMS, "twitter"]);
-const FIRST_COMMENT_CAPABLE_PLATFORM_IDS = new Set<string>([...FIRST_COMMENT_CAPABLE_PLATFORMS, "twitter"]);
 
 export interface SharedComposerOptions {
   /** How the post is validated: "draft" shows only image-fit issues, any other mode shows every issue. */
@@ -155,14 +149,6 @@ export function useSharedComposer({
   );
   const selectedTikTokAccounts = useMemo(
     () => selectedAccounts.filter((account) => account.platform.toLowerCase() === "tiktok"),
-    [selectedAccounts],
-  );
-  const hasSelectedRepostCapableAccount = useMemo(
-    () => selectedAccounts.some((account) => REPOST_CAPABLE_PLATFORM_IDS.has(account.platform.toLowerCase())),
-    [selectedAccounts],
-  );
-  const hasSelectedFirstCommentCapableAccount = useMemo(
-    () => selectedAccounts.some((account) => FIRST_COMMENT_CAPABLE_PLATFORM_IDS.has(account.platform.toLowerCase())),
     [selectedAccounts],
   );
   const hasSelectedTikTok = selectedTikTokAccounts.length > 0;
@@ -448,36 +434,38 @@ export function useSharedComposer({
   );
 
   const platformOptions = (
-    <>
-      {linkUtmEnabled ? <ComposerLinkUtm value={linkUtm} onChange={setLinkUtm} /> : null}
-      {firstCommentFeatureEnabled && hasSelectedFirstCommentCapableAccount ? (
-        <ComposerFirstComment
-          settings={firstComment}
-          onChange={(next) => {
-            setContentTouched(true);
-            setFirstComment(next);
-          }}
-          accounts={selectedAccounts}
-          accountOptions={accountOptions}
-        />
-      ) : null}
-      {hasSelectedRepostCapableAccount ? (
-        <ComposerRepost settings={repostSettings} onChange={setRepostSettings} />
-      ) : null}
-      {hasSelectedTikTok ? (
-        <TikTokSettings
-          workspaceId={workspaceId}
-          accounts={selectedTikTokAccounts}
-          accountOptions={accountOptions}
-          onAccountOptionsChange={setAccountOptions}
-          consent={
-            tiktokConsentRequired
-              ? { id: tiktokConsentId, checked: tiktokConsent, onCheckedChange: setTikTokConsent }
-              : undefined
-          }
-        />
-      ) : null}
-    </>
+    <ComposerPlatformOptions
+      accounts={selectedAccounts}
+      accountOptions={accountOptions}
+      linkUtm={linkUtmEnabled ? { value: linkUtm, onChange: setLinkUtm } : undefined}
+      firstComment={
+        firstCommentFeatureEnabled
+          ? {
+              value: firstComment,
+              onChange: (next) => {
+                setContentTouched(true);
+                setFirstComment(next);
+              },
+            }
+          : undefined
+      }
+      repost={{ value: repostSettings, onChange: setRepostSettings }}
+      tiktok={
+        hasSelectedTikTok ? (
+          <TikTokSettings
+            workspaceId={workspaceId}
+            accounts={selectedTikTokAccounts}
+            accountOptions={accountOptions}
+            onAccountOptionsChange={setAccountOptions}
+            consent={
+              tiktokConsentRequired
+                ? { id: tiktokConsentId, checked: tiktokConsent, onCheckedChange: setTikTokConsent }
+                : undefined
+            }
+          />
+        ) : null
+      }
+    />
   );
 
   const validationFeedback = (

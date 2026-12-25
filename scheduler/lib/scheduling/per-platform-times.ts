@@ -1,9 +1,12 @@
 // Pure helpers for BIGBANG per-platform ("staggered") scheduling in the
 // composer. Times are local wall-clock strings ("yyyy-MM-ddTHH:mm"), the same
 // representation the date/time picker uses, keyed by platform. Browser-safe.
+// Every helper that reads or writes wall times takes an optional `timeZone`; the
+// web composers omit it and use the browser's, the MCP App passes its own.
 import { format } from "date-fns";
 
 import { normalizePlatformId } from "@/components/visual/platforms";
+import { localMinuteKey } from "@/lib/posting-slots/timezone";
 import { getLocalScheduledDateTimeError, parseLocalScheduledDateTime } from "@/lib/validations/scheduled-time";
 
 export type PlatformTimes = Record<string, string>;
@@ -23,8 +26,8 @@ export type ScheduleResolution =
   | { kind: "staggered"; accountSchedules: AccountScheduleEntry[]; earliest: Date }
   | { kind: "invalid"; platform: string | null };
 
-export function toWallTime(date: Date): string {
-  return format(date, "yyyy-MM-dd'T'HH:mm");
+export function toWallTime(date: Date, timeZone?: string): string {
+  return timeZone ? localMinuteKey(date, timeZone) : format(date, "yyyy-MM-dd'T'HH:mm");
 }
 
 export function splitWallTime(value: string): { date: string; time: string } {
@@ -56,11 +59,11 @@ export function effectivePlatformTimes(
 }
 
 /** The earliest wall time of a set of platform times, or null when none parses. */
-export function earliestWallTime(times: PlatformTimes): string | null {
+export function earliestWallTime(times: PlatformTimes, timeZone?: string): string | null {
   let best: { wall: string; at: number } | null = null;
   for (const wall of Object.values(times)) {
     const { date, time } = splitWallTime(wall);
-    const parsed = parseLocalScheduledDateTime(date, time);
+    const parsed = parseLocalScheduledDateTime(date, time, timeZone);
     if (parsed && (best === null || parsed.getTime() < best.at)) best = { wall, at: parsed.getTime() };
   }
   return best?.wall ?? null;
@@ -87,12 +90,13 @@ export function originalScheduleFromPost(
   accounts: ScheduleAccount[],
   schedules: Array<{ accountId: string; scheduledFor: Date | string }> | undefined | null,
   pointer: Date | string | null | undefined,
+  timeZone?: string,
 ): OriginalSchedule | null {
   if (!schedules?.length) return null;
-  const prefill = platformTimesFromSchedules(accounts, schedules);
+  const prefill = platformTimesFromSchedules(accounts, schedules, timeZone);
   return {
     rows: schedules,
-    singleWall: pointer ? toWallTime(new Date(pointer)) : "",
+    singleWall: pointer ? toWallTime(new Date(pointer), timeZone) : "",
     platformWalls: prefill.platformTimes,
     perPlatform: prefill.perPlatform,
   };
@@ -137,10 +141,11 @@ export function resolveScheduleTimes(input: {
   scheduledTime: string;
   lockedAccountIds?: ReadonlySet<string>;
   original?: OriginalSchedule | null;
+  timeZone?: string;
 }): ScheduleResolution {
   const accounts = unlockedAccounts(input.accounts, input.lockedAccountIds);
   const singleWall = joinWallTime(input.scheduledDate, input.scheduledTime);
-  const single = parseLocalScheduledDateTime(input.scheduledDate, input.scheduledTime);
+  const single = parseLocalScheduledDateTime(input.scheduledDate, input.scheduledTime, input.timeZone);
   const platforms = distinctPlatforms(accounts);
   const staggering = input.perPlatform && platforms.length >= 2;
   const original = input.original ?? null;
@@ -165,7 +170,7 @@ export function resolveScheduleTimes(input: {
         continue;
       }
       const { date, time } = splitWallTime(platformWall(platform));
-      const parsed = parseLocalScheduledDateTime(date, time);
+      const parsed = parseLocalScheduledDateTime(date, time, input.timeZone);
       if (!parsed) return { kind: "invalid", platform };
       times.push({ accountId: account.id, platform, at: parsed });
     } else if (storedValid && !singleEdited) {
@@ -197,12 +202,13 @@ export function platformTimeErrors(
   platformTimes: PlatformTimes,
   fallbackWallTime: string,
   now: Date = new Date(),
+  timeZone?: string,
 ): Record<string, string> {
   const times = effectivePlatformTimes(platforms, platformTimes, fallbackWallTime);
   const errors: Record<string, string> = {};
   for (const platform of platforms) {
     const { date, time } = splitWallTime(times[platform]);
-    const error = getLocalScheduledDateTimeError(date, time, now);
+    const error = getLocalScheduledDateTimeError(date, time, now, timeZone);
     if (error) errors[platform] = error;
   }
   return errors;
@@ -216,6 +222,7 @@ export function platformTimeErrors(
 export function platformTimesFromSchedules(
   accounts: ScheduleAccount[],
   schedules: Array<{ accountId: string; scheduledFor: Date | string }> | undefined | null,
+  timeZone?: string,
 ): { perPlatform: boolean; platformTimes: PlatformTimes } {
   const platformByAccount = new Map(accounts.map((account) => [account.id, normalizePlatformId(account.platform)]));
   const earliestByPlatform = new Map<string, Date>();
@@ -230,7 +237,9 @@ export function platformTimesFromSchedules(
   }
   return {
     perPlatform: instants.size >= 2 && earliestByPlatform.size >= 2,
-    platformTimes: Object.fromEntries([...earliestByPlatform].map(([platform, at]) => [platform, toWallTime(at)])),
+    platformTimes: Object.fromEntries(
+      [...earliestByPlatform].map(([platform, at]) => [platform, toWallTime(at, timeZone)]),
+    ),
   };
 }
 
@@ -238,7 +247,10 @@ export function platformTimesFromSchedules(
  * Converts a "next slot" API result into composer state: one distinct time
  * becomes the plain schedule, several become per-platform times.
  */
-export function scheduleFromNextSlots(platforms: Array<{ platform: string; scheduledFor: string }>): {
+export function scheduleFromNextSlots(
+  platforms: Array<{ platform: string; scheduledFor: string }>,
+  timeZone?: string,
+): {
   perPlatform: boolean;
   platformTimes: PlatformTimes;
   earliest: string;
@@ -250,8 +262,8 @@ export function scheduleFromNextSlots(platforms: Array<{ platform: string; sched
   const earliest = entries.reduce((min, entry) => (entry.at.getTime() < min.getTime() ? entry.at : min), entries[0].at);
   return {
     perPlatform: new Set(entries.map(({ at }) => at.getTime())).size > 1,
-    platformTimes: Object.fromEntries(entries.map(({ platform, at }) => [platform, toWallTime(at)])),
-    earliest: toWallTime(earliest),
+    platformTimes: Object.fromEntries(entries.map(({ platform, at }) => [platform, toWallTime(at, timeZone)])),
+    earliest: toWallTime(earliest, timeZone),
   };
 }
 
@@ -268,6 +280,7 @@ export function staggeredScheduleErrors(input: {
   /** Accounts that already published are not validated. */
   lockedAccountIds?: ReadonlySet<string>;
   now?: Date;
+  timeZone?: string;
 }): Record<string, string> {
   const accounts = unlockedAccounts(input.accounts, input.lockedAccountIds);
   if (!input.perPlatform || !canStaggerPlatforms(accounts)) return {};
@@ -276,5 +289,6 @@ export function staggeredScheduleErrors(input: {
     input.platformTimes,
     joinWallTime(input.scheduledDate, input.scheduledTime),
     input.now,
+    input.timeZone,
   );
 }

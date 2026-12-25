@@ -1,9 +1,13 @@
+import { FIRST_COMMENT_REQUIRED_SCOPES } from "@simple-post/sdk/platform-names";
 import { z } from "zod";
 
 import { listConnectionSummaries } from "@/lib/accounts/connection-summaries";
 import { getBillingStatus } from "@/lib/billing/subscriptions";
 import { normalizePlatformId } from "@/lib/config";
 import { getAccountConnectionLinks, getConnectAccountsUrl } from "@/lib/mcp/connect-guidance";
+
+const needsFirstCommentScope = (platform: string) =>
+  Object.hasOwn(FIRST_COMMENT_REQUIRED_SCOPES, normalizePlatformId(platform));
 
 export const listAccountsSchema = z.object({});
 
@@ -20,6 +24,8 @@ export const mcpAccountIdentitySchema = z.object({
 });
 
 export const mcpAccountSchema = mcpAccountIdentitySchema.extend({
+  // Granted platform permissions, listed only where first comments need an extra one.
+  scope: z.string().nullable().optional(),
   trialAllowance: z
     .object({
       limit: z.number(),
@@ -92,6 +98,7 @@ export async function listAccounts(
     const trialUsed = billing?.trial?.platformUsage[normalizePlatformId(account.platform)] ?? 0;
     return {
       accountId: account.id,
+      ...(needsFirstCommentScope(account.platform) && { scope: account.scope }),
       ...(billing?.accessType === "trial" &&
         billing.trial && {
           trialAllowance: {

@@ -26,6 +26,8 @@ import {
   MAX_POSTING_SLOTS,
   postingSlotSchema,
   replaceScopedPostingSlots,
+  saveSlotChanges,
+  slotChangesSchema,
   type PostingSlot,
   type PostingSlotScopeSlots,
 } from "@/lib/posting-slots/settings";
@@ -114,6 +116,8 @@ export const updatePostingSlotsOutputSchema = z.object({
   slots: z.array(slotSchema),
 });
 
+const savePostingSlotScopesSchema = slotChangesSchema.extend({ workspaceId: mcpWorkspaceId });
+
 export const getNextPostingSlotsSchema = z.object({
   workspaceId: mcpWorkspaceId,
   accountIds: AccountIdsSchema.describe("Account IDs the post would go to. Use list_accounts to get IDs."),
@@ -129,6 +133,12 @@ export const getNextPostingSlotsSchema = z.object({
     .max(100)
     .optional()
     .describe("IANA timezone. Defaults to the publishing timezone preference, then UTC."),
+  excludePostId: z.string().min(1).max(100).optional(),
+  after: z.iso.datetime({ offset: true }).optional(),
+  sharedTime: z
+    .boolean()
+    .optional()
+    .describe("Find one slot that is free for every account. Returns no slots when there is none."),
 });
 export const getNextPostingSlotsOutputSchema = z.object({
   timeZone: z.string(),
@@ -179,6 +189,12 @@ export const updatePostCategorySchema = z.object({
   position: z.number().int().min(0).max(1000).optional().describe("Display order, 0 first."),
   paused: z.boolean().optional().describe("Pause or resume publishing for this category."),
   shuffle: z.boolean().optional().describe("Turn random upcoming-slot selection on or off."),
+  timeZone: z
+    .string()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe("IANA timezone. Defaults to the publishing timezone preference, then UTC."),
 });
 
 export const deletePostCategorySchema = z.object({
@@ -209,7 +225,8 @@ export function registerSchedulingTools(
 ) {
   const meta = (scope: Scope) => ({
     securitySchemes: [{ type: "oauth2" as const, scopes: [scope] }],
-    ui: { visibility: ["model"] as "model"[] },
+    // The MCP App's settings, category filters and schedule picker call the same tools.
+    ui: { visibility: ["model", "app"] as ("model" | "app")[] },
   });
   // `workspace` is the target workspace, or a lookup for tools addressed by an
   // object ID (a category) whose workspace is only known after loading it.
@@ -311,6 +328,30 @@ export function registerSchedulingTools(
       }),
   );
 
+  // The settings editor can move slots between scopes, which must save as one change.
+  registerMeasuredTool(
+    context,
+    server,
+    "save_posting_slot_scopes",
+    {
+      title: "Update posting slots",
+      inputSchema: savePostingSlotScopesSchema,
+      outputSchema: z.object({ ok: z.boolean() }),
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false, idempotentHint: true },
+      _meta: { ...meta("posts:write"), ui: { visibility: ["app"] } },
+    },
+    (input) =>
+      run("posts:write", input.workspaceId, async () => {
+        const accountIds = input.changes.flatMap(({ accountId }) => (accountId ? [accountId] : []));
+        if (accountIds.length > 0) {
+          const { userId } = await resolveMcpWorkspace(context, input.workspaceId);
+          await assertSupportedAccounts(userId, accountIds);
+        }
+        await saveSlotChanges(context.userId, input.workspaceId ?? null, input.changes);
+        return { result: { ok: true }, text: "Saved posting slots." };
+      }),
+  );
+
   registerMeasuredTool(
     context,
     server,
@@ -333,13 +374,18 @@ export function registerSchedulingTools(
           categoryId: input.categoryId,
           accountIds: input.accountIds,
           timeZone,
+          excludePostId: input.excludePostId,
+          sharedTime: input.sharedTime,
+          ...(input.after && { after: new Date(input.after) }),
         });
         const grouped = nextSlotOutput(timeZone, results);
         const staggered = !hasSingleNextSlotTime(results);
         const text = [
-          staggered
-            ? "Next free slots (accounts get different times, so one post would be staggered):"
-            : "Next free slot:",
+          results.length === 0
+            ? "No free slot was found for these accounts."
+            : staggered
+              ? "Next free slots (accounts get different times, so one post would be staggered):"
+              : "Next free slot:",
           ...results.map(
             (entry) =>
               `- ${getPlatformName(entry.platform)} ${entry.accountId}: ${formatSlotTime(entry.scheduledFor, timeZone)} (${entry.scheduledFor.toISOString()}, ${entry.source} slot)`,
@@ -432,11 +478,11 @@ export function registerSchedulingTools(
         "posts:write",
         () => getCategoryWorkspaceId(context.userId, input.categoryId),
         async () => {
-          const { categoryId, ...changes } = input;
+          const { categoryId, timeZone, ...changes } = input;
           if (Object.values(changes).every((value) => value === undefined)) {
             throw new BadRequestError("Provide at least one of name, color, position, paused, or shuffle to update.");
           }
-          const category = await updateCategory(context.userId, categoryId, changes);
+          const category = await updateCategory(context.userId, categoryId, { ...changes, timeZone });
           return { result: { category }, text: `Updated category ${describeCategory(category)}.` };
         },
       ),

@@ -468,6 +468,7 @@ export {
   YouTubeOptionsSchema,
   FacebookOptionsSchema,
   StoryPlacementSchema,
+  AttributionFields,
   InstagramOptionsSchema,
   TikTokOptionsSchema,
   TikTokPrivacyLevelSchema,

@@ -4,6 +4,7 @@ import path from "node:path";
 import axios from "axios";
 
 import { fetchLinkedInAccountAnalytics, fetchLinkedInPostAnalytics } from "./analytics";
+import { linkedInLittleText } from "./little-text";
 import {
   LINKEDIN_MAX_DOCUMENTS,
   LINKEDIN_MAX_IMAGES,
@@ -458,7 +459,7 @@ export class LinkedInPublisher extends Publisher {
         const title = deriveDocumentTitle(document, resolvedPath, options?.linkedin);
         const restPayload = {
           author: `urn:li:person:${this.memberId}`,
-          commentary: content.text ?? "",
+          commentary: linkedInLittleText(content.text ?? ""),
           visibility,
           distribution: {
             feedDistribution: "MAIN_FEED",
@@ -589,7 +590,7 @@ export class LinkedInPublisher extends Publisher {
         "https://api.linkedin.com/rest/posts",
         {
           author: `urn:li:person:${this.memberId}`,
-          commentary,
+          commentary: linkedInLittleText(commentary),
           visibility,
           distribution: {
             feedDistribution: "MAIN_FEED",

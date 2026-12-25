@@ -52,11 +52,16 @@ export function storiesEnabled(): boolean {
   return appSettings.INSTAGRAM_STORY_REPLIES === "true" && Boolean(appSettings.INSTAGRAM_WEBHOOK_VERIFY_TOKEN);
 }
 
-export function enabledCommentScopes(platform: string, nativeId = ""): readonly string[] {
+/** `engaged` lists the platforms with ENGAGEMENT_ADVANCED. Without it nobody is asked for the permissions behind it. */
+export function enabledCommentScopes(
+  platform: string,
+  nativeId = "",
+  engaged: readonly string[] = [],
+): readonly string[] {
   const configured = appSettings.SOCIAL_INBOX_OAUTH_PLATFORMS ?? "facebook,instagram,threads,x,youtube";
   const platforms = new Set(configured.toLowerCase().split(/[\s,]+/u));
   const page = platform === "linkedin" && nativeId.startsWith("urn:li:organization:");
-  if (platform === "instagram" && platforms.has(platform) && storiesEnabled())
+  if (platform === "instagram" && platforms.has(platform) && storiesEnabled() && engaged.includes(platform))
     return [...permissions.instagram, "instagram_business_manage_messages"];
   return !page && platforms.has(platform) ? (permissions[platform] ?? []) : [];
 }
@@ -65,14 +70,18 @@ export function mentionReadScopes(stream: string): readonly string[] {
   return (mentionScopes[stream] ?? []).filter((scope) => scope !== "w_organization_social_feed");
 }
 
-export function enabledInboxScopes(platform: string, nativeId = "", allowed: string[] = []): readonly string[] {
-  const scopes = enabledCommentScopes(platform, nativeId);
+export function enabledInboxScopes(
+  platform: string,
+  nativeId = "",
+  engaged: readonly string[] = [],
+): readonly string[] {
+  const scopes = enabledCommentScopes(platform, nativeId, engaged);
   // Instagram tagging is a Facebook Login feature, authorized with a Page token.
   return [
     ...new Set([
       ...scopes,
       ...enabledMentionStreams(platform, nativeId)
-        .filter((s) => allowed.includes(s))
+        .filter((s) => engaged.includes(s))
         .flatMap((stream) => mentionScopes[stream] ?? []),
     ]),
   ];

@@ -9,7 +9,10 @@ jest.mock("@/lib/feature-platforms", () => ({
   scopedFeaturePlatforms: async () => ["x", "threads", "youtube"],
 }));
 jest.mock("@/lib/features", () => ({ usersWithFeature: () => ({}), requireSocialInbox: jest.fn() }));
-jest.mock("@/lib/social-monitor", () => ({ allowedPlatforms: async () => ["x", "threads", "youtube", "forem"] }));
+jest.mock("@/lib/engagement", () => ({
+  engagementAccountWhere: () => ({}),
+  requireEngagement: async () => ["x", "threads", "youtube", "forem", "facebook"],
+}));
 jest.mock("@/lib/social/activity", () => ({
   definitelyFailed: () => true,
   refreshedAccount: jest.fn(),

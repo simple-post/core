@@ -1,3 +1,4 @@
+jest.mock("@/lib/prisma", () => ({ prisma: { connectedAccount: { findMany: jest.fn(async () => []) } } }));
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -37,7 +38,7 @@ function register(
   jest.mocked(registerAppTool).mockClear();
   registerTools(new McpServer({ name: "offline-muse-review", version: "1" }), {
     userId: "offline-muse-review",
-    outboundPlatforms: ["facebook"],
+    engagementPlatforms: ["facebook"],
     scope,
     pluginExtensionsEnabled: extensions,
     videoEditorEnabled: videoEditor,

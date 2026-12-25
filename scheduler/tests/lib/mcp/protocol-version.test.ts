@@ -59,6 +59,7 @@ jest.mock("@/lib/post-analytics/service", () => ({
 }));
 jest.mock("@/lib/prisma", () => ({
   prisma: {
+    teamPost: { findFirst: jest.fn() },
     teamMember: { findUnique: jest.fn() },
     userFeature: { findUnique: jest.fn() },
     connectedAccount: { findFirst: jest.fn() },
@@ -241,6 +242,7 @@ it.each([modernRequest, legacyRequest])(
           feature !== Feature.SOCIAL_INBOX &&
           feature !== Feature.TEAM_WORKSPACES &&
           feature !== Feature.FEED &&
+          feature !== Feature.ENGAGEMENT_ADVANCED &&
           feature !== Feature.BIGBANG,
       );
     const toolResponse = await POST(request("tools/list"));

@@ -76,6 +76,7 @@ export function OnboardingGuide({
   connectAccount,
   connectAssistant,
   writeManually,
+  question,
   onSkip,
 }: {
   trialDays: number | null;
@@ -85,6 +86,7 @@ export function OnboardingGuide({
   connectAccount: ReactNode;
   connectAssistant?: ReactNode;
   writeManually: ReactNode;
+  question?: ReactNode;
   onSkip: () => void;
 }) {
   const { copy } = useUiCopy();
@@ -137,8 +139,15 @@ export function OnboardingGuide({
         </SetupStep>
       </ol>
 
-      <div className="mt-auto flex flex-wrap items-center justify-end gap-3 px-6 pt-5 pb-4 sm:px-10 sm:pt-7 sm:pb-6">
-        <Button type="button" size="sm" variant="ghost" className="text-xs text-muted-foreground" onClick={onSkip}>
+      {/* Phones keep the question's line free when it is answered or not asked, so the steps stay in place. */}
+      <div className="mt-auto flex min-h-23 flex-wrap content-end items-center gap-x-3 gap-y-1 px-6 pt-5 pb-4 sm:min-h-0 sm:flex-nowrap sm:px-10 sm:pt-7 sm:pb-6">
+        {question}
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="ms-auto text-xs text-muted-foreground"
+          onClick={onSkip}>
           {copy("Skip setup")}
         </Button>
       </div>

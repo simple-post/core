@@ -350,6 +350,35 @@ describe("LinkedInPublisher", () => {
       expect(result).toEqual({ id: "urn:li:share:quote", error: PostErrorType.NO_ERROR });
     });
 
+    it("escapes reserved characters in quote commentary", async () => {
+      mockedAxios.post.mockResolvedValueOnce({ data: { id: "urn:li:share:quote" }, headers: {} });
+
+      await publisher.quote({ text: "Read this (really) #SaaS" }, { postId: "urn:li:share:source" });
+
+      expect(mockedAxios.post).toHaveBeenCalledWith(
+        "https://api.linkedin.com/rest/posts",
+        expect.objectContaining({ commentary: String.raw`Read this \(really\) #SaaS` }),
+        expect.anything(),
+      );
+    });
+
+    it("sends ordinary posts to ugcPosts without escaping", async () => {
+      mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: "urn:li:share:text" } });
+
+      await publisher.post({ text: "Read this (really) *now* #SaaS" });
+
+      expect(mockAxiosInstance.post).toHaveBeenCalledWith(
+        "/ugcPosts",
+        expect.objectContaining({
+          specificContent: {
+            "com.linkedin.ugc.ShareContent": expect.objectContaining({
+              shareCommentary: { text: "Read this (really) *now* #SaaS" },
+            }),
+          },
+        }),
+      );
+    });
+
     it("should reject new media instead of silently omitting it from a LinkedIn quote", async () => {
       mockedAxios.post.mockResolvedValueOnce({
         data: { id: "urn:li:share:quote-without-media" },

@@ -1,5 +1,7 @@
 # SimplePost CLI
 
+Google requires SimplePost to keep YouTube in the signed-in web app. The MCP server, hosted API, CLI and external AI connectors cannot prepare, schedule or publish YouTube videos or access YouTube data. [Add YouTube to a scheduled post](https://docs.simplepost.social/youtube-web-app).
+
 [Automatic image fitting: crop or blurred padding](../docs/image-fitting.md).
 
 Post to X, Telegram, Instagram, Facebook, TikTok, Bluesky, Threads, LinkedIn, Pinterest, and DEV/Forem from your terminal.

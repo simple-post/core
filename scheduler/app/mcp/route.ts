@@ -13,6 +13,7 @@ import { Feature } from "@prisma/client";
 import { pricingEnabled } from "@/lib/billing/plans";
 import { isExpiredTrialReadOnly } from "@/lib/billing/read-only";
 import { assertActiveSubscription, type BillingStatus } from "@/lib/billing/subscriptions";
+import { engagementPlatforms } from "@/lib/engagement";
 import { withErrorContext, addErrorContext, requestErrorContext } from "@/lib/error-reporting";
 import { limitedBody } from "@/lib/experiments/body";
 import { hasFeature } from "@/lib/features";
@@ -49,10 +50,8 @@ import { hasTeamWorkspaceMcpAccess } from "@/lib/mcp/workspace-scope";
 import { youtubeAnalyticsInstructions } from "@/lib/mcp/youtube-analytics";
 import { mediaPilot } from "@/lib/media-library/pilot";
 import { getOnboardingTrialDays } from "@/lib/onboarding/trial-days";
-import { allowedPlatforms as outboundPlatforms } from "@/lib/outbound-mentions";
 import { pilot } from "@/lib/partner/protocol";
 import { canCreatePhotoVideo, hasPhotoVideoAccess } from "@/lib/photo-video/access";
-import { allowedPlatforms as monitorPlatforms } from "@/lib/social-monitor";
 import { apiErrorLogPayload, PaymentRequiredError } from "@/lib/utils/errors";
 
 const RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource";
@@ -201,8 +200,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
   ]);
   authContext = {
     ...authContext,
-    monitorPlatforms: socialInboxEnabled ? await monitorPlatforms(authContext.userId) : [],
-    outboundPlatforms: await outboundPlatforms(authContext.userId),
+    engagementPlatforms: await engagementPlatforms(authContext.userId),
     imageFittingEnabled,
     linkUtmEnabled: bigBangEnabled,
     bigBangEnabled,

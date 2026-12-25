@@ -1,11 +1,15 @@
+import { FIRST_COMMENT_REQUIRED_SCOPES } from "@simple-post/sdk/platform-names";
 import { z } from "zod";
 
 import { listConnectionSummaries } from "@/lib/accounts/connection-summaries";
 import { getMentionLookupCapabilities } from "@/lib/accounts/mention-lookup-capabilities";
 import { getBillingStatus } from "@/lib/billing/subscriptions";
 import { normalizePlatformId } from "@/lib/config";
+import { engagementPlatforms } from "@/lib/engagement";
 import { getAccountConnectionLinks, getConnectAccountsUrl } from "@/lib/mcp/connect-guidance";
-import { allowedPlatforms } from "@/lib/outbound-mentions";
+
+const needsFirstCommentScope = (platform: string) =>
+  Object.hasOwn(FIRST_COMMENT_REQUIRED_SCOPES, normalizePlatformId(platform));
 
 export const listAccountsSchema = z.object({});
 
@@ -22,11 +26,8 @@ export const mcpAccountIdentitySchema = z.object({
 });
 
 export const mcpAccountSchema = mcpAccountIdentitySchema.extend({
-  outboundMentionsEnabled: z.boolean().optional().describe("Tags and mentions of people are available."),
-  canLookupXUsers: z.boolean().optional(),
-  canSearchMentionFollowers: z.boolean().optional(),
-  canSearchFacebookPages: z.boolean().optional(),
-  canLookupInstagramHandles: z.boolean().optional(),
+  // Granted platform permissions, listed only where first comments need an extra one.
+  scope: z.string().nullable().optional(),
   trialAllowance: z
     .object({
       limit: z.number(),
@@ -86,26 +87,40 @@ export const listAccountsOutputSchema = z.object({
     ),
 });
 
+/** With ENGAGEMENT_ADVANCED, accounts also say whether people can be tagged and looked up. */
+export const advancedListAccountsOutputSchema = listAccountsOutputSchema.extend({
+  accounts: z.array(
+    mcpAccountSchema.extend({
+      outboundMentionsEnabled: z.boolean().optional().describe("Tags and mentions of people are available."),
+      canLookupXUsers: z.boolean().optional(),
+      canSearchMentionFollowers: z.boolean().optional(),
+      canSearchFacebookPages: z.boolean().optional(),
+      canLookupInstagramHandles: z.boolean().optional(),
+    }),
+  ),
+});
+
 export async function listAccounts(
   userId: string,
   workspaceId: string | null = null,
-  canEdit = workspaceId === null,
-  actorId = userId,
-): Promise<z.infer<typeof listAccountsOutputSchema>> {
+  /** Also report who can be tagged from each account. Saved posts leave this out. */
+  mentions?: { canEdit: boolean; actorId?: string },
+): Promise<z.infer<typeof advancedListAccountsOutputSchema>> {
   const [connections, billing] = await Promise.all([
-    listConnectionSummaries(userId, workspaceId),
+    listConnectionSummaries(userId, workspaceId, undefined, true),
     workspaceId ? null : getBillingStatus(userId),
   ]);
 
-  const allowed = await allowedPlatforms(userId, actorId);
+  const engaged = mentions ? await engagementPlatforms(userId, mentions.actorId) : [];
   const mappedAccounts = connections.map(({ account, credentialStatus }) => {
     const trialUsed = billing?.trial?.platformUsage[normalizePlatformId(account.platform)] ?? 0;
     return {
       accountId: account.id,
-      ...(allowed.includes(account.platform) && {
+      ...(engaged.includes(account.platform) && {
         outboundMentionsEnabled: true,
-        ...getMentionLookupCapabilities(account, canEdit),
+        ...getMentionLookupCapabilities(account, mentions?.canEdit),
       }),
+      ...(needsFirstCommentScope(account.platform) && { scope: account.scope }),
       ...(billing?.accessType === "trial" &&
         billing.trial && {
           trialAllowance: {

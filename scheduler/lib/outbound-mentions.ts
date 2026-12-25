@@ -1,11 +1,12 @@
 import { Feature } from "@prisma/client";
 
-import { getUserFeatures, hasFeature } from "@/lib/features";
+import { engagementPlatforms } from "@/lib/engagement";
+import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
-import { ForbiddenError } from "@/lib/utils/errors";
+import { BadRequestError, ForbiddenError } from "@/lib/utils/errors";
 import type { AccountOptionsMap } from "@/types";
 
-/** Instagram options that BIGBANG already includes. The outbound grant adds them for everyone else. */
+/** Instagram options that BIGBANG already includes. ENGAGEMENT_ADVANCED adds them for everyone else. */
 const BIGBANG_KEYS = new Set(["collaborators", "userTags"]);
 const MENTION_KEYS = new Set([
   ...BIGBANG_KEYS,
@@ -15,25 +16,6 @@ const MENTION_KEYS = new Set([
   "linkedinMentions",
   "taggedUserIds",
 ]);
-
-export function tagFor(platform: string) {
-  const name = platform.toLowerCase() === "twitter" ? "x" : platform;
-  return Feature[("OUTBOUND_MENTIONS_" + name.toUpperCase()) as keyof typeof Feature];
-}
-export async function allowedPlatforms(owner: string, actor = owner) {
-  const grants = await getUserFeatures(owner);
-  const caller = actor === owner ? grants : await getUserFeatures(actor);
-  return grants
-    .filter((tag) => tag.startsWith("OUTBOUND_MENTIONS_") && caller.includes(tag))
-    .flatMap((tag) => {
-      const p = tag.slice("OUTBOUND_MENTIONS_".length).toLowerCase();
-      return p === "x" ? ["x", "twitter"] : [p];
-    });
-}
-export async function allowsPlatform(load: typeof allowedPlatforms, userId: string, platform: string, actor = userId) {
-  const grants = await load(userId, actor);
-  return grants.includes(platform);
-}
 
 /** Runs again when a scheduled post is published, so it must keep accepting options that were allowed on save. */
 export async function assertMentionAccess(
@@ -47,13 +29,13 @@ export async function assertMentionAccess(
       .map(([key]) => ({ key, platform })),
   );
   if (used.length === 0) return;
-  const platforms = await allowedPlatforms(userId);
+  const platforms = await engagementPlatforms(userId);
   const denied = used.filter(({ platform }) => !platforms.includes(platform));
-  if (denied.length === 0) return;
-  if (
-    denied.every(({ key, platform }) => platform === "instagram" && BIGBANG_KEYS.has(key)) &&
-    (await hasFeature(userId, Feature.BIGBANG))
-  )
-    return;
-  throw new ForbiddenError(serverMessage("This feature is not enabled for this account."));
+  // Without the grant these options do not exist, so the answer must not describe a feature.
+  const unknown = denied.find(({ key }) => !BIGBANG_KEYS.has(key));
+  if (unknown) throw new BadRequestError(`Unknown account option: ${unknown.key}`);
+  if (denied.some(({ platform }) => platform === "instagram") && !(await hasFeature(userId, Feature.BIGBANG)))
+    throw new ForbiddenError(
+      serverMessage("Instagram photo Stories and extra publishing options are not enabled for this account."),
+    );
 }

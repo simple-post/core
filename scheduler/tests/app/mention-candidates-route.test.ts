@@ -1,12 +1,16 @@
-jest.mock("@/lib/outbound-mentions", () => ({
-  allowsPlatform: async () => true,
-  allowedPlatforms: async () => ["x", "twitter", "linkedin", "facebook", "instagram"],
+const mockEngaged = jest.fn(async () => true);
+jest.mock("@/lib/engagement", () => ({
+  hasEngagement: jest.fn(async () => true),
+  requireEngagement: async () => {
+    if (!(await mockEngaged())) throw new NotFoundError();
+  },
 }));
 import { NextRequest } from "next/server";
 
 import { GET, POST } from "@/app/api/v1/accounts/[id]/mention-candidates/route";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
 import { prisma } from "@/lib/prisma";
+import { NotFoundError } from "@/lib/utils/errors";
 
 jest.mock("@/lib/billing/subscriptions", () => ({ assertActiveSubscription: jest.fn() }));
 jest.mock("@/lib/oauth/credential-health", () => ({
@@ -108,4 +112,15 @@ it("accepts a workspace-scoped browser POST and rejects cross-origin and malform
   expect(find).toHaveBeenCalledWith({ where: { id: "account", userId: "owner", workspaceId: "team" } });
   expect(await result.json()).toEqual({ candidates: [{ id: "urn:li:person:X", name: "Alex" }] });
   expect(result.headers.get("Cache-Control")).toContain("no-store");
+});
+
+it("answers like a missing route without advanced engagement, before reading the request", async () => {
+  mockEngaged.mockResolvedValue(false);
+  const url = "https://simplepost.test/api/v1/accounts/account/mention-candidates";
+  const post = new NextRequest(url, { method: "POST", body: "{" });
+  for (const response of [await GET(request("q=alex"), params), await POST(post, params)]) {
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ error: "Resource not found" });
+  }
+  expect(find).not.toHaveBeenCalled();
 });

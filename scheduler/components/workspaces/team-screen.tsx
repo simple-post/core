@@ -11,28 +11,22 @@ import { BackLink } from "@/components/back-link";
 import { Navbar } from "@/components/navbar";
 import { PostInspiration } from "@/components/post-inspiration";
 import { PostsDashboard } from "@/components/posts-dashboard";
-import { BigBangSchedulePicker } from "@/components/scheduling/bigbang-schedule-picker";
-import { CategoryFilterChips } from "@/components/scheduling/category-filter-chips";
-import { PostCategoryBadge } from "@/components/scheduling/post-category-badge";
 import { SchedulingSettings } from "@/components/scheduling/scheduling-settings";
 import { SharePost } from "@/components/share-post";
 import { Button } from "@/components/ui/button";
 import { deliveryStatus } from "@/components/workspaces/types";
 import { useFeatures } from "@/hooks/use-features";
-import { useCategories } from "@/hooks/use-scheduling";
 import { useSession } from "@/lib/auth/auth-client";
-import { buildDashboardHref, resolveCategoryFilter } from "@/lib/category-filter";
+import { buildDashboardHref } from "@/lib/category-filter";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { parseSlotPrefill, slotCreateHref } from "@/lib/scheduling/slot-link";
 
-import { PostDetail } from "./detail";
 import { TeamSettings } from "./settings";
 import { WorkspaceSettingsLayout } from "./settings-layout";
 import { workspaceHref } from "./switcher";
-import { TeamPosts } from "./team-posts";
+import { TeamDashboardView, TeamPostView } from "./team-views";
 import { json, request, type Run } from "./types";
 import { teamWorkspacePath, useTeamWorkspace } from "./use-team-workspace";
-import { WorkspaceCalendar } from "./workspace-calendar";
 import { WorkspacePostForm } from "./workspace-post-form";
 
 export function TeamScreen({
@@ -113,7 +107,6 @@ export function TeamScreen({
     </p>
   );
   const item = w?.posts.find((p) => p.id === postId);
-  const categories = useCategories(id, bigBang && (view === "dashboard" || (view === "detail" && !!item?.categoryId)));
   const canEdit = w?.member.role !== "Viewer";
   if (view === "dashboard" && !w)
     return (
@@ -126,60 +119,28 @@ export function TeamScreen({
         {null}
       </PostsDashboard>
     );
-  if (view === "dashboard" && w) {
-    const filter = bigBang ? resolveCategoryFilter(params.get("category"), categories.data) : null;
-    const filtered = filter
-      ? {
-          ...w,
-          posts: w.posts.filter((post) => (post.categoryId ?? "none") === filter),
-          threadsScheduleMarkers: filter === "none" ? w.threadsScheduleMarkers : [],
-        }
-      : w;
+  if (view === "dashboard" && w)
     return (
-      <PostsDashboard
-        calendar={
-          <>
-            {bigBang && !!categories.data?.length && (
-              <CategoryFilterChips
-                categories={categories.data}
-                value={filter}
-                onChange={(category) => router.replace(buildDashboardHref(params, { category }), { scroll: false })}
-              />
-            )}
-            <WorkspaceCalendar
-              categoryFilter={filter}
-              workspace={filtered}
-              open={(key) => router.push(postHref(key))}
-              create={
-                canEdit
-                  ? (day, slot) => {
-                      const route = slot
-                        ? slotCreateHref({
-                            slotId: "1",
-                            bigbang: bigBang,
-                            category: filter,
-                            accountIds: slot.accountIds,
-                            platforms: slot.platforms,
-                          }) + "&"
-                        : "/schedule?";
-                      router.push(href(route + "day=" + encodeURIComponent(day.toISOString())));
-                    }
-                  : undefined
+      <TeamDashboardView
+        workspace={w}
+        Layout={PostsDashboard}
+        category={params.get("category")}
+        setCategory={(category) => router.replace(buildDashboardHref(params, { category }), { scroll: false })}
+        tab={params.get("tab")}
+        setTab={(tab) => router.replace(buildDashboardHref(params, { tab }), { scroll: false })}
+        open={(key) => router.push(postHref(key))}
+        create={
+          canEdit
+            ? (day, slot) => {
+                const route = slot ? slotCreateHref({ slotId: "1", bigbang: bigBang, ...slot }) + "&" : "/schedule?";
+                router.push(href(route + "day=" + encodeURIComponent(day.toISOString())));
               }
-            />
-            {canEdit && <PostInspiration workspace={id} />}
-          </>
-        }>
-        {notice}
-        <TeamPosts
-          key={filter}
-          workspace={filtered}
-          selectedTab={params.get("tab")}
-          setTab={(tab) => router.replace(buildDashboardHref(params, { tab }), { scroll: false })}
-        />
-      </PostsDashboard>
+            : undefined
+        }
+        afterCalendar={canEdit && <PostInspiration workspace={id} />}
+        notice={notice}
+      />
     );
-  }
   if (view === "settings") {
     const sections = [
       { id: "general", label: copy("General") },
@@ -235,26 +196,8 @@ export function TeamScreen({
                 {copy("Recycle")}
               </Button>
             )}
-            {bigBang && (
-              <PostCategoryBadge className="mb-3" category={categories.data?.find((c) => c.id === item.categoryId)} />
-            )}
-            <PostDetail
-              renderPicker={
-                bigBang
-                  ? (props) => (
-                      <BigBangSchedulePicker
-                        {...props}
-                        workspaceId={w.id}
-                        scheduling={{ categoryId: item.categoryId ?? null }}
-                        accounts={item.variants.flatMap((v) =>
-                          v.accountId ? [{ id: v.accountId, platform: v.platform }] : [],
-                        )}
-                      />
-                    )
-                  : undefined
-              }
+            <TeamPostView
               shareAction={<SharePost postId={item.id} workspaceId={w.id} admin={w.member.role === "Admin"} />}
-              key={item.id}
               workspace={w}
               post={item}
               run={run}

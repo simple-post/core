@@ -152,7 +152,6 @@ const PLATFORM_LABELS: Record<string, string> = {
   threads: "Threads",
   tiktok: "TikTok",
   x: "X",
-  youtube: "YouTube",
 };
 
 function platformLabel(platform: string): string {
@@ -208,7 +207,7 @@ function savedPreviewSource(post: SocialPost): PreviewSource {
 
 async function resolveSource(userId: string, input: ShowPostPreviewInput): Promise<PreviewSource> {
   if (input.postId) {
-    const post = await new PostsModel(userId).getPostById(input.postId);
+    const post = await new PostsModel(userId).getPostById(input.postId, true);
     if (!post) {
       throw new Error("Couldn't find that SimplePost post.");
     }
@@ -238,7 +237,7 @@ export async function showPostPreview(userId: string, input: ShowPostPreviewInpu
     await requireBigBang(userId);
   }
   const accounts = await prisma.connectedAccount.findMany({
-    where: { userId, workspaceId: null, id: { in: source.accountIds } },
+    where: { userId, workspaceId: null, platform: { not: "youtube" }, id: { in: source.accountIds } },
     select: {
       id: true,
       platform: true,

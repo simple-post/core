@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
 import { getVerifiedInstagramProfileIds, usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
+import { hasEngagement } from "@/lib/engagement";
 import { hasPlatformFeature } from "@/lib/feature-platforms";
 import { authLogger } from "@/lib/logger";
 import { getPlatformOAuthConfig } from "@/lib/oauth/config";
@@ -53,6 +54,10 @@ export function webhookApps(raw: Buffer, signature: string) {
   };
 }
 
+async function storyAccess(userId: string) {
+  return (await hasPlatformFeature(userId, "SOCIAL_INBOX", "instagram")) && (await hasEngagement("instagram", userId));
+}
+
 export async function receiveStories(payload: unknown, { direct, page }: ReturnType<typeof webhookApps>) {
   if (!storiesEnabled() || (!direct && !page)) return;
   const parsed = z
@@ -98,7 +103,7 @@ export async function receiveStories(payload: unknown, { direct, page }: ReturnT
             .includes(viaPage ? "instagram_manage_messages" : "instagram_business_manage_messages")
         )
           continue;
-        if (!(await hasPlatformFeature(account.userId, "SOCIAL_INBOX", "instagram"))) continue;
+        if (!(await storyAccess(account.userId))) continue;
         // Resolve against the exact connection and the Story placement, never a caption or sender.
         const post = await prisma.post.findFirst({
           where: {
@@ -169,7 +174,7 @@ export async function subscribeStories(
   )
     return;
   try {
-    if (await hasPlatformFeature(userId, "SOCIAL_INBOX", "instagram")) await subscribe(profile, token, viaPage);
+    if (await storyAccess(userId)) await subscribe(profile, token, viaPage);
   } catch {
     authLogger.warn({ viaPage }, "Instagram Story subscription failed. Reconnect to retry.");
   }

@@ -1,7 +1,7 @@
 import type { SourceCopy } from "./source-copy";
 import type { z } from "zod";
 
-/** Localize only JSON Schema prose; property names, enums and constraints stay canonical. */
+/** Render the external tool contract. Shared web-only options are never advertised to agents. */
 export function schemaDisplay<T>(value: T, copy: SourceCopy): T {
   if (!value || typeof value !== "object" || Array.isArray(value)) return value;
   const maps = new Set(["properties", "patternProperties", "$defs", "definitions", "dependentSchemas"]);
@@ -22,11 +22,21 @@ export function schemaDisplay<T>(value: T, copy: SourceCopy): T {
   const arrays = new Set(["allOf", "anyOf", "oneOf", "prefixItems"]);
   return Object.fromEntries(
     Object.entries(value).map(([key, child]) => {
+      if (key === "enum" && Array.isArray(child)) return [key, child.filter((option) => option !== "youtube")];
       if ((key === "description" || key === "title") && typeof child === "string") return [key, copy(child)];
       if (maps.has(key) && child && typeof child === "object" && !Array.isArray(child)) {
         return [
           key,
-          Object.fromEntries(Object.entries(child).map(([name, schema]) => [name, schemaDisplay(schema, copy)])),
+          Object.fromEntries(
+            Object.entries(child)
+              .filter(
+                ([name]) =>
+                  key !== "properties" ||
+                  !("selfDeclaredMadeForKids" in child) ||
+                  !["selfDeclaredMadeForKids", "playlistId", "privacyStatus", "publishAt", "categoryId"].includes(name),
+              )
+              .map(([name, schema]) => [name, schemaDisplay(schema, copy)]),
+          ),
         ];
       }
       if (arrays.has(key) && Array.isArray(child)) return [key, child.map((schema) => schemaDisplay(schema, copy))];

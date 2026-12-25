@@ -26,7 +26,6 @@ import {
   ThreadsPublisher,
   TikTokPublisher,
   XPublisher,
-  YouTubePublisher,
 } from "@simple-post/sdk";
 
 import { buildPostOptions } from "./credentials.js";
@@ -42,7 +41,6 @@ const publishers: Record<
   instagram: InstagramPublisher,
   telegram: TelegramPublisher,
   tiktok: TikTokPublisher,
-  youtube: YouTubePublisher,
   bluesky: BlueskyPublisher,
   threads: ThreadsPublisher,
   linkedin: LinkedInPublisher,

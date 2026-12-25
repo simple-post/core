@@ -14,6 +14,8 @@ jest.mock("@/lib/oauth/config", () => ({
   getPlatformOAuthConfig: (platform: string) => ({ clientId: platform, clientSecret: platform }),
 }));
 jest.mock("@/lib/feature-platforms", () => ({ hasPlatformFeature: async () => true }));
+let mockEngaged = true;
+jest.mock("@/lib/engagement", () => ({ hasEngagement: async () => mockEngaged }));
 
 const event = {
   sender: { id: "11" },
@@ -89,9 +91,12 @@ describe("enabled Story webhooks", () => {
     expect(response.status).toBe(413);
   });
   it("keeps Story replies off when only the shared webhook is configured", async () => {
-    expect(enabledInboxScopes("instagram")).toContain("instagram_business_manage_messages");
-    delete process.env.INSTAGRAM_STORY_REPLIES;
+    expect(enabledInboxScopes("instagram", undefined, ["instagram"])).toContain("instagram_business_manage_messages");
     expect(enabledInboxScopes("instagram")).not.toContain("instagram_business_manage_messages");
+    delete process.env.INSTAGRAM_STORY_REPLIES;
+    expect(enabledInboxScopes("instagram", undefined, ["instagram"])).not.toContain(
+      "instagram_business_manage_messages",
+    );
     const request = jest.spyOn(globalThis, "fetch");
     await subscribeStories("123", "fixture", true, "user", "instagram_manage_messages pages_manage_metadata");
     expect(request).not.toHaveBeenCalled();
@@ -107,4 +112,29 @@ describe("enabled Story webhooks", () => {
     expect(request).toHaveBeenCalledTimes(2);
     expect(String(request.mock.calls[1][1]?.body)).toBe("subscribed_fields=feed%2Cmessages");
   });
+  it("subscribes nobody without advanced engagement", async () => {
+    mockEngaged = false;
+    try {
+      const request = jest.spyOn(globalThis, "fetch");
+      await subscribeStories("123", "fixture", true, "user", "instagram_manage_messages pages_manage_metadata");
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      mockEngaged = true;
+    }
+  });
+});
+
+it("asks for mention permissions only on platforms with advanced engagement", () => {
+  const previous = process.env.SOCIAL_MENTION_PLATFORMS;
+  process.env.SOCIAL_MENTION_PLATFORMS = "threads,instagram";
+  try {
+    expect(enabledInboxScopes("threads")).not.toContain("threads_manage_mentions");
+    expect(enabledInboxScopes("threads", "", ["instagram"])).not.toContain("threads_manage_mentions");
+    expect(enabledInboxScopes("threads", "", ["threads"])).toContain("threads_manage_mentions");
+    expect(enabledInboxScopes("facebook")).not.toContain("instagram_manage_comments");
+    expect(enabledInboxScopes("facebook", "", ["instagram"])).toContain("instagram_manage_comments");
+  } finally {
+    if (previous === undefined) delete process.env.SOCIAL_MENTION_PLATFORMS;
+    else process.env.SOCIAL_MENTION_PLATFORMS = previous;
+  }
 });

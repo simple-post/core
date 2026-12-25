@@ -578,3 +578,50 @@ it("advances an open-ended schedule exactly once under concurrent scheduler runs
   expect(canceled.status).toBe(200);
   expect(await prisma.post.findFirst({ where: { id: next[0].id } })).toMatchObject({ repeatRule: null });
 });
+
+it("purges disconnected YouTube receipts and checkpoints without removing another network's post", async () => {
+  await prisma.connectedAccount.create({
+    data: { id: "chan", userId, platform: "youtube", platformAccountId: "native", accessToken: "unused" },
+  });
+  const account = { success: true, platform: "x", postId: "keep" };
+  const post = await prisma.post.create({
+    data: {
+      userId,
+      message: "Authored content",
+      status: "published",
+      accounts: { connect: [{ id: "account" }, { id: "chan" }] },
+      accountResults: { account, chan: { platform: "youtube", postId: "private-video" } },
+      accountOptions: { chan: { privacyStatus: "private" } },
+      errorDetails: { response: "private-video" },
+    },
+  });
+  await prisma.publishCheckpoint.create({
+    data: {
+      accountId: "chan",
+      postId: post.id,
+      operation: "post",
+      segment: 0,
+      fingerprint: "test",
+      state: "done",
+      result: { id: "private-video" },
+    },
+  });
+  await prisma.connectedAccount.delete({ where: { id: "chan" } });
+  const saved = await prisma.post.findUniqueOrThrow({ where: { id: post.id } });
+  expect(saved.accountResults).toEqual({ account });
+  expect(saved.message).toBe("Authored content");
+  expect(JSON.stringify(saved)).not.toContain("private-video");
+  expect(await prisma.publishCheckpoint.count({ where: { accountId: "chan" } })).toBe(0);
+});
+
+it("purges YouTube on pending deletion requests independently of the manual billing queue", async () => {
+  const { purgeRequestedYouTubeData } = await import("@/lib/youtube/retention");
+  await prisma.connectedAccount.create({
+    data: { id: "chan", userId, platform: "youtube", platformAccountId: "native", accessToken: "unused" },
+  });
+  const request = await prisma.accountDeletionRequest.create({ data: { userId } });
+  await purgeRequestedYouTubeData(new Date(request.requestedAt.getTime() + 86_400_000));
+  expect(await prisma.connectedAccount.findMany({ where: { userId }, select: { id: true } })).toEqual([
+    { id: "account" },
+  ]);
+});

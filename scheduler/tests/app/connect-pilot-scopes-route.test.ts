@@ -8,6 +8,11 @@ import { getPlatformOAuthConfig } from "@/lib/oauth/config";
 import { prisma } from "@/lib/prisma";
 
 jest.mock("@/lib/middleware/auth", () => ({ requireAuth: async () => ({ user: { id: "user-1" } }) }));
+const mockEngaged = jest.fn(async (): Promise<string[]> => []);
+jest.mock("@/lib/engagement", () => ({
+  engagementPlatforms: () => mockEngaged(),
+  engagedInboxPlatforms: () => mockEngaged(),
+}));
 jest.mock("@/lib/features", () => ({
   getUserFeatures: jest.fn(async () => []),
   hasFeature: jest.fn(),
@@ -261,6 +266,7 @@ describe("YouTube inbox consent alongside analytics", () => {
 describe("TikTok connection rollout", () => {
   beforeEach(() => {
     jest.resetAllMocks();
+    mockEngaged.mockResolvedValue([]);
     jest.mocked(createOAuthState).mockReturnValue("signed-state");
     jest.mocked(hasFeature).mockResolvedValue(false);
     jest.mocked(getUserFeatures).mockResolvedValue([]);
@@ -307,4 +313,14 @@ describe("TikTok connection rollout", () => {
       reconnectAccountId: "account-1",
     });
   });
+});
+
+it.each([true, false])("adds the Threads search permission only with advanced engagement (%s)", async (engaged) => {
+  jest.mocked(hasFeature).mockResolvedValue(true);
+  mockEngaged.mockResolvedValueOnce(engaged ? ["threads"] : []);
+  const response = await GET(new NextRequest("https://app.simplepost.social/api/connect/threads"), {
+    params: Promise.resolve({ platform: "threads" }),
+  });
+  const scope = new URL(response.headers.get("location")!).searchParams.get("scope")!;
+  expect(scope.split(",").includes("threads_keyword_search")).toBe(engaged);
 });

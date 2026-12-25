@@ -812,10 +812,7 @@
           "options": [
             "comment",
             "reply",
-            "quote",
-            "story_reply",
-            "mention",
-            "tag"
+            "quote"
           ],
           "type": "option"
         },
@@ -861,105 +858,6 @@
         "list:inbox"
       ]
     },
-    "inbox:monitor": {
-      "aliases": [],
-      "args": {},
-      "description": "List monitors and matching posts, search once, or manage a saved search.",
-      "flags": {
-        "json": {
-          "description": "Format output as json.",
-          "helpGroup": "GLOBAL",
-          "name": "json",
-          "allowNo": false,
-          "type": "boolean"
-        },
-        "action": {
-          "name": "action",
-          "default": "list",
-          "hasDynamicHelp": false,
-          "multiple": false,
-          "options": [
-            "list",
-            "search",
-            "save",
-            "pause",
-            "resume",
-            "delete",
-            "seen",
-            "dismiss",
-            "reply"
-          ],
-          "type": "option"
-        },
-        "accountId": {
-          "name": "accountId",
-          "hasDynamicHelp": false,
-          "multiple": false,
-          "type": "option"
-        },
-        "query": {
-          "name": "query",
-          "hasDynamicHelp": false,
-          "multiple": false,
-          "type": "option"
-        },
-        "name": {
-          "name": "name",
-          "hasDynamicHelp": false,
-          "multiple": false,
-          "type": "option"
-        },
-        "id": {
-          "name": "id",
-          "hasDynamicHelp": false,
-          "multiple": false,
-          "type": "option"
-        },
-        "intervalMinutes": {
-          "name": "intervalMinutes",
-          "hasDynamicHelp": false,
-          "multiple": false,
-          "type": "option"
-        },
-        "body": {
-          "name": "body",
-          "hasDynamicHelp": false,
-          "multiple": false,
-          "type": "option"
-        },
-        "top": {
-          "name": "top",
-          "allowNo": false,
-          "type": "boolean"
-        },
-        "paid": {
-          "description": "Allow a paid X search.",
-          "name": "paid",
-          "allowNo": false,
-          "type": "boolean"
-        }
-      },
-      "hasDynamicHelp": false,
-      "hiddenAliases": [],
-      "id": "inbox:monitor",
-      "pluginAlias": "@simple-post/cli",
-      "pluginName": "@simple-post/cli",
-      "pluginType": "core",
-      "strict": true,
-      "enableJsonFlag": true,
-      "isESM": true,
-      "relativePath": [
-        "dist",
-        "commands",
-        "inbox",
-        "monitor.js"
-      ],
-      "aliasPermutations": [],
-      "permutations": [
-        "inbox:monitor",
-        "monitor:inbox"
-      ]
-    },
     "inbox:refresh": {
       "aliases": [],
       "args": {},
@@ -991,12 +889,6 @@
             "forem"
           ],
           "type": "option"
-        },
-        "mentions": {
-          "description": "Fetch account mentions and media tags.",
-          "name": "mentions",
-          "allowNo": false,
-          "type": "boolean"
         },
         "reset": {
           "description": "Start again from the newest posts.",

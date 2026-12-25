@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AttributionFields, InstagramOptionsSchema, StoryPlacementSchema, type Platform } from "./post";
+import { InstagramOptionsSchema, StoryPlacementSchema, type Platform } from "./post";
 
 import { ImageFitSchema } from "../image-fit";
 
@@ -21,7 +21,6 @@ export type MediaFile = z.infer<typeof MediaFileSchema>;
 
 export const AccountOptionsValueSchema = z
   .object({
-    ...AttributionFields,
     replyToId: z.string().optional(),
     tags: z.array(z.string()).optional(),
     categoryId: z.string().optional(),

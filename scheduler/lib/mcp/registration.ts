@@ -16,7 +16,9 @@ import { localizeStandardSchema } from "@/lib/i18n/standard-schema";
 import { mcpUiTranslation, withMcpUiTranslation } from "@/lib/mcp/locale";
 import { toMcpErrorDiagnostic } from "@/lib/mcp/tool-errors";
 import { PHOTO_VIDEO_TOOLS } from "@/lib/photo-video/access";
-import { PaymentRequiredError } from "@/lib/utils/errors";
+import { ApiError, PaymentRequiredError } from "@/lib/utils/errors";
+
+import { filterMcpTargets, youtubeMcpHint, youtubeMcpNotice } from "./youtube-access";
 
 import type {
   CallToolResult,
@@ -131,8 +133,21 @@ export function registerMeasuredTool(
               _meta: { "simplepost/retryable": false, "simplepost/error": diagnostic },
             };
           }
-          return withErrorContext({ toolName: name, area: "mcp.tool", userId: context.userId, surface: "mcp" }, () =>
-            callback(input, ctx),
+          return withErrorContext(
+            { toolName: name, area: "mcp.tool", userId: context.userId, surface: "mcp" },
+            async () => {
+              try {
+                const skipped = await filterMcpTargets(context.userId, name, input);
+                const result = await callback(input, ctx);
+                if (skipped && Array.isArray(result.content) && !result.isError) {
+                  result.content.push({ type: "text", text: youtubeMcpHint });
+                }
+                return result;
+              } catch (error) {
+                if (!(error instanceof ApiError && error.code === "YOUTUBE_NOT_SUPPORTED")) throw error;
+                return { isError: true, content: [{ type: "text" as const, text: youtubeMcpNotice }] };
+              }
+            },
           );
         },
         locale,

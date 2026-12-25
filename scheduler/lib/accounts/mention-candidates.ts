@@ -3,9 +3,9 @@ import { getMentionLookupCapabilities, hasXMentionLookupScope } from "@/lib/acco
 import { reserveXMentionLookup } from "@/lib/accounts/x-mention-budget";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
 import { appSettings } from "@/lib/config/runtime";
+import { hasEngagement } from "@/lib/engagement";
 import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
 import { readMetaError } from "@/lib/oauth/meta-error";
-import { allowsPlatform, allowedPlatforms } from "@/lib/outbound-mentions";
 import { prisma } from "@/lib/prisma";
 import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 import { ApiError, BadRequestError, ForbiddenError, NotFoundError } from "@/lib/utils/errors";
@@ -232,8 +232,7 @@ export async function lookupMentionCandidates(input: Lookup): Promise<{ candidat
     where: { id: accountId, userId, workspaceId, ...(linkedinOnly && { platform: "linkedin" }) },
   });
   if (!stored) throw new NotFoundError("Account not found");
-  if (!(await allowsPlatform(allowedPlatforms, userId, stored.platform, input.actorId)))
-    throw new ForbiddenError("Mentions are disabled on this platform.");
+  if (!(await hasEngagement(stored.platform, userId, input.actorId))) throw new NotFoundError("Account not found");
   const account = decryptConnectedAccountSecrets(stored);
   if (isPreviewOnlyConnectedAccount(account))
     throw new BadRequestError("Connect this account before looking up tag targets.");

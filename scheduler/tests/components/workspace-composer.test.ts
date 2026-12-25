@@ -155,6 +155,39 @@ it("uses the Personal destinations with per-account settings for workspace accou
   expect(settings.getAttribute("href")).toBe("/posts/post1/edit/advanced/li1?workspace=ws1");
 });
 
+it("shows the Threads link limit before scheduling, without blocking drafts", () => {
+  const threads = {
+    id: "th1",
+    platform: "threads",
+    platformAccountId: "pth1",
+    displayName: "Nature",
+    username: "nature",
+  };
+  const team = { ...workspace, accounts: [...accounts, threads], member: { ...workspace.member, approver: true } };
+  mockUseAccounts.mockReturnValue({ data: team.accounts, isLoading: false });
+  const run = jest.fn(async () => true);
+  const { container } = mount(
+    createElement(WorkspacePostForm, { workspace: team, post, busy: false, run, close: jest.fn() }),
+  );
+  const urls = Array.from({ length: 6 }, (_, index) => `https://example.com/${index}`);
+  const message = screen.getByLabelText("Message");
+  const submit = container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  fireEvent.change(message, { target: { value: urls.join(" ") } });
+  expect(submit.disabled).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: /Threads: .*nature/i }));
+  expect(screen.getByText(/Threads allows up to 5 unique links per post. This post has 6/)).toBeTruthy();
+  expect(submit.disabled).toBe(true);
+  fireEvent.submit(container.querySelector("form")!);
+  expect(run).not.toHaveBeenCalled();
+
+  fireEvent.change(message, { target: { value: urls.slice(0, 5).join(" ") } });
+  expect(screen.queryByText(/Threads allows up to 5 unique links/)).toBeNull();
+  expect(submit.disabled).toBe(false);
+  fireEvent.change(message, { target: { value: urls.join(" ") } });
+  fireEvent.click(screen.getByRole("radio", { name: "Save as Draft" }));
+  expect(submit.disabled).toBe(false);
+});
+
 it("saves an unchanged edit with the saved variants so the approval stays valid", async () => {
   const run = jest.fn(async () => true);
   const { container } = mount(editForm(run));

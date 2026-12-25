@@ -187,14 +187,14 @@ export function AccountSelector({
               ),
               action:
                 showAdvancedButton && getAdvancedHref ? (
-                  <Button asChild variant="ghost" size="icon" className="size-7">
+                  <Button asChild variant="ghost" size="icon" className="size-6 [&_svg]:size-3">
                     <Link
                       href={getAdvancedHref(account.id)}
                       aria-label={copy("Settings for {{platform}}: {{account}}", {
                         platform: platform.name ?? account.platform,
                         account: getAccountDisplayName(account),
                       })}>
-                      <Settings className="h-3 w-3" />
+                      <Settings />
                     </Link>
                   </Button>
                 ) : null,

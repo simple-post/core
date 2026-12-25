@@ -645,6 +645,7 @@ describe("non-member isolation", () => {
     read_workspace_file: { fileId, offset: 0 },
     get_posting_slots: {},
     update_posting_slots: { slots: [] },
+    save_posting_slot_scopes: { changes: [{ slots: [] }] },
     get_next_posting_slots: { accountIds: [accountId] },
     list_post_categories: {},
     create_post_category: { name: "Taken" },

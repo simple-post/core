@@ -28,7 +28,7 @@ const props = {
 };
 afterEach(cleanup);
 
-it("keeps the existing collaborator and tag fields for BIGBANG without the outbound grant", () => {
+it("keeps the existing collaborator and tag fields for BIGBANG without ENGAGEMENT_ADVANCED", () => {
   render(createElement(AccountOptionsView, { ...props, instagramPublishing: true }));
   expect((screen.getByLabelText("Collaborators") as HTMLInputElement).value).toBe("friend");
   expect(screen.getByText("Photo tags")).toBeTruthy();

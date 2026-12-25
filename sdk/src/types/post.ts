@@ -104,9 +104,9 @@ const photoPosition = z.object({
   x: z.number().min(0).max(1),
   y: z.number().min(0).max(1),
 });
+/** Tag and mention options. The published account options omit them, and hosts add them where they are available. */
 export const AttributionFields = {
   taggedUserIds: z.array(nativeUserId).max(10).optional().describe("X media tags: numeric X user IDs."),
-  collaborators: z.array(instagramUsername).max(3).optional().describe("Instagram collaborator invitation usernames."),
   instagramTags: z
     .array(photoPosition.partial({ x: true, y: true }).extend({ username: instagramUsername }))
     .max(20)
@@ -272,6 +272,7 @@ export const InstagramOptionsSchema = z.object({
     ),
   collaborators: z
     .array(InstagramUsernameSchema)
+    .min(1)
     .max(3)
     .optional()
     .describe(

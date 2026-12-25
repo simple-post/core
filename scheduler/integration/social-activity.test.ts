@@ -50,15 +50,7 @@ beforeEach(async () => {
     data: userIds.map((id) => ({ id, email: `${id}@example.invalid`, name: "Local review" })),
   });
   await prisma.userFeature.create({ data: { userId, feature: "SOCIAL_INBOX" } });
-  await prisma.userFeature.createMany({
-    data: [
-      { userId, feature: "INBOUND_MENTIONS_X" },
-      { userId, feature: "INBOUND_MENTIONS_INSTAGRAM" },
-      { userId, feature: "INBOUND_MENTIONS_TELEGRAM" },
-      { userId, feature: "INBOUND_MENTIONS_BLUESKY" },
-      { userId, feature: "INBOUND_MENTIONS_LINKEDIN" },
-    ],
-  });
+  await prisma.userFeature.create({ data: { userId, feature: "ENGAGEMENT_ADVANCED" } });
   await prisma.connectedAccount.create({
     data: {
       id: accountId,

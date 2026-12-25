@@ -7,12 +7,13 @@ import { SchedulePostDialogView } from "@/components/schedule-post-dialog-view";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { UiCopy } from "@/components/ui-copy";
 import { getPlatformName, normalizePlatformId } from "@/components/visual/platforms";
 import { ScheduleButton, DeletePostAction } from "@/components/visual/post-actions";
-import { SectionLink as Link } from "@/components/visual/section-link";
+import { AppLink, SectionLink as Link } from "@/components/visual/section-link";
 import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -98,14 +99,14 @@ export function Content({ workspace: w, snapshot }: { workspace: Workspace; snap
             const file = w.files.find((f) => f.id === id);
             return (
               file && (
-                <a
+                <AppLink
                   className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border border-border px-2 py-1 hover:bg-secondary hover:text-foreground"
                   key={id}
                   href={`/api/v1/workspaces/${w.id}/files/${id}`}
                   download={file.filename}>
                   <Paperclip className="size-3 shrink-0" aria-hidden />
                   <span className="truncate">{file.filename}</span>
-                </a>
+                </AppLink>
               )
             );
           })}
@@ -135,6 +136,7 @@ export function PostDetail({
   readOnly?: boolean;
 }) {
   const { copy, locale } = useUiCopy();
+  const confirm = useConfirm();
   const [feedback, setFeedback] = useState("");
   const [requesting, setRequesting] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -192,11 +194,9 @@ export function PostDetail({
                   variant="ghost"
                   size="sm"
                   onClick={() => {
-                    if (
-                      state.kind !== "approved" ||
-                      window.confirm(copy("Changing the content, destination, or planned time requires a new review."))
-                    )
-                      edit();
+                    if (state.kind === "approved")
+                      confirm(copy("Changing the content, destination, or planned time requires a new review."), edit);
+                    else edit();
                   }}>
                   <Pencil aria-hidden /> {copy("Edit post")}
                 </Button>
@@ -306,18 +306,17 @@ export function PostDetail({
                   size="sm"
                   disabled={!publishable}
                   onClick={() => {
-                    if (
-                      reviewToDecide.requestedBy === w.member.userId &&
-                      !window.confirm(copy("Approve your own post?"))
-                    )
-                      return;
-                    void run({
-                      action: "decide",
-                      postId: p.id,
-                      reviewId: reviewToDecide.id,
-                      outcome: "approved",
-                      body: "",
-                    });
+                    const approve = () =>
+                      void run({
+                        action: "decide",
+                        postId: p.id,
+                        reviewId: reviewToDecide.id,
+                        outcome: "approved",
+                        body: "",
+                      });
+                    if (reviewToDecide.requestedBy === w.member.userId)
+                      confirm(copy("Approve your own post?"), approve);
+                    else approve();
                   }}>
                   {copy("Approve")}
                 </Button>
@@ -382,8 +381,10 @@ export function PostDetail({
               variant="outline"
               size="sm"
               onClick={() => {
-                if (window.confirm(copy("Approve without review?")))
-                  void run({ action: "approve", postId: p.id, revision: p.revision });
+                confirm(
+                  copy("Approve without review?"),
+                  () => void run({ action: "approve", postId: p.id, revision: p.revision }),
+                );
               }}>
               {copy("Approve")}
             </Button>
@@ -409,8 +410,10 @@ export function PostDetail({
                     variant="outline"
                     disabled={busy}
                     onClick={() => {
-                      if (window.confirm(copy("Post Now") + "?"))
-                        void run({ action: "release", postId: p.id, reviewId: review.id, immediate: true });
+                      confirm(
+                        copy("Post Now") + "?",
+                        () => void run({ action: "release", postId: p.id, reviewId: review.id, immediate: true }),
+                      );
                     }}>
                     {copy("Post Now")}
                   </Button>

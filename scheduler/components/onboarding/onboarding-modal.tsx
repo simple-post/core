@@ -8,6 +8,7 @@ import { ArrowLeft, ArrowRight, X } from "lucide-react";
 
 import { AssistantSelector } from "@/components/assistant-selector";
 import { focusOnboardingTitle, OnboardingDialog, OnboardingGuide } from "@/components/onboarding/onboarding-guide";
+import { SignupSourceQuestion } from "@/components/onboarding/signup-source-question";
 import { useOnboardingDismissal, useOnboardingState } from "@/components/onboarding/use-onboarding";
 import { useStoredOnboardingDismissal } from "@/components/onboarding/use-stored-onboarding-dismissal";
 import { Button } from "@/components/ui/button";
@@ -105,6 +106,7 @@ export function OnboardingModal() {
         hasAiConnection={state.hasAiConnection}
         assistantSkipped={assistantSkipped}
         onSkip={dismiss}
+        question={<SignupSourceQuestion />}
         connectAccount={
           <Button asChild size="sm">
             <Link href="/accounts?onboarding=connect">

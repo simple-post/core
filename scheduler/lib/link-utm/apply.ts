@@ -101,3 +101,26 @@ export function tagPostContent<T extends Taggable>(content: T, utm: LinkUtm | nu
     : content.accountOverrides;
   return { ...content, message, thread, accountOverrides };
 }
+
+type FittedSegment = { media?: unknown };
+type Fitted = {
+  thread?: FittedSegment[] | null;
+  accountOverrides?: Record<string, { media?: unknown; thread?: FittedSegment[] | null }> | null;
+};
+
+/**
+ * Image fitting rewrites the content it validates in place. Tagged links make that
+ * content a copy, so carry its media back to the post that will be saved.
+ */
+export function keepFittedMedia(saved: Fitted, tagged: Fitted): void {
+  const copySegments = (target?: FittedSegment[] | null, source?: FittedSegment[] | null) =>
+    target?.forEach((segment, index) => {
+      if (source?.[index]?.media) segment.media = source[index].media;
+    });
+  copySegments(saved.thread, tagged.thread);
+  for (const [id, override] of Object.entries(saved.accountOverrides ?? {})) {
+    const source = tagged.accountOverrides?.[id];
+    if (source?.media) override.media = source.media;
+    copySegments(override.thread, source?.thread);
+  }
+}

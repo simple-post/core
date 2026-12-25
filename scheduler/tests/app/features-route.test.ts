@@ -77,5 +77,5 @@ it("includes BIGBANG for workspace-only sessions with both grants", async () => 
   jest.mocked(requireBrowserSession).mockResolvedValue({ user: { id: "signed-in" } } as never);
   jest.mocked(hasFeature).mockResolvedValue(true);
   const response = await GET(new NextRequest("https://app.test/api/v1/features"));
-  expect(await response.json()).toEqual({ features: ["TEAM_WORKSPACES", "BIGBANG"] });
+  expect(await response.json()).toEqual({ features: ["TEAM_WORKSPACES", "BIGBANG", "ENGAGEMENT_ADVANCED"] });
 });

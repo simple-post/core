@@ -6,6 +6,7 @@ import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-
 import { PILOT_CONNECTION_FEATURES } from "@/lib/accounts/reconnect-navigation";
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
+import { hasEngagement } from "@/lib/engagement";
 import { env } from "@/lib/env";
 import { hasPlatformFeature } from "@/lib/feature-platforms";
 import { getUserFeatures, requireInstagramAdvanced } from "@/lib/features";
@@ -93,6 +94,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     );
 
     if (requestedFacebookLogin || alreadyUsesFacebook) {
+      const engagement = await hasEngagement("instagram", userId, session.user.id);
+      if (inboxAccountId && alreadyUsesFacebook && !engagement)
+        throw new BadRequestError("Inbox permissions are unavailable for Instagram with Facebook Login.");
       if (
         (!allowsNewInstagramFacebookConnections() && !alreadyUsesFacebook) ||
         (inboxAccountId && !alreadyUsesFacebook)
@@ -112,9 +116,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         (await hasPlatformFeature(session.user.id, feature, "instagram")) &&
         (session.user.id === userId || (await hasPlatformFeature(userId, feature, "instagram")));
       const insights =
+        engagement &&
         withAnalyticsScopes("instagram", "").includes("instagram_business_manage_insights") &&
         (await eligible("POST_ANALYTICS"));
-      const comments = inboxScopes.includes("instagram_business_manage_comments") && (await eligible("SOCIAL_INBOX"));
+      const comments =
+        engagement && inboxScopes.includes("instagram_business_manage_comments") && (await eligible("SOCIAL_INBOX"));
       const shopping = alreadyUsesFacebook && request.nextUrl.searchParams.get("shopping") === "1";
       if (shopping) await requireInstagramAdvanced(session.user.id);
       const authorization = new URL(facebook.authUrl);

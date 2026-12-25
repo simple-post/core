@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 jest.mock("@/lib/accounts/instagram-facebook-config", () => ({
   allowsNewInstagramFacebookConnections: () => true,
 }));
+const mockEngagement = jest.fn(async (..._args: unknown[]) => false);
+jest.mock("@/lib/engagement", () => ({ hasEngagement: (...args: unknown[]) => mockEngagement(...args) }));
 jest.mock("@/lib/oauth/config", () => ({
   getPlatformOAuthConfig: () => ({ clientId: "fixture-app", clientSecret: "fixture-secret" }),
 }));
@@ -93,4 +95,23 @@ it("rejects a reconnect when Facebook granted a different Instagram account", as
     code: "reconnect_account_mismatch",
   });
   expect(prisma.pendingOAuthConnection.create).not.toHaveBeenCalled();
+});
+
+it.each([true, false])("keeps the new grants only with advanced engagement (%s)", async (engaged) => {
+  mockEngagement.mockResolvedValue(engaged);
+  jest
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ access_token: "fixture-long-lived" }))
+    .mockResolvedValueOnce(
+      Response.json({ data: [...permissions, { status: "granted", permission: "instagram_manage_comments" }] }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        data: [{ access_token: "page-token", tasks: ["MANAGE"], instagram_business_account: { id: "123" } }],
+      }),
+    );
+  jest.mocked(prisma.pendingOAuthConnection.create).mockResolvedValue({ id: "pending" } as never);
+  await handleInstagramFacebookCallback(context);
+  const { data } = jest.mocked(prisma.pendingOAuthConnection.create).mock.calls[0][0];
+  expect((data.data as { scope: string }).scope.includes("instagram_manage_comments")).toBe(engaged);
 });

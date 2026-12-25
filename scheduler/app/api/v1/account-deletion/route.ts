@@ -1,5 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { notifyOperatorOfAccountDeletion } from "@/lib/auth/account-deletion-alert";
+import { isTestUserEmail } from "@/lib/auth/test-users";
 import { requireBrowserSession } from "@/lib/middleware/auth";
 import { hasAllowedOrigin } from "@/lib/middleware/origin";
 import { prisma } from "@/lib/prisma";
@@ -34,7 +36,13 @@ export async function POST(req: NextRequest) {
     const { user } = await requireBrowserSession(req);
     const body = await req.json().catch(() => null);
     if (body?.confirmed !== true) throw new BadRequestError("Confirm that you want to delete your account.");
-    await prisma.accountDeletionRequest.createMany({ data: [{ userId: user.id }], skipDuplicates: true });
+    const [created] = await prisma.accountDeletionRequest.createManyAndReturn({
+      data: [{ userId: user.id }],
+      skipDuplicates: true,
+      select: { id: true, requestedAt: true },
+    });
+    // The shared App Review account never enters the operator queue.
+    if (created && !isTestUserEmail(user.email)) notifyOperatorOfAccountDeletion(created);
     return await status(user.id);
   } catch (error) {
     return handleApiError(error, req);

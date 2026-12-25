@@ -13,7 +13,7 @@ type Chunk = { mime: string; size: number; base64: string; nextOffset?: number }
 export function useTeamFilePreviews(app: App, workspaceId: string) {
   const [urls, setUrls] = useState<Record<string, string>>({});
   const loaded = useRef(new Map<string, string>());
-  const pending = useRef(new Set<string>());
+  const pending = useRef(new Map<string, Promise<void>>());
   const active = useRef(true);
   const bytesUsed = useRef(0);
 
@@ -39,10 +39,11 @@ export function useTeamFilePreviews(app: App, workspaceId: string) {
   }, []);
 
   const preview = useCallback(
-    (fileId: string) => {
-      if (pending.current.has(fileId) || loaded.current.has(fileId)) return;
-      pending.current.add(fileId);
-      void (async () => {
+    /** Resolves once the file is loaded or known to be unavailable. */
+    (fileId: string): Promise<void> => {
+      const started = pending.current.get(fileId);
+      if (started || loaded.current.has(fileId)) return started ?? Promise.resolve();
+      const loading = (async () => {
         let reserved = 0;
         try {
           const { mime, size } = await callTool<Pick<Chunk, "mime" | "size">>(app, "read_workspace_file", {
@@ -71,6 +72,8 @@ export function useTeamFilePreviews(app: App, workspaceId: string) {
           bytesUsed.current -= reserved;
         }
       })();
+      pending.current.set(fileId, loading);
+      return loading;
     },
     [app, remember, workspaceId],
   );

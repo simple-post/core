@@ -8,6 +8,7 @@ import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { calendarMarkerSelect } from "@/lib/threads-schedule-markers";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/lib/utils/errors";
+import { youtubeTeamPost } from "@/lib/youtube/api-access";
 import type { AccountResultsMap } from "@/types";
 
 import { workspaceFields, type Actor } from "./contracts";
@@ -134,7 +135,7 @@ export async function readWorkspace(
   web = false,
 ) {
   const showMetrics = web && (await hasFeature(actor.id, "POST_ANALYTICS"));
-  const postFilter = { id: options?.postId, stateId: options?.stateId };
+  const postFilter = { ...(!web && { NOT: youtubeTeamPost }), id: options?.postId, stateId: options?.stateId };
   return prisma.$transaction(
     async (tx) => {
       const member = await membership(tx, id, actor.id);
@@ -179,7 +180,7 @@ export async function readWorkspace(
         },
       });
       const accounts = await tx.connectedAccount.findMany({
-        where: { userId: workspace.creatorId, workspaceId: id },
+        where: { userId: workspace.creatorId, workspaceId: id, ...(!web && { platform: { not: "youtube" } }) },
         select: {
           id: true,
           platform: true,

@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 
 import { type McpServer } from "@modelcontextprotocol/server";
-import { AccountOptionsValueSchema } from "@simple-post/sdk";
+import { AccountOptionsValueSchema, AttributionFields } from "@simple-post/sdk";
 import { z } from "zod";
 
 import { lookupMentionCandidates } from "@/lib/accounts/mention-candidates";
 import { pricingEnabled } from "@/lib/billing/plans";
+import type { BillingTrialStatus } from "@/lib/billing/subscriptions";
 import type { Locale } from "@/lib/i18n/locales";
 import { localizedPostStatus, localizedSchedulePeriod } from "@/lib/i18n/presentation";
 import { authoredError, canonicalMessage, displayError, serverMessage, serverT } from "@/lib/i18n/server";
@@ -35,7 +36,12 @@ import { formatBytes, formatDateTime as formatUtcDateTime, platformLabel, plural
 import { TIKTOK_INTERACTION_GUIDANCE } from "./tiktok-interactions";
 import { MCP_TOOL_ANNOTATIONS } from "./tool-annotations";
 import { isMcpBillingDenial, MCP_ERROR_INSTRUCTIONS, mcpToolLogLevel, toMcpErrorDiagnostic } from "./tool-errors";
-import { listAccounts, listAccountsOutputSchema, listAccountsSchema } from "./tools/accounts";
+import {
+  advancedListAccountsOutputSchema,
+  listAccounts,
+  listAccountsOutputSchema,
+  listAccountsSchema,
+} from "./tools/accounts";
 import {
   getAccountAnalyticsOutputSchema,
   getAccountAnalyticsSchema,
@@ -84,6 +90,7 @@ import {
   discardScheduledPostSchema,
   inspectPosts,
   inspectPostsSchema,
+  NATIVE_HISTORY_FIELDS,
   createPostSchema,
   updateScheduledPostSchema,
   previewPost,
@@ -97,7 +104,7 @@ import { getTikTokCreatorInfo, getTikTokCreatorInfoSchema, getTikTokCreatorInfoO
 import { createValidatePostOutputSchema, createValidatePostSchema, validatePost } from "./tools/validation";
 import { registerWorkspaceTools } from "./tools/workspaces";
 import { POST_PREVIEW_WIDGET_URI, registerMcpUiResources, SCHEDULE_WIDGET_URI } from "./ui/resources";
-import { youtubeAnalyticsMessage, youtubeAnalyticsNotice, youtubeAnalyticsToolGuidance } from "./youtube-analytics";
+import { youtubeAnalyticsToolGuidance } from "./youtube-analytics";
 
 import type { ReplyVerificationResult } from "@simple-post/sdk";
 
@@ -118,7 +125,7 @@ export const FIRST_COMMENT_INSTRUCTIONS = `# First comment
 Use the \`firstComment\` field on \`validate_post\`, \`preview_post\`, \`create_post\`, and \`update_scheduled_post\` when the user wants SimplePost to automatically post a first comment (e.g. a link, call-to-action, or extra context) after the post is published.
 
 - Shape: \`{ enabled: true, text: "...", delayMinutes: 0 }\`. Set \`delayMinutes: 0\` to post the first comment immediately with the post, or a positive integer (up to 10080 minutes / 7 days) to delay it after publication.
-- **Platform support**: ready out of the box with default permissions on \`x\`, \`bluesky\`, \`threads\`, \`linkedin\`, and \`telegram\`. Also supported on \`facebook\`, \`instagram\`, and \`youtube\` when the connected account has comment-write permissions granted. Not supported on \`tiktok\`, \`pinterest\`, \`forem\`, or Meta Stories — those accounts are skipped with a validation warning while the post itself still publishes normally.
+- **Platform support**: ready out of the box with default permissions on \`x\`, \`bluesky\`, \`threads\`, \`linkedin\`, and \`telegram\`. Also supported on \`facebook\` and \`instagram\` when the connected account has comment-write permissions granted. Not supported on \`tiktok\`, \`pinterest\`, \`forem\`, or Meta Stories — those accounts are skipped with a validation warning while the post itself still publishes normally.
 - Inspect \`post.firstCommentStatus\`, \`post.firstCommentDueAt\`, and \`post.firstCommentErrorMessage\` on tool results to report whether the first comment was posted immediately, scheduled for later, or failed.`;
 
 const threadsPaidPartnershipToolGuidance =
@@ -167,7 +174,7 @@ export const SERVER_INSTRUCTIONS = `SimplePost lets the user save drafts, previe
 # Connection handoff and unsupported actions
 
 - To connect or add a social account, read \`list_accounts\` or the workspace and show the requested platform’s \`connectionLinks\` URL unchanged. Ask which platform only if unclear. OAuth links go to provider authorization after any required SimplePost sign-in; manual providers open a web setup form. The user approves access in the browser. Never ask for provider passwords, keys, or tokens in chat. When they return, refresh accounts and verify the requested platform before continuing. Reconnection of an existing account, disconnection, and other account management remain in the SimplePost web app.
-- If the user asks to delete, edit, undo, remove, or take down a post already published on a social platform such as X, Instagram, Facebook, YouTube, Threads, Telegram, or Bluesky, do not call a SimplePost tool for that action. Explain that SimplePost tools can only manage drafts and future scheduled posts, and direct them to the social platform.
+- If the user asks to delete, edit, undo, remove, or take down a post already published on a social platform such as X, Instagram, Facebook, Threads, Telegram, or Bluesky, do not call a SimplePost tool for that action. Explain that SimplePost tools can only manage drafts and future scheduled posts, and direct them to the social platform.
 - Do not inspect accounts or posts merely to confirm that an unsupported action is unsupported.
 - If the user asks for generic writing, brainstorming, translation, arithmetic, meeting calendars, reminders, or SEO research without a social publishing action or selected SimplePost editor, do not call any SimplePost tool. Writing changes to a selected SimplePost working copy are supported through the editor tools when available.
 
@@ -222,7 +229,7 @@ There are two supported ways to provide media:
 - **Registered chat file parameter**. Use \`upload_media\` with \`file\` only when the chat client supplies that structured file parameter directly for the current attached or generated file. Pass it unchanged. Never construct a file object from a filename, file id, displayed path, or earlier message, and never pass base64 bytes.
 
 Notes:
-- Some platforms require media: Instagram needs at least one image or video; YouTube needs a video. \`validate_post\` and \`preview_post\` will surface these requirements as errors.
+- Some platforms require media: Instagram needs at least one image or video. \`validate_post\` and \`preview_post\` will surface these requirements as errors.
 - Videos benefit from a \`thumbnailUrl\` but it is optional.
 - Allowed upload types: image/jpeg, image/png, image/gif, image/webp, video/mp4, video/quicktime, video/webm. Maximum 500MB per file.
 - \`upload_media\` validates that image/video bytes match the declared type before returning a SimplePost URL.
@@ -284,8 +291,9 @@ Example: a long single post on X and LinkedIn plus a thread on Bluesky and Threa
 - It cannot edit or discard posts that are already published, failed, pending, or due for dispatch.`;
 
 export interface McpToolAuthContext {
-  monitorPlatforms?: string[];
-  outboundPlatforms?: string[];
+  /** Platforms with ENGAGEMENT_ADVANCED. Empty keeps those tools and fields out of the listing. */
+  engagementPlatforms?: string[];
+  /** INSTAGRAM_ADVANCED. Without it, shopping fields stay out of tool instructions. */
   instagramAdvanced?: boolean;
   mediaEnabled?: boolean;
   mediaPilot?: boolean;
@@ -293,7 +301,7 @@ export interface McpToolAuthContext {
   uiLocale?: Locale;
   readOnly?: boolean;
   onboardingTrialDays?: number | null;
-  dashboardTrial?: import("@/lib/billing/subscriptions").BillingTrialStatus | null;
+  dashboardTrial?: BillingTrialStatus | null;
   imageFittingEnabled?: boolean;
   linkUtmEnabled?: boolean;
   bigBangEnabled?: boolean;
@@ -312,38 +320,49 @@ export interface McpToolAuthContext {
   scope?: string | null;
 }
 
+const MENTION_FIELDS = {
+  instagram: ["instagramTags"],
+  facebook: ["facebookTags", "facebookMentions"],
+  linkedin: ["linkedinMentions"],
+  x: ["taggedUserIds"],
+} as const;
+
+/** The public account options leave these fields out. Describe them only on platforms with ENGAGEMENT_ADVANCED. */
+function mentionOptionsSchema<T extends z.ZodRawShape>(
+  schema: z.ZodObject<T>,
+  { engagementPlatforms = [] }: Pick<McpToolAuthContext, "engagementPlatforms">,
+): z.ZodObject<T> {
+  const current = (schema.shape as z.ZodRawShape).accountOptions as z.ZodType | undefined;
+  const keys = Object.entries(MENTION_FIELDS).flatMap(([platform, fields]) =>
+    engagementPlatforms.includes(platform) ? fields : [],
+  );
+  if (!current || keys.length === 0) return schema;
+  const options = AccountOptionsValueSchema.extend(
+    Object.fromEntries(keys.map((key) => [key, AttributionFields[key]])),
+  ).optional();
+  const accountOptions = z.record(z.string(), options).optional();
+  return (schema as z.ZodObject).safeExtend({
+    accountOptions: current.description ? accountOptions.describe(current.description) : accountOptions,
+  }) as unknown as z.ZodObject<T>;
+}
+
 /** Return the full inferred schema with feature-specific fields hidden from unentitled callers. */
 function postToolSchema<T extends z.ZodRawShape>(
   schema: z.ZodObject<T>,
-  context: Pick<McpToolAuthContext, "imageFittingEnabled" | "bigBangEnabled" | "outboundPlatforms">,
+  context: Pick<McpToolAuthContext, "imageFittingEnabled" | "bigBangEnabled" | "engagementPlatforms">,
   withoutBigBang?: z.ZodObject,
 ): z.ZodObject<T> {
   let result: z.ZodObject = !context.bigBangEnabled && withoutBigBang ? withoutBigBang : schema;
   const omitted: Record<string, true> = {};
   if (!context.imageFittingEnabled && "imageFit" in result.shape) omitted.imageFit = true;
+  if (!context.engagementPlatforms?.length && "nativeHistory" in result.shape)
+    Object.assign(omitted, NATIVE_HISTORY_FIELDS);
   if (!context.bigBangEnabled) {
     if (!withoutBigBang) for (const name of BIGBANG_POST_FIELD_NAMES) if (name in result.shape) omitted[name] = true;
     if ("firstComment" in result.shape) omitted.firstComment = true;
   }
   if (Object.keys(omitted).length > 0) result = result.omit(omitted as never);
-  if ("accountOptions" in result.shape) {
-    const visible = new Set(context.outboundPlatforms);
-    const hide = Object.fromEntries(
-      Object.entries({
-        // BIGBANG already includes the basic Instagram tags and collaborators.
-        instagram: ["instagramTags", ...(context.bigBangEnabled ? [] : ["collaborators", "userTags"])],
-        facebook: ["facebookTags", "facebookMentions"],
-        linkedin: ["linkedinMentions"],
-        x: ["taggedUserIds"],
-      })
-        .filter(([platform]) => !visible.has(platform))
-        .flatMap(([, keys]) => keys.map((k) => [k, true])),
-    );
-    const current = result.shape.accountOptions;
-    const hidden = z.record(z.string(), AccountOptionsValueSchema.omit(hide as never).optional()).optional();
-    result = result.safeExtend({ accountOptions: current.description ? hidden.describe(current.description) : hidden });
-  }
-  return result as z.ZodObject<T>;
+  return mentionOptionsSchema(result as z.ZodObject<T>, context);
 }
 
 function linkUtmSchema<T extends z.ZodRawShape>(schema: z.ZodObject<T>, enabled?: boolean): z.ZodObject<T> {
@@ -996,7 +1015,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       title: mcpText("mcpListAccounts"),
       description: `Use this to list the authenticated user's connected social accounts and obtain the exact accountId values required by posting tools. Also use this when the user asks how to connect a social account. To add a destination, show the requested platform’s connectionLinks URL unchanged, even if accounts already exist. Ask which platform only if unclear; fall back to connectAccountsUrl if platform links are unavailable. After the user returns, call this tool again to verify the connection. It only reads SimplePost data; connecting, disconnecting, or reauthorizing accounts is handled in the SimplePost web app.`,
       inputSchema: listAccountsSchema,
-      outputSchema: listAccountsOutputSchema,
+      outputSchema: context.engagementPlatforms?.length ? advancedListAccountsOutputSchema : listAccountsOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.list_accounts,
       _meta: { ...toolMeta("mcpCheckAccounts", "mcpFoundAccounts"), ui: { visibility: ["model", "app"] } },
     },
@@ -1004,7 +1023,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       try {
         requireScope(context, "accounts:read");
         const [accounts, whatsNewUnseen] = await Promise.all([
-          listAccounts(context.userId),
+          listAccounts(context.userId, null, { canEdit: true }),
           hasMcpScope(context.scope, "posts:read") ? agentWhatsNewUnseen(context.userId) : undefined,
         ]);
         // Additive field: lets the agent know news exists without a separate call.
@@ -1030,7 +1049,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     },
   );
 
-  if (context.outboundPlatforms?.length)
+  if (context.engagementPlatforms?.some((platform) => platform in MENTION_FIELDS))
     registerMeasuredTool(
       context,
       server,
@@ -1234,7 +1253,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     {
       title: mcpText("mcpShowPreview"),
       description: `Use this when the user asks to see a post. It renders a realistic MCP Apps preview with a platform switcher for either a saved postId or supplied unsaved content. It is read-only and also returns a text fallback; use preview_post for a data-only preflight.`,
-      inputSchema: postToolSchema(createShowPostPreviewSchema(bigBang), context),
+      inputSchema: mentionOptionsSchema(createShowPostPreviewSchema(bigBang), context),
       outputSchema: createShowPostPreviewOutputSchema(bigBang),
       annotations: MCP_TOOL_ANNOTATIONS.show_post_preview,
       _meta: widgetToolMeta("buildPreviews", "mcpPreviewsReady", POST_PREVIEW_WIDGET_URI),
@@ -1330,7 +1349,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "create_post",
     {
       title: mcpText("createPost"),
-      description: `Connected-account publishing supports X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and Telegram. Use this when the user wants to publish a social post now, schedule it for later, or save a draft to connected accounts, with optional media, thread replies,${context.bigBangEnabled ? " first comment (immediate or delayed), advanced scheduling," : ""} or a quoted SimplePost source. Do not use for copywriting alone, private messages, or editing already-published social content. One call covers every selected account; use accountOverrides for per-account text or thread shape instead of creating separate posts. postingMode "now" publishes immediately, "schedule" requires a future timezone-aware scheduledFor, and "draft" saves without publishing. The tool validates internally and returns per-account results. TikTok defaults to public (PUBLIC_TO_EVERYONE) when privacy is omitted. Photo posts use message as the description and as a short title, and default autoAddMusic to true. Pass autoAddMusic:false, title, description, or photoCoverIndex inside accountOptions[accountId] to override. Respect an explicit audience by passing privacyLevel in accountOptions keyed by account ID. get_tiktok_creator_info returns allowed choices when needed. ${TIKTOK_INTERACTION_GUIDANCE} ${threadsPaidPartnershipToolGuidance}${context.bigBangEnabled ? BIGBANG_POST_TOOL_GUIDANCE : ""}${context.linkUtmEnabled ? " Optional utm adds campaign parameters to http and https links in the post text, thread, and per-account text. The saved text stays as written." : ""}`,
+      description: `Connected-account publishing supports X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, Pinterest, and Telegram. Use this when the user wants to publish a social post now, schedule it for later, or save a draft to connected accounts, with optional media, thread replies,${context.bigBangEnabled ? " first comment (immediate or delayed), advanced scheduling," : ""} or a quoted SimplePost source. Do not use for copywriting alone, private messages, or editing already-published social content. One call covers every selected account; use accountOverrides for per-account text or thread shape instead of creating separate posts. postingMode "now" publishes immediately, "schedule" requires a future timezone-aware scheduledFor, and "draft" saves without publishing. The tool validates internally and returns per-account results. TikTok defaults to public (PUBLIC_TO_EVERYONE) when privacy is omitted. Photo posts use message as the description and as a short title, and default autoAddMusic to true. Pass autoAddMusic:false, title, description, or photoCoverIndex inside accountOptions[accountId] to override. Respect an explicit audience by passing privacyLevel in accountOptions keyed by account ID. get_tiktok_creator_info returns allowed choices when needed. ${TIKTOK_INTERACTION_GUIDANCE} ${threadsPaidPartnershipToolGuidance}${context.bigBangEnabled ? BIGBANG_POST_TOOL_GUIDANCE : ""}${context.linkUtmEnabled ? " Optional utm adds campaign parameters to http and https links in the post text, thread, and per-account text. The saved text stays as written." : ""}`,
       inputSchema: linkUtmSchema(
         postToolSchema(bigBangCreatePostSchema, context, createPostSchema),
         context.linkUtmEnabled,
@@ -1456,9 +1475,6 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
         ]
           .filter(Boolean)
           .join(", ");
-        const hasPublishedYouTube = result.posts.some(
-          (post) => post.status === "posted" && post.accounts.some((account) => account.platform === "youtube"),
-        );
         const text =
           result.status === "single"
             ? result.posts.length > 0
@@ -1475,8 +1491,8 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
                 result.connectAccountsUrl,
               );
         return {
-          structuredContent: { ...result, ...(hasPublishedYouTube && { youtubeAnalytics: youtubeAnalyticsNotice() }) },
-          content: [{ type: "text", text: hasPublishedYouTube ? `${text}\n\n${youtubeAnalyticsMessage()}` : text }],
+          structuredContent: result,
+          content: [{ type: "text", text }],
         };
       } catch (error) {
         return errorResult(error, context);

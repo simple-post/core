@@ -6,7 +6,7 @@ import { pricingEnabled } from "@/lib/billing/plans";
 import { hasFeature } from "@/lib/features";
 import { prisma } from "@/lib/prisma";
 
-type PlatformFeature = "POST_ANALYTICS" | "SOCIAL_INBOX";
+type PlatformFeature = "POST_ANALYTICS" | "SOCIAL_INBOX" | "ENGAGEMENT_ADVANCED";
 
 export function storedPlatformNames(platforms: readonly string[]): string[] {
   return [
@@ -20,6 +20,8 @@ export function storedPlatformNames(platforms: readonly string[]): string[] {
 }
 
 function releasePlatforms(feature: PlatformFeature) {
+  // Never part of a plan, so only an individual grant opens it.
+  if (feature === "ENGAGEMENT_ADVANCED") return [];
   return storedPlatformNames(feature === "POST_ANALYTICS" ? ["x", "bluesky", "pinterest", "tiktok"] : ["x", "bluesky"]);
 }
 /** No list means inherited access. An empty list grants no platforms. */

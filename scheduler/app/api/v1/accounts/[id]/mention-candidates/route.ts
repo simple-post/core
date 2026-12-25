@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
 import { lookupMentionCandidates } from "@/lib/accounts/mention-candidates";
+import { requireEngagement } from "@/lib/engagement";
 import { requireBrowserSession } from "@/lib/middleware/auth";
 import { hasAllowedOrigin } from "@/lib/middleware/origin";
 import { BadRequestError, ForbiddenError, handleApiError } from "@/lib/utils/errors";
@@ -21,6 +22,7 @@ export async function POST(request: NextRequest, { params }: Context) {
   try {
     if (!hasAllowedOrigin(request)) throw new ForbiddenError();
     const session = await requireBrowserSession(request);
+    await requireEngagement(session.user.id);
     if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json")
       throw new BadRequestError("Send a JSON lookup request.");
     const input = requestSchema.safeParse(await request.json().catch(() => undefined));
@@ -39,6 +41,7 @@ export async function POST(request: NextRequest, { params }: Context) {
 export async function GET(request: NextRequest, { params }: Context) {
   try {
     const session = await requireBrowserSession(request);
+    await requireEngagement(session.user.id);
     const owner = await workspaceConnections(session.user.id, request.nextUrl.searchParams.get("workspace"));
     const { id: accountId } = await params;
     const { candidates } = await lookupMentionCandidates({

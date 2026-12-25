@@ -39,7 +39,7 @@ export default async function TermsPage() {
           <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
             {copy("Last updated: {{date}}", {
               date: new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(
-                new Date("2026-07-10T12:00:00Z"),
+                new Date("2026-12-24T12:00:00Z"),
               ),
             })}{" "}
           </p>
@@ -91,6 +91,11 @@ export default async function TermsPage() {
               {copy(
                 "When you connect your social media accounts to the Service, you grant us permission to access and post content on your behalf. You are solely responsible for the content you create and publish through the Service. You must ensure that you have the necessary rights and permissions for all content you schedule.",
               )}{" "}
+            </p>
+            <p className="mt-4">
+              {copy(
+                "Google requires SimplePost to keep YouTube in the signed-in web app. The MCP server, hosted API, CLI and external AI connectors cannot prepare, schedule or publish YouTube videos or access YouTube data.",
+              )}
             </p>
             <p className="text-muted-foreground leading-relaxed mt-4">
               <UiCopy

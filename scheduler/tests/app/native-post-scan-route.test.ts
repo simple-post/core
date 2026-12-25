@@ -2,14 +2,14 @@ import { NextRequest } from "next/server";
 
 import { POST } from "@/app/api/v1/accounts/[id]/native-posts/scan/route";
 import { requireBrowserSession } from "@/lib/middleware/auth";
-import { importNativePosts } from "@/lib/native-posts/import";
-import { ApiError, ForbiddenError, UnauthorizedError } from "@/lib/utils/errors";
+import { importNativePosts, requireTrackableAccount } from "@/lib/native-posts/import";
+import { ApiError, ForbiddenError, NotFoundError, UnauthorizedError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 
 jest.mock("@/lib/middleware/auth", () => ({
   requireBrowserSession: jest.fn(async () => ({ user: { id: "viewer" } })),
 }));
-jest.mock("@/lib/native-posts/import", () => ({ importNativePosts: jest.fn() }));
+jest.mock("@/lib/native-posts/import", () => ({ importNativePosts: jest.fn(), requireTrackableAccount: jest.fn() }));
 jest.mock("@/lib/workspaces/connections", () => ({
   workspaceConnections: jest.fn(async () => ({ userId: "owner", workspaceId: "team", canManage: true })),
 }));
@@ -53,4 +53,13 @@ it.each([400, 403, 404, 409, 429])("preserves the service's %i scan failure and 
   const response = await scan();
   expect(response.status).toBe(status);
   expect(await response.json()).toMatchObject({ error: message });
+});
+
+it("answers like a missing route when the viewer or owner lacks advanced engagement", async () => {
+  jest.mocked(requireTrackableAccount).mockRejectedValueOnce(new NotFoundError());
+  const response = await scan(JSON.stringify({ anything: true }));
+  expect(requireTrackableAccount).toHaveBeenCalledWith("owner", "viewer", "team", "acct");
+  expect(response.status).toBe(404);
+  expect(await response.json()).toMatchObject({ error: "Resource not found" });
+  expect(importNativePosts).not.toHaveBeenCalled();
 });

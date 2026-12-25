@@ -78,6 +78,6 @@ it.each([true, false])("limits workspace-only advanced options to their grant (%
   jest.mocked(hasFeature).mockImplementation(async (_, feature) => feature !== "INSTAGRAM_ADVANCED" || advanced);
   const response = await GET(new NextRequest("https://app.test/api/v1/features"));
   expect(await response.json()).toEqual({
-    features: ["TEAM_WORKSPACES", "BIGBANG", ...(advanced ? ["INSTAGRAM_ADVANCED"] : [])],
+    features: ["TEAM_WORKSPACES", "BIGBANG", "ENGAGEMENT_ADVANCED", ...(advanced ? ["INSTAGRAM_ADVANCED"] : [])],
   });
 });

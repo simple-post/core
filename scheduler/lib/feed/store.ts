@@ -88,8 +88,8 @@ export function serializeFeedItem(item: FeedItem) {
 
 export type SerializedFeedItem = ReturnType<typeof serializeFeedItem>;
 
-export function unreadFeedCount(userId: string) {
-  return prisma.feedItem.count({ where: { userId, seenAt: null } });
+export function unreadFeedCount(userId: string, external = false) {
+  return prisma.feedItem.count({ where: { userId, seenAt: null, ...(external && { platform: { not: "youtube" } }) } });
 }
 
 export async function addFeedPost(userId: string, input: AddFeedPostInput) {
@@ -120,7 +120,7 @@ export async function addFeedPost(userId: string, input: AddFeedPostInput) {
     created,
     seen: item.seenAt !== null,
     actions: itemActions(item),
-    unreadCount: await unreadFeedCount(userId),
+    unreadCount: await unreadFeedCount(userId, true),
   };
 }
 

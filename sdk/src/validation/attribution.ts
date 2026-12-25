@@ -5,7 +5,6 @@ import { AttributionFields, type Content, type Platform, type PostOptions } from
 const attributionSchema = z.object(AttributionFields);
 const providers: Record<keyof typeof AttributionFields, Platform> = {
   taggedUserIds: "x",
-  collaborators: "instagram",
   instagramTags: "instagram",
   facebookMentions: "facebook",
   facebookTags: "facebook",
@@ -46,12 +45,9 @@ export function attributionError(platform: Platform, content: Content, options?:
   }
   const media = content.media ?? [];
   if (settings.taggedUserIds?.length && media.length === 0) return "Attach media to tag X users.";
-  const regularOnly =
-    (settings.collaborators?.length && "placement" in raw && raw.placement === "story") ||
-    settings.facebookTags?.length ||
-    settings.facebookMentions?.length;
+  const regularOnly = settings.facebookTags?.length || settings.facebookMentions?.length;
   if (regularOnly && "placement" in raw && (raw.placement === "story" || raw.placement === "both"))
-    return "Select regular post placement to use tags, mentions, or collaborator invitations.";
+    return "Select regular post placement to use tags or mentions.";
   if (settings.linkedinMentions?.length && media.some((m) => m.type === "document"))
     return "LinkedIn document posts do not support mentions.";
   if (settings.instagramTags?.length && "userTags" in raw && raw.userTags?.length)
@@ -86,12 +82,6 @@ export function attributionError(platform: Platform, content: Content, options?:
     )
   )
     return "Provide both tag coordinates for Instagram images or omit both for videos and Stories.";
-  if (
-    settings.collaborators &&
-    new Set(settings.collaborators.map((username) => username.replace(/^@/u, "").toLowerCase())).size !==
-      settings.collaborators.length
-  )
-    return "Choose each Instagram collaborator only once.";
   if (settings.taggedUserIds && new Set(settings.taggedUserIds).size !== settings.taggedUserIds.length)
     return "Choose each tagged X account only once.";
   if (settings.facebookTags?.some((tag) => media[tag.mediaIndex]?.type !== "image"))

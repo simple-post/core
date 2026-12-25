@@ -5,7 +5,6 @@ import { Check, Circle, Loader2 } from "lucide-react";
 import { PlatformIcon } from "@/components/platform-icons";
 import { Button } from "@/components/ui/button";
 import { getPlatformById, normalizePlatformId } from "@/components/visual/platforms";
-import { useUiTranslation } from "@/lib/i18n/client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { cn } from "@/lib/utils";
 
@@ -59,15 +58,16 @@ export function ConnectionReturn({
   platform,
   stage,
   accountLabel,
-  onContinue,
+  onWritePost,
+  onContinueSetup,
 }: {
   platform: string;
   stage: "connecting" | "connected";
   accountLabel?: string | null;
-  onContinue?: () => void;
+  onWritePost?: () => void;
+  onContinueSetup?: () => void;
 }) {
   const { copy } = useUiCopy();
-  const { t } = useUiTranslation();
   const name = platformName(platform);
   const connected = stage === "connected";
 
@@ -110,10 +110,13 @@ export function ConnectionReturn({
         {connected && (
           <div className="mt-7 grid gap-3 border-t border-border pt-6">
             <p className="text-sm leading-6 text-muted-foreground">
-              {copy("Next: connect your AI assistant so it can draft and schedule posts for you.")}
+              {copy("Next: write your first post, or continue with setup.")}
             </p>
-            <Button type="button" onClick={onContinue} autoFocus className="w-full">
-              {t("continue")}
+            <Button type="button" onClick={onWritePost} autoFocus className="w-full">
+              {copy("Write your first post")}
+            </Button>
+            <Button type="button" variant="ghost" onClick={onContinueSetup} className="w-full">
+              {copy("Continue setup")}
             </Button>
           </div>
         )}

@@ -100,9 +100,6 @@ it.each([
   [{ platforms: ["threads"] }, true],
   [{ platforms: ["youtube", "threads"] }, true],
   [{ accountId: "fixture-threads" }, true],
-  [{ platform: "youtube" }, false],
-  [{ platforms: ["youtube"] }, false],
-  [{ accountId: hiddenAccount }, false],
 ] as const)("limits items and account sync metadata for %j", async (args, hasThreadsItem) => {
   const result = await callTool("list_inbox_items", args, readToken);
   expect(result.structuredContent.canManage).toBe(false);
@@ -124,10 +121,8 @@ it("keeps the web Inbox visible and limits MCP refreshes before claiming sync wo
   jest.mocked(listSocialPostComments).mockResolvedValue({ ok: true, data: { data: [] } });
   jest.mocked(listSocialPostQuotes).mockResolvedValue({ ok: true, data: { data: [] } });
   const skipped = await callTool("refresh_inbox", { platform: "youtube" }, token);
-  expect(skipped.structuredContent).toEqual({
-    accounts: [],
-    hasMore: false,
-  });
+  expect(skipped.isError).toBe(true);
+  expect(JSON.stringify(skipped.content)).toContain("Google");
   expect(listSocialPostComments).not.toHaveBeenCalled();
   for (const args of [{ reset: true }, { platforms: ["youtube", "threads"], reset: true }]) {
     const refreshed = await callTool("refresh_inbox", args, token);
@@ -144,11 +139,11 @@ it("blocks direct YouTube actions before writing or dispatching and delivers a T
   const reply = { body: "Local fixture response", idempotencyKey: "fixture-reply-key" };
   expect(await callTool("reply_to_inbox_item", { ...reply, itemId: hiddenItem }, token)).toMatchObject({
     isError: true,
-    _meta: { "simplepost/error": { code: "NOT_FOUND" } },
+    _meta: { "simplepost/error": { code: "YOUTUBE_NOT_SUPPORTED" } },
   });
   expect(await callTool("like_inbox_item", { itemId: hiddenItem }, token)).toMatchObject({
     isError: true,
-    _meta: { "simplepost/error": { code: "NOT_FOUND" } },
+    _meta: { "simplepost/error": { code: "YOUTUBE_NOT_SUPPORTED" } },
   });
   expect(replyToSocialComment).not.toHaveBeenCalled();
   expect(likeSocialItem).not.toHaveBeenCalled();
@@ -193,3 +188,13 @@ it("blocks direct YouTube actions before writing or dispatching and delivers a T
     expect.objectContaining({ account: expect.objectContaining({ platform: "threads" }), text: reply.body }),
   );
 });
+
+it.each([{ platform: "youtube" }, { platforms: ["youtube"] }, { accountId: hiddenAccount }])(
+  "explains YouTube-only Inbox requests without disclosing data",
+  async (args) => {
+    const result = await callTool("list_inbox_items", args, readToken);
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain("Google");
+    expect(JSON.stringify(result)).not.toContain(hiddenAccount);
+  },
+);

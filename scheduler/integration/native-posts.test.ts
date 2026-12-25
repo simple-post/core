@@ -3,7 +3,6 @@ import { listNativePosts, NativePostRequestRejectedError } from "@simple-post/sd
 import { POST as telegram } from "@/app/api/webhooks/telegram/channel-posts/[accountId]/route";
 import type { PlanKey } from "@/lib/billing/plans";
 import { PostsModel } from "@/lib/db";
-import { tagFor } from "@/lib/import-external";
 import { inspectPosts } from "@/lib/mcp/tools/posts";
 import { configureNativeTracking, importNativePosts, MONTH, runNativePostTracking } from "@/lib/native-posts/import";
 import { getNativeScanPolicy } from "@/lib/native-posts/policy";
@@ -37,7 +36,7 @@ async function advanceScanClocks(hours: number) {
 }
 
 async function account(id: string, platform: string, workspaceId: string | null = null) {
-  await prisma.userFeature.createMany({ data: [{ userId, feature: tagFor(platform) }], skipDuplicates: true });
+  await prisma.userFeature.createMany({ data: [{ userId, feature: "ENGAGEMENT_ADVANCED" }], skipDuplicates: true });
   return prisma.connectedAccount.create({
     data: {
       userId,

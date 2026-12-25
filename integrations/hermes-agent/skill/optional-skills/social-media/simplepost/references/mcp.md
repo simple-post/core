@@ -56,17 +56,6 @@ The root message is the first post. Use `thread` for ordered follow-up segments 
 
 Use `accountOverrides` for platform-specific text and `accountOptions`, keyed by connected account ID, for platform-specific settings. Do not rewrite supplied content for each platform unless requested.
 
-## Finding people and Pages to tag
-
-Call `lookup_mention_candidates` for the chosen publishing account. Use its ID from `list_accounts` for Personal or `get_workspace_connections` for a team, along with the same `workspaceId`. For an ambiguous search, show the matching names and handles and let the user choose. Reuse the chosen value when editing, scheduling, and publishing.
-
-| Platform | Lookup | Value in `accountOptions[accountId]` |
-| --- | --- | --- |
-| X media tag | Use `exact` with the handle. Only use `search` when the user explicitly asks for a name search. The standard X price is $0.01 per user returned, up to $0.05 for one name search. Caption mentions use the handle directly. | Add the returned `id` to `taggedUserIds`. |
-| LinkedIn text mention | For a Page with follower lookup, use `search` for a name or `exact` for a follower’s profile URL. Ask for the exact display name if the URL resolves without a name. | Add `{name, urn: id}` to `linkedinMentions` and include the exact name once in the post text. |
-| Facebook Page mention | Use `search` for the Page name if Page lookup is available. A Facebook photo tag for a person requires a known eligible Facebook user ID. | Add `{name, pageId: id}` to `facebookMentions` and include the Page name once in the post text. |
-| Instagram media tag or collaborator | Use a known username directly. To verify a professional account, eligible connections support `exact` lookup by handle. A public personal username can still be tagged if lookup returns no match. | Use the username without `@` in `instagramTags[].username` or `collaborators[]`. |
-
 ## Media
 
 MCP media items use public or SimplePost-managed URLs:
@@ -75,7 +64,9 @@ MCP media items use public or SimplePost-managed URLs:
 { "type": "image", "url": "https://cdn.example.com/image.jpg" }
 ```
 
-Videos may include `thumbnailUrl`. Instagram requires an image or video, and YouTube requires a video.
+Videos may include `thumbnailUrl`. Instagram requires an image or video.
+
+Google requires SimplePost to keep YouTube in the signed-in web app. The MCP server, hosted API, CLI and external AI connectors cannot prepare, schedule or publish YouTube videos or access YouTube data. For a mixed request, MCP skips YouTube and continues with the other destinations. Add YouTube yourself before the post goes live. [Add YouTube to a scheduled post](https://docs.simplepost.social/youtube-web-app).
 
 SimplePost imports public media into managed storage before saving or publishing. If `validate_post` or `preview_post` returns `fittedMedia`, pass those returned items to `create_post` so the checked bytes are reused. Preserve `filename`, `size`, `durationSec`, and `thumbnailUrl` returned by `upload_media`.
 

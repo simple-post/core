@@ -1,10 +1,9 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { allowedPlatforms } from "@/lib/import-external";
 import { requireBrowserSession } from "@/lib/middleware/auth";
-import { configureNativeTracking } from "@/lib/native-posts/import";
+import { configureNativeTracking, requireTrackableAccount } from "@/lib/native-posts/import";
 import { prisma } from "@/lib/prisma";
-import { handleApiError, BadRequestError, NotFoundError } from "@/lib/utils/errors";
+import { handleApiError, BadRequestError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 import type { AccountResultsMap } from "@/types";
 
@@ -17,6 +16,7 @@ async function configure(req: NextRequest, { params }: { params: Promise<{ id: s
       true,
     );
     const { id } = await params;
+    await requireTrackableAccount(userId, session.user.id, workspaceId, id);
     return NextResponse.json(await configureNativeTracking(userId, workspaceId, id, req.method === "POST"), {
       headers: { "Cache-Control": "private, no-store" },
     });
@@ -36,11 +36,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     );
     const { id: accountId } = await params;
     const before = req.nextUrl.searchParams.get("before");
-    const account = await prisma.connectedAccount.findFirst({
-      where: { id: accountId, userId, workspaceId, platform: { in: await allowedPlatforms(userId, session.user.id) } },
-      select: { id: true },
-    });
-    if (!account) throw new NotFoundError("Connected account not found");
+    await requireTrackableAccount(userId, session.user.id, workspaceId, accountId);
     const scope = { userId, importedNativeAccountId: accountId, importedNativeAccount: { workspaceId, userId } };
     const cursor = before
       ? await prisma.post.findFirst({ where: { ...scope, id: before }, select: { id: true, publishedAt: true } })

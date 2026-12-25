@@ -1,24 +1,28 @@
+import { z } from "zod";
+
 import { AccountOptionsMapSchema } from "../src/types/api";
+import { AttributionFields } from "../src/types/post";
 import { buildReplyOverlay } from "../src/utils/thread";
 import { validateContentForPlatform } from "../src/validation";
 import { attributionError, locateMentions } from "../src/validation/attribution";
 
-import type { Content, PostOptions } from "../src/types/post";
+import type { Content, Platform, PostOptions } from "../src/types/post";
 
 const photo: Content = { text: "Acme", media: [{ type: "image", path: "a.jpg", id: "a" }] };
 const tag = { mediaIndex: 0, username: "sam", x: 0.1, y: 0.5 };
-it("accepts typed API options and detects bad coordinates, names, IDs and invitation count", () => {
-  expect(AccountOptionsMapSchema.safeParse({ a: { instagramTags: [tag], collaborators: ["alex"] } }).success).toBe(
-    true,
+it("keeps the options out of the published schema and still checks coordinates, names and IDs", () => {
+  const options = { instagramTags: [tag], collaborators: ["alex"] };
+  expect(AccountOptionsMapSchema.parse({ a: options })).toEqual({ a: options });
+  expect(JSON.stringify(z.toJSONSchema(AccountOptionsMapSchema, { io: "input" }))).not.toMatch(
+    new RegExp(Object.keys(AttributionFields).join("|")),
   );
-  for (const options of [
-    { instagramTags: [{ ...tag, x: 2 }] },
-    { instagramTags: [null] },
-    { linkedinMentions: [{ name: "", urn: "123" }] },
-    { collaborators: ["a", "b", "c", "d"] },
-    { taggedUserIds: ["@abc"] },
-  ])
-    expect(AccountOptionsMapSchema.safeParse({ a: options }).success).toBe(false);
+  const invalid: [Platform, object][] = [
+    ["instagram", { instagramTags: [{ ...tag, x: 2 }] }],
+    ["linkedin", { linkedinMentions: [{ name: "", urn: "123" }] }],
+    ["x", { taggedUserIds: ["@abc"] }],
+  ];
+  for (const [platform, value] of invalid)
+    expect(attributionError(platform, photo, { [platform]: value } as PostOptions)).toBeTruthy();
 });
 it("blocks ambiguous, overlapping, incomplete and stale selections", () => {
   expect(() => locateMentions("Acme Acme", [{ name: "Acme" }])).toThrow("exactly once");
@@ -29,18 +33,15 @@ it("blocks ambiguous, overlapping, incomplete and stale selections", () => {
   expect(
     attributionError("instagram", photo, { instagram: { instagramTags: [null] } } as unknown as PostOptions),
   ).toMatch(/instagramTags/);
-  expect(attributionError("bluesky", photo, { bluesky: { collaborators: ["alex"] } } as PostOptions)).toMatch(
+  expect(attributionError("bluesky", photo, { bluesky: { instagramTags: [tag] } } as PostOptions)).toMatch(
     /only on instagram/,
   );
 });
-it("keeps X media tags on the root and blocks invitations on stories before feed delivery", () => {
+it("keeps X media tags on the root and leaves collaborators to the Instagram checks", () => {
   expect(buildReplyOverlay("x", { parentPostId: "123" })?.options).toMatchObject({ taggedUserIds: undefined });
   expect(
-    attributionError("instagram", photo, { instagram: { placement: "both", collaborators: ["sam"] } }),
+    attributionError("instagram", photo, { instagram: { placement: "story", collaborators: ["sam"] } }),
   ).toBeUndefined();
-  expect(attributionError("instagram", photo, { instagram: { placement: "story", collaborators: ["sam"] } })).toMatch(
-    /regular post/,
-  );
   expect(
     attributionError("instagram", photo, { instagram: { placement: "story", instagramTags: [tag] } }),
   ).toBeUndefined();
@@ -62,7 +63,6 @@ it("returns attribution errors through feed validation and accepts video tags wi
 });
 
 it("rejects normalized duplicate handles and conflicting tag formats", () => {
-  expect(attributionError("instagram", photo, { instagram: { collaborators: ["Sam", "@sam"] } })).toMatch(/only once/);
   const tag = { username: "sam", x: 0.2, y: 0.3, mediaIndex: 0 };
   expect(
     attributionError("instagram", photo, { instagram: { instagramTags: [tag, { ...tag, username: "@Sam" }] } }),

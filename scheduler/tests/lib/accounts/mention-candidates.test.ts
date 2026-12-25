@@ -1,12 +1,9 @@
-jest.mock("@/lib/outbound-mentions", () => ({
-  allowsPlatform: jest.fn(),
-  allowedPlatforms: async () => ["x", "twitter", "linkedin", "facebook", "instagram"],
-}));
+jest.mock("@/lib/engagement", () => ({ hasEngagement: jest.fn() }));
 import { lookupMentionCandidates } from "@/lib/accounts/mention-candidates";
 import { reserveXMentionLookup } from "@/lib/accounts/x-mention-budget";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
+import { hasEngagement } from "@/lib/engagement";
 import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
-import { allowsPlatform } from "@/lib/outbound-mentions";
 import { prisma } from "@/lib/prisma";
 
 jest.mock("@/lib/accounts/x-mention-budget", () => ({ reserveXMentionLookup: jest.fn() }));
@@ -40,7 +37,7 @@ let request: jest.Mock;
 
 beforeEach(() => {
   jest.resetAllMocks();
-  jest.mocked(allowsPlatform).mockResolvedValue(true);
+  jest.mocked(hasEngagement).mockResolvedValue(true);
   (refreshConnectedAccountIfNeeded as jest.Mock).mockImplementation(async (account: unknown) => ({ account }));
   request = jest.fn();
   global.fetch = request;
@@ -256,9 +253,9 @@ it("treats only the non-transient Meta user-not-found error as an undiscoverable
 });
 
 it("checks the workspace actor before reserving paid X lookups", async () => {
-  jest.mocked(allowsPlatform).mockResolvedValueOnce(false);
-  await expect(lookupMentionCandidates({ ...input, actorId: "viewer" })).rejects.toMatchObject({ statusCode: 403 });
-  expect(allowsPlatform).toHaveBeenCalledWith(expect.anything(), "owner", "x", "viewer");
+  jest.mocked(hasEngagement).mockResolvedValueOnce(false);
+  await expect(lookupMentionCandidates({ ...input, actorId: "viewer" })).rejects.toMatchObject({ statusCode: 404 });
+  expect(hasEngagement).toHaveBeenCalledWith("x", "owner", "viewer");
   expect(reserveXMentionLookup).not.toHaveBeenCalled();
   expect(request).not.toHaveBeenCalled();
 });

@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
-import { allowsPlatform, allowedPlatforms } from "@/lib/import-external";
+import { hasEngagement } from "@/lib/engagement";
 import { MONTH, saveNativePosts } from "@/lib/native-posts/import";
 import { getNativeScanPolicy } from "@/lib/native-posts/policy";
 import { prisma } from "@/lib/prisma";
@@ -107,7 +107,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ acc
   )
     return new NextResponse(null, { status: 204 });
   const { userId, workspaceId } = state.account;
-  if (!(await allowsPlatform(allowedPlatforms, userId, "telegram"))) return new Response(null, { status: 204 });
+  if (!(await hasEngagement("telegram", userId))) return new Response(null, { status: 204 });
   const { automaticHours } = await getNativeScanPolicy(userId);
   if (automaticHours !== null) {
     await prisma.$transaction(async (tx) => {

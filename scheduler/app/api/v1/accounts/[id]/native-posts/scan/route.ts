@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { requireBrowserSession } from "@/lib/middleware/auth";
-import { importNativePosts } from "@/lib/native-posts/import";
+import { importNativePosts, requireTrackableAccount } from "@/lib/native-posts/import";
 import { BadRequestError, handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 
@@ -13,6 +13,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       req.nextUrl.searchParams.get("workspace"),
       true,
     );
+    const { id } = await params;
+    await requireTrackableAccount(userId, session.user.id, workspaceId, id);
     // Node can supply an empty stream for a bodyless POST.
     await req.body?.pipeTo(
       new WritableStream({
@@ -21,7 +23,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         },
       }),
     );
-    const { id } = await params;
     const result = await importNativePosts(userId, workspaceId, id, "manual");
     return NextResponse.json(result, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {

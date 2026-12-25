@@ -24,13 +24,13 @@ import {
 import { PostsModel } from "@/lib/db";
 import { hasFeature, requireBigBang } from "@/lib/features";
 import { executeImmediateFirstComment } from "@/lib/first-comment/dispatch";
+import { engagementPlatforms } from "@/lib/engagement";
 import { buildPublishedFirstCommentState, normalizeFirstCommentSettings } from "@/lib/first-comment/settings";
 import type { AuthoredMessage } from "@/lib/i18n/server";
 import { authoredError, canonicalMessage, serverMessage, serverT } from "@/lib/i18n/server";
 import { validationMessage, joinedValidationMessages } from "@/lib/i18n/validation-display";
-import { allowedPlatforms } from "@/lib/import-external";
 import { resolveCampaignUtm } from "@/lib/link-utm/access";
-import { tagPostContent } from "@/lib/link-utm/apply";
+import { keepFittedMedia, tagPostContent } from "@/lib/link-utm/apply";
 import { LINK_UTM_DESCRIPTION, LinkUtmSchema, type LinkUtm } from "@/lib/link-utm/schema";
 import { getConnectAccountsUrl } from "@/lib/mcp/connect-guidance";
 import { McpToolError } from "@/lib/mcp/tool-errors";
@@ -59,9 +59,8 @@ import { hasDocumentMedia } from "@/lib/validation/document-content";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
 import { usesAdvancedScheduling } from "@/lib/validations/posts";
 import { dispatchPostWebhooks } from "@/lib/webhooks";
+import { externalPostListFilter } from "@/lib/youtube/api-access";
 import type { AccountOverridesMap, AccountResultsMap, MediaFile, SocialPost, ThreadSegment } from "@/types";
-
-import { youtubeAnalyticsNoticeSchema } from "../youtube-analytics";
 
 import { resolveMcpAccountOptions } from "./account-options";
 import { listAccounts, mcpAccountIdentitySchema, mcpAccountSchema } from "./accounts";
@@ -104,14 +103,14 @@ export function createCreatePostSchema(includeDocuments = false) {
       "IDs of connected accounts to post to. Use list_accounts to get available IDs.",
     ),
     accountOptions: AccountOptionsMapSchema.optional().describe(
-      'Platform settings keyed by account ID, not platform name. For a single video on Instagram or Facebook Pages, set placement to "post" (default), "story", or "both". YouTube supports title, description, privacyStatus and selfDeclaredMadeForKids; playlist assignment is unavailable. Pinterest requires a real boardId supplied by the user; no MCP board-listing tool is available. TikTok defaults to PUBLIC_TO_EVERYONE when privacy is omitted. Pass privacyLevel to override, e.g. {"ACCOUNT_ID":{"privacyLevel":"SELF_ONLY"}} for only me. Explicit privacyLevel or legacy visibility choices are preserved. Use get_tiktok_creator_info to inspect allowed choices. For TikTok photo carousels pass 1–35 image URLs, autoAddMusic (defaults to true for photo Direct Post; pass false for no music), photoCoverIndex (zero-based, default 0), title (90 characters, defaults to the start of message), and description (4000 characters, defaults to the full message including hashtags). Set publishMode:"draft" to upload to the TikTok inbox and manually add music/edit/publish; omit autoAddMusic or set false. Use postingMode:"now" (or "schedule") for the upload to run; postingMode:"draft" only saves a SimplePost draft. Also supports allowComment, allowDuet, allowStitch and commercial disclosure choices.',
+      'Platform settings keyed by account ID, not platform name. For a single video on Instagram or Facebook Pages, set placement to "post" (default), "story", or "both". Pinterest requires a real boardId supplied by the user; no MCP board-listing tool is available. TikTok defaults to PUBLIC_TO_EVERYONE when privacy is omitted. Pass privacyLevel to override, e.g. {"ACCOUNT_ID":{"privacyLevel":"SELF_ONLY"}} for only me. Explicit privacyLevel or legacy visibility choices are preserved. Use get_tiktok_creator_info to inspect allowed choices. For TikTok photo carousels pass 1–35 image URLs, autoAddMusic (defaults to true for photo Direct Post; pass false for no music), photoCoverIndex (zero-based, default 0), title (90 characters, defaults to the start of message), and description (4000 characters, defaults to the full message including hashtags). Set publishMode:"draft" to upload to the TikTok inbox and manually add music/edit/publish; omit autoAddMusic or set false. Use postingMode:"now" (or "schedule") for the upload to run; postingMode:"draft" only saves a SimplePost draft. Also supports allowComment, allowDuet, allowStitch and commercial disclosure choices.',
     ),
     media: getMcpMediaArraySchema(includeDocuments)
       .optional()
       .describe(
         includeDocuments
-          ? 'Optional images, videos, or a LinkedIn PDF document to attach. Each item must have a public URL. External URLs are imported into SimplePost storage before saving or publishing. For an Instagram photo carousel, pass multiple ordered image items (up to 10); Instagram requires media. For a LinkedIn PDF carousel, pass one item with type "document" and an optional title (LinkedIn only). TikTok and YouTube video posts use a video item; YouTube requires a video. A carousel is not a generated slideshow video.'
-          : "Optional images/videos to attach. Each item must have a public URL. External URLs are imported into SimplePost storage before saving or publishing. For an Instagram photo carousel, pass multiple ordered image items (up to 10); Instagram requires media. TikTok and YouTube video posts use a video item; YouTube requires a video. A carousel is not a generated slideshow video.",
+          ? 'Optional images, videos, or a LinkedIn PDF document to attach. Each item must have a public URL. External URLs are imported into SimplePost storage before saving or publishing. For an Instagram photo carousel, pass multiple ordered image items (up to 10); Instagram requires media. For a LinkedIn PDF carousel, pass one item with type "document" and an optional title (LinkedIn only). TikTok video posts use a video item. A carousel is not a generated slideshow video.'
+          : "Optional images/videos to attach. Each item must have a public URL. External URLs are imported into SimplePost storage before saving or publishing. For an Instagram photo carousel, pass multiple ordered image items (up to 10); Instagram requires media. TikTok video posts use a video item. A carousel is not a generated slideshow video.",
       ),
     thread: mcpThreadSchema,
     accountOverrides: getMcpAccountOverridesSchema(includeDocuments)
@@ -138,7 +137,7 @@ export function createCreatePostSchema(includeDocuments = false) {
         "Optional SimplePost post ID to quote. Use inspect_posts to find the user's published or scheduled source post; never invent this ID. Scheduled sources may only be quoted by a post scheduled after them.",
       ),
     firstComment: FirstCommentSettingsSchema.optional().describe(
-      "Optional first comment posted automatically after this post publishes. Pass { enabled: true, text: '...', delayMinutes: 0 } to post immediately with the post, or set delayMinutes > 0 (up to 10080 minutes / 7 days) to delay the first comment. Ready out of the box on X, Bluesky, Threads, LinkedIn, and Telegram; also works on Facebook, Instagram, and YouTube when comment permissions are granted on the account.",
+      "Optional first comment posted automatically after this post publishes. Pass { enabled: true, text: '...', delayMinutes: 0 } to post immediately with the post, or set delayMinutes > 0 (up to 10080 minutes / 7 days) to delay the first comment. Ready out of the box on X, Bluesky, Threads, LinkedIn, and Telegram; also works on Facebook and Instagram when comment permissions are granted on the account.",
     ),
     utm: LinkUtmSchema.optional().describe(LINK_UTM_DESCRIPTION),
     idempotencyKey: z
@@ -296,6 +295,8 @@ export function createCreatePostOutputSchema(includeDocuments = false) {
 }
 
 export const createPostOutputSchema = createCreatePostOutputSchema(false);
+
+export const NATIVE_HISTORY_FIELDS = { nativeHistory: true, workspaceId: true } as const;
 
 export const inspectPostsSchema = z.object({
   nativeHistory: z
@@ -535,7 +536,7 @@ const paginationSchema = z
 export function createInspectPostsOutputSchema(includeDocuments = false) {
   return z.object({
     kind: z.literal("posts"),
-    youtubeAnalytics: youtubeAnalyticsNoticeSchema.optional(),
+
     status: z.enum(["drafts", "scheduled", "posted", "failed", "all", "single"]),
     posts: z.array(createManagedPostSchema(includeDocuments)),
     pagination: paginationSchema,
@@ -1091,13 +1092,15 @@ export async function inspectPosts(
       ? await resolveMcpWorkspace({ userId: actorId, teamWorkspacesEnabled }, input.workspaceId)
       : undefined;
   const userId = scope?.userId ?? actorId;
-  const nativeScope = scope ? { ...scope, platforms: await allowedPlatforms(userId, actorId) } : undefined;
+  const engaged = scope ? await engagementPlatforms(userId, actorId) : [];
+  // YouTube history stays in the signed-in web app.
+  const nativeScope = scope ? { ...scope, platforms: engaged.filter((platform) => platform !== "youtube") } : undefined;
   if (input.categoryId) await requireBigBangScheduling(userId);
   const bigBang = Boolean(access.bigBangEnabled || input.categoryId);
   const category = input.postId ? undefined : input.categoryId;
   if (nativeScope && input.status !== "posted" && input.status !== "all" && !input.postId)
     throw new Error("Tracked native posts are published posts. Use status posted.");
-  const repository = new PostsModel(userId);
+  const repository = new PostsModel(userId, await externalPostListFilter(userId));
   const accountMap = await getAccountMap(userId, nativeScope?.workspaceId);
   const page = input.page ?? 1;
   const limit = input.limit ?? 10;
@@ -1105,9 +1108,7 @@ export async function inspectPosts(
     accountMap.size === 0 ? { connectAccountsUrl: getConnectAccountsUrl() } : {};
 
   if (input.postId) {
-    const post = nativeScope
-      ? await repository.getPostById(input.postId, false, undefined, nativeScope)
-      : await repository.getPostById(input.postId);
+    const post = await repository.getPostById(input.postId, true, undefined, nativeScope);
     if (!post) {
       throw new Error(POST_NOT_FOUND_MESSAGE);
     }
@@ -1192,7 +1193,7 @@ export async function updateScheduledPost(
   }
 
   const repository = new PostsModel(userId);
-  const currentPost = await repository.getPostById(input.postId);
+  const currentPost = await repository.getPostById(input.postId, true);
   if (!currentPost) {
     throw new Error(POST_NOT_FOUND_MESSAGE);
   }
@@ -1267,17 +1268,23 @@ export async function updateScheduledPost(
         "To retry confirmed Meta placement failures, use the original postId and provide scheduledFor, postingMode='schedule', and expectedUpdatedAt only. If any outcome is uncertain or you need to change the video, review the original post in SimplePost.",
       );
     }
-    const updated = await executePostUpdate(userId, input.postId, {
-      expectedUpdatedAt: input.expectedUpdatedAt ?? currentPost.updatedAt.toISOString(),
-      message: currentPost.message,
-      accountIds: retryAccountIds,
-      accountOptions: currentPost.accountOptions,
-      accountOverrides: currentPost.accountOverrides,
-      media: currentPost.media,
-      thread: currentPost.thread,
-      postingMode: "schedule",
-      scheduledFor: new Date(input.scheduledFor).toISOString(),
-    });
+    const updated = await executePostUpdate(
+      userId,
+      input.postId,
+      {
+        expectedUpdatedAt: input.expectedUpdatedAt ?? currentPost.updatedAt.toISOString(),
+        message: currentPost.message,
+        accountIds: retryAccountIds,
+        accountOptions: currentPost.accountOptions,
+        accountOverrides: currentPost.accountOverrides,
+        media: currentPost.media,
+        thread: currentPost.thread,
+        postingMode: "schedule",
+        scheduledFor: new Date(input.scheduledFor).toISOString(),
+      },
+      undefined,
+      true,
+    );
     if (!updated.post) throw new Error(POST_NOT_FOUND_MESSAGE);
     return {
       kind: "scheduled_post_update" as const,
@@ -1421,6 +1428,7 @@ export async function updateScheduledPost(
     thread: tagged.thread,
     firstComment: firstCommentSettings,
   });
+  if (input.imageFit) keepFittedMedia({ thread: threadForValidation, accountOverrides }, tagged);
 
   if (validation.accounts.length !== accountIds.length) {
     throw missingAccountsError(
@@ -1576,7 +1584,7 @@ export async function discardScheduledPost(
   access: BigBangResultOptions = {},
 ) {
   const repository = new PostsModel(userId);
-  const post = await repository.getPostById(input.postId);
+  const post = await repository.getPostById(input.postId, true);
   if (!post) {
     throw new Error(POST_NOT_FOUND_MESSAGE);
   }
@@ -1725,7 +1733,7 @@ export async function createPost(
       select: { id: true },
     });
     if (existing) {
-      const existingPost = await repository.getPostById(existing.id);
+      const existingPost = await repository.getPostById(existing.id, true);
       if (existingPost) {
         return buildReplayResponse(
           existingPost,
@@ -1809,6 +1817,7 @@ export async function createPost(
     thread: tagged.thread,
     firstComment: firstCommentSettings,
   });
+  if (input.imageFit) keepFittedMedia({ thread: threadForPersistence, accountOverrides }, tagged);
 
   if (validation.accounts.length !== input.accountIds.length) {
     throw missingAccountsError(
@@ -1920,7 +1929,7 @@ export async function createPost(
     });
 
     if ("replayedPostId" in creation) {
-      const existingPost = await repository.getPostById(creation.replayedPostId!);
+      const existingPost = await repository.getPostById(creation.replayedPostId!, true);
       if (existingPost) return buildReplayResponse(existingPost, input, scheduleWarnings, bigBang);
       throw new Error("The idempotent post could not be loaded after creation");
     }
@@ -1939,7 +1948,7 @@ export async function createPost(
         where: { userId_idempotencyKey: { userId, idempotencyKey: input.idempotencyKey } },
         select: { id: true },
       });
-      const existingPost = existing ? await repository.getPostById(existing.id) : null;
+      const existingPost = existing ? await repository.getPostById(existing.id, true) : null;
       if (existingPost) {
         return buildReplayResponse(existingPost, input, scheduleWarnings, bigBang);
       }
@@ -2063,7 +2072,7 @@ export async function createPost(
         });
       }
 
-      const updatedPost = await repository.getPostById(post.id);
+      const updatedPost = await repository.getPostById(post.id, true);
       const sanitizedResults = mapPostingResultsForMcp(results, deferred);
 
       return {

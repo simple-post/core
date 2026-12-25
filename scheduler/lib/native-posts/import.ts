@@ -6,7 +6,7 @@ import { computeEngagements } from "@simple-post/sdk/analytics";
 import { isPreviewOnlyTokenMetadata } from "@/lib/accounts/account-state";
 import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
-import { allowsPlatform, allowedPlatforms } from "@/lib/import-external";
+import { hasEngagement, requireEngagement } from "@/lib/engagement";
 import { linkedinNativeHistoryEnabled } from "@/lib/native-posts/linkedin";
 import { getNativeScanPolicy } from "@/lib/native-posts/policy";
 import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
@@ -30,12 +30,27 @@ function digest(value: string) {
 }
 
 async function automaticInterval(userId: string, platform: string, tx?: Prisma.TransactionClient) {
-  if (!(await allowsPlatform(allowedPlatforms, userId, platform)))
+  if (!(await hasEngagement(platform, userId)))
     throw new ForbiddenError("External imports are disabled for this platform.");
   const { automaticHours, linkedinEnabled } = await getNativeScanPolicy(userId, tx);
   if (!automaticHours) throw new ForbiddenError("Native post tracking requires Advanced or Pro.");
   if (platform === "linkedin" && !linkedinEnabled) throw new ForbiddenError("LinkedIn post tracking is disabled.");
   return automaticHours * HOUR;
+}
+
+/** Post history is part of ENGAGEMENT_ADVANCED for the owner and the person acting, on this account's platform. */
+export async function requireTrackableAccount(
+  ownerId: string,
+  actorId: string,
+  workspaceId: string | null,
+  accountId: string,
+) {
+  const platforms = await requireEngagement(ownerId, actorId);
+  const account = await prisma.connectedAccount.findFirst({
+    where: { id: accountId, userId: ownerId, workspaceId, platform: { in: platforms } },
+    select: { id: true },
+  });
+  if (!account) throw new NotFoundError("Connected account not found");
 }
 
 export async function configureNativeTracking(

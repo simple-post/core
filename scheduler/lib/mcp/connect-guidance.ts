@@ -21,7 +21,7 @@ export function getConnectAccountsUrl(): string {
 
 /** Links are computed without writes and bind a browser connection to the requesting MCP user. */
 export function getAccountConnectionLinks(userId: string) {
-  return SOCIAL_PLATFORMS.map((platform) => {
+  return SOCIAL_PLATFORMS.filter((platform) => platform.id !== "youtube").map((platform) => {
     const query = new URLSearchParams({
       onboarding: "connect",
       platform: platform.id,
@@ -46,7 +46,12 @@ export function formatConnectAccountsGuidance(
 }
 
 export async function hasConnectedAccounts(userId: string): Promise<boolean> {
-  return (await prisma.connectedAccount.count({ where: { userId, workspaceId: null }, take: 1 })) > 0;
+  return (
+    (await prisma.connectedAccount.count({
+      where: { userId, workspaceId: null, platform: { not: "youtube" } },
+      take: 1,
+    })) > 0
+  );
 }
 
 export function noConnectedAccountsError(): McpToolError {

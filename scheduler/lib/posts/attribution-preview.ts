@@ -1,5 +1,6 @@
 import { sourceCopy, type SourceCopy } from "@/lib/i18n/source-copy";
 
+/** Lists only the ENGAGEMENT_ADVANCED formats, so previews look the same as before for everyone else. */
 export function attributionPreview(options: Record<string, unknown> = {}, copy: SourceCopy = sourceCopy): string[] {
   const lines: string[] = [];
   const mention = copy("Mention");
@@ -8,21 +9,13 @@ export function attributionPreview(options: Record<string, unknown> = {}, copy: 
     ["linkedinMentions", mention],
     ["facebookMentions", mention],
     ["instagramTags", tag],
-    ["userTags", tag],
     ["facebookTags", tag],
     ["taggedUserIds", tag],
-    ["collaborators", copy("Collaborator invitation")],
   ]) {
     const values = options[key];
     if (!Array.isArray(values)) continue;
     for (const value of values) {
-      if (typeof value === "string" && value)
-        lines.push(
-          copy("{{label}} · {{name}}", {
-            label,
-            name: key === "collaborators" ? "@" + value.replace(/^@/u, "") : value,
-          }),
-        );
+      if (typeof value === "string" && value) lines.push(copy("{{label}} · {{name}}", { label, name: value }));
       if (!value || typeof value !== "object") continue;
       if (typeof value.name === "string" && value.name)
         lines.push(
@@ -32,10 +25,10 @@ export function attributionPreview(options: Record<string, unknown> = {}, copy: 
             id: String(value.urn ?? value.pageId ?? ""),
           }),
         );
-      if ((key === "userTags" || Number.isInteger(value.mediaIndex)) && (value.username || value.userId))
+      if (Number.isInteger(value.mediaIndex) && (value.username || value.userId))
         lines.push(
           copy("Attachment {{number}} · {{label}} · {{name}}", {
-            number: (value.mediaIndex ?? 0) + 1,
+            number: value.mediaIndex + 1,
             label,
             name: value.username ? "@" + String(value.username).replace(/^@/u, "") : String(value.userId),
           }),

@@ -40,9 +40,9 @@ it.each(existing)("still publishes a scheduled Instagram post with %s for a BIGB
   await expect(validate(plain, { [key]: value })).rejects.toMatchObject({ statusCode: 403 });
 });
 
-it("keeps the new tag format behind the outbound grant", async () => {
+it("keeps the new tag format behind ENGAGEMENT_ADVANCED", async () => {
   const options = { instagramTags: [{ mediaIndex: 0, username: "friend", x: 0.5, y: 0.5 }] };
-  await expect(validate(bigBang, options)).rejects.toMatchObject({ statusCode: 403 });
-  await prisma.userFeature.create({ data: { userId: bigBang, feature: "OUTBOUND_MENTIONS_INSTAGRAM" } });
+  await expect(validate(bigBang, options)).rejects.toMatchObject({ statusCode: 400 });
+  await prisma.userFeature.create({ data: { userId: bigBang, feature: "ENGAGEMENT_ADVANCED" } });
   await expect(validate(bigBang, options)).resolves.toHaveProperty("summary");
 });

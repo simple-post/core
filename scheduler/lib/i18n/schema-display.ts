@@ -1,7 +1,7 @@
 import type { SourceCopy } from "./source-copy";
 import type { z } from "zod";
 
-/** Localize only JSON Schema prose; property names, enums and constraints stay canonical. */
+/** Render the external tool contract. Shared web-only options and `hidden` fields are never advertised to agents. */
 export function schemaDisplay<T>(value: T, copy: SourceCopy, hidden?: ReadonlySet<string>): T {
   if (!value || typeof value !== "object" || Array.isArray(value)) return value;
   const maps = new Set(["properties", "patternProperties", "$defs", "definitions", "dependentSchemas"]);
@@ -22,6 +22,7 @@ export function schemaDisplay<T>(value: T, copy: SourceCopy, hidden?: ReadonlySe
   const arrays = new Set(["allOf", "anyOf", "oneOf", "prefixItems"]);
   return Object.fromEntries(
     Object.entries(value).map(([key, child]) => {
+      if (key === "enum" && Array.isArray(child)) return [key, child.filter((option) => option !== "youtube")];
       if ((key === "description" || key === "title") && typeof child === "string") return [key, copy(child)];
       if (key === "required" && hidden && Array.isArray(child)) return [key, child.filter((name) => !hidden.has(name))];
       if (maps.has(key) && child && typeof child === "object" && !Array.isArray(child)) {
@@ -29,7 +30,15 @@ export function schemaDisplay<T>(value: T, copy: SourceCopy, hidden?: ReadonlySe
           key,
           Object.fromEntries(
             Object.entries(child)
-              .filter(([name]) => key !== "properties" || !hidden?.has(name))
+              .filter(
+                ([name]) =>
+                  key !== "properties" ||
+                  (!hidden?.has(name) &&
+                    (!("selfDeclaredMadeForKids" in child) ||
+                      !["selfDeclaredMadeForKids", "playlistId", "privacyStatus", "publishAt", "categoryId"].includes(
+                        name,
+                      ))),
+              )
               .map(([name, schema]) => [name, schemaDisplay(schema, copy, hidden)]),
           ),
         ];

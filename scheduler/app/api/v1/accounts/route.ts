@@ -4,11 +4,10 @@ import { isPreviewOnlyTokenMetadata } from "@/lib/accounts/account-state";
 import { listConnectionSummaries } from "@/lib/accounts/connection-summaries";
 import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { getMentionLookupCapabilities } from "@/lib/accounts/mention-lookup-capabilities";
+import { engagementPlatforms } from "@/lib/engagement";
 import { localeFromRequestHeaders } from "@/lib/i18n/locales";
-import { allowedPlatforms } from "@/lib/import-external";
 import { requireBrowserSession, requireReadAuth } from "@/lib/middleware/auth";
 import { getNativeScanPolicy } from "@/lib/native-posts/policy";
-import { allowedPlatforms as outboundPlatforms } from "@/lib/outbound-mentions";
 import { prisma } from "@/lib/prisma";
 import { handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
@@ -28,8 +27,9 @@ export async function GET(req: NextRequest) {
 
     const locale = localeFromRequestHeaders(req.headers);
     const connections = await listConnectionSummaries(userId, workspaceId, locale, isExternalRestSession(session));
-    const allowed = isExternalRestSession(session) ? [] : await allowedPlatforms(userId, session.user.id);
-    const storedAccounts = connections.filter(({ account }) => allowed.includes(account.platform));
+    // Post history and people tags belong to the web app, so API clients never see these fields.
+    const engaged = isExternalRestSession(session) ? [] : await engagementPlatforms(userId, session.user.id);
+    const storedAccounts = connections.filter(({ account }) => engaged.includes(account.platform));
     const states =
       storedAccounts.length > 0
         ? await prisma.nativePostImport.findMany({
@@ -55,13 +55,12 @@ export async function GET(req: NextRequest) {
         ? new Date(manualClock.attemptedAt.getTime() + 24 * 60 * 60_000).toISOString()
         : null,
     };
-    const outboundAllowed = await outboundPlatforms(userId, session.user.id);
     const connectedAccounts = connections.map(({ account, credentialStatus }) => {
       const { accessToken: _accessToken, refreshToken: _refreshToken, tokenMetadata, ...safeAccount } = account;
       return {
         ...safeAccount,
         ...(nativeTrackingPolicy &&
-          allowed.includes(account.platform) && {
+          engaged.includes(account.platform) && {
             nativeTrackingPolicy,
             nativeTrackingEnabled: states.some((s) => s.accountId === account.id),
             nativeTrackingError: canManage ? states.find((s) => s.accountId === account.id)?.lastError : undefined,
@@ -71,8 +70,10 @@ export async function GET(req: NextRequest) {
         ...(account.platform === "instagram" &&
           usesInstagramFacebookLogin(tokenMetadata) && { instagramViaFacebook: true }),
         credentialStatus,
-        outboundMentionsEnabled: outboundAllowed.includes(account.platform),
-        ...(outboundAllowed.includes(account.platform) && getMentionLookupCapabilities(account, canEdit)),
+        ...(engaged.includes(account.platform) && {
+          outboundMentionsEnabled: true,
+          ...getMentionLookupCapabilities(account, canEdit),
+        }),
       };
     });
 

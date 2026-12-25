@@ -60,7 +60,7 @@ export const PostingSlotsRequestSchema = postingSlotsRequestSchema.meta({ id: "P
 
 export const ScopedPostingSlotsRequestSchema = scopedPostingSlotsRequestSchema
   .describe(
-    "Optional accountId and/or categoryId replace only that slot scope; omit both to replace the general slots. accountId, categoryId and a workspace require the advanced scheduling feature; returns 403 otherwise.",
+    "Optional accountId and/or categoryId replace only that slot scope; omit both to replace the general slots.",
   )
   .meta({ id: "ScopedPostingSlotsRequest" });
 
@@ -78,19 +78,9 @@ export const PostingSlotsEnvelopeSchema = z
     scopes: z
       .array(PostingSlotScopeSchema)
       .optional()
-      .describe(
-        "Every non-empty slot scope, including the general one. Only returned for accounts with the advanced scheduling feature.",
-      ),
-    accountId: z
-      .string()
-      .nullable()
-      .optional()
-      .describe("The replaced scope's account. Requires the advanced scheduling feature; returns 403 otherwise."),
-    categoryId: z
-      .string()
-      .nullable()
-      .optional()
-      .describe("The replaced scope's category. Requires the advanced scheduling feature; returns 403 otherwise."),
+      .describe("Every non-empty slot scope, including the general one."),
+    accountId: z.string().nullable().optional().describe("The replaced scope's account."),
+    categoryId: z.string().nullable().optional().describe("The replaced scope's category."),
   })
   .meta({ id: "PostingSlotsEnvelope" });
 
@@ -201,21 +191,16 @@ export const PostSchema = z
     threadResults: z.record(z.string(), z.array(ThreadSegmentResultSchema)).optional(),
     accountResults: z.record(z.string(), JsonValueSchema).nullable().optional(),
     quotePostId: z.string().nullable().optional(),
-    categoryId: z
-      .string()
-      .optional()
-      .describe("The post's category. Only returned for accounts with the advanced scheduling feature."),
+    categoryId: z.string().optional().describe("The post's category."),
     category: z
       .object({ id: z.string(), name: z.string(), color: z.string() })
       .nullable()
       .optional()
-      .describe("The post's category. Only returned for accounts with the advanced scheduling feature."),
+      .describe("The post's category."),
     accountSchedules: z
       .array(z.object({ accountId: z.string(), scheduledFor: z.iso.datetime() }))
       .optional()
-      .describe(
-        "Per-account publish times of a staggered post; scheduledFor is the earliest time not yet attempted. Only returned for accounts with the advanced scheduling feature.",
-      ),
+      .describe("Per-account publish times of a staggered post; scheduledFor is the earliest time not yet attempted."),
     utm: z
       .object({
         source: z.string().optional(),

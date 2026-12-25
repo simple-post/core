@@ -7,12 +7,12 @@ import { useRouter } from "next/navigation";
 
 import { Feature } from "@prisma/client";
 import { canFitImageIssue } from "@simple-post/sdk/image-fit";
-import { FIRST_COMMENT_CAPABLE_PLATFORMS, REPOST_CAPABLE_PLATFORMS } from "@simple-post/sdk/platform-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 
 import { TrialLimitNotice, useTrialPostAllowance } from "@/components/billing/trial-post-allowance";
+import { ComposerPlatformOptions } from "@/components/composer-platform-options";
 import { DestinationSummary } from "@/components/destination-summary";
 import { HelpLink } from "@/components/help-link";
 import { useComposerSchedule } from "@/components/scheduling/composer-schedule";
@@ -20,9 +20,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { ComposerFirstComment } from "@/components/visual/composer-first-comment";
-import { ComposerLinkUtm } from "@/components/visual/composer-link-utm";
-import { ComposerRepost } from "@/components/visual/composer-repost";
 import { ComposerValidation } from "@/components/visual/composer-validation";
 import { VideoPlacement } from "@/features/platform-options/video-placement";
 import { PlatformPostPreview } from "@/features/platform-preview";
@@ -221,13 +218,6 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     () => bigBangEnabled && selectedAccounts.every((account) => account.platform.toLowerCase() === "linkedin"),
     [bigBangEnabled, selectedAccounts],
   );
-  const hasRepostAccount = selectedAccounts.some(({ platform }) =>
-    [...REPOST_CAPABLE_PLATFORMS, "twitter"].includes(platform.toLowerCase()),
-  );
-  const hasSelectedFirstCommentCapableAccount = useMemo(() => {
-    const capable = new Set<string>([...FIRST_COMMENT_CAPABLE_PLATFORMS, "twitter"]);
-    return selectedAccounts.some((account) => capable.has(account.platform.toLowerCase()));
-  }, [selectedAccounts]);
   const tiktokConsentRequired = hasSelectedTikTok && postingMode !== "draft";
 
   useEffect(() => {
@@ -836,32 +826,29 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           </div>
         )}
 
-        {linkUtmEnabled ? <ComposerLinkUtm value={linkUtm} onChange={setLinkUtm} /> : null}
-        {firstCommentFeatureEnabled && hasSelectedFirstCommentCapableAccount ? (
-          <ComposerFirstComment
-            settings={firstComment}
-            onChange={setFirstComment}
-            accounts={selectedAccounts}
-            accountOptions={accountOptions}
-          />
-        ) : null}
-
-        {!isRetry && (hasRepostAccount || repostSettings.enabled) && (
-          <ComposerRepost settings={repostSettings} onChange={setRepostSettings} />
-        )}
-
-        {hasSelectedTikTok ? (
-          <TikTokSettings
-            accounts={selectedTikTokAccounts}
-            accountOptions={accountOptions}
-            onAccountOptionsChange={setAccountOptions}
-            consent={
-              tiktokConsentRequired
-                ? { id: "tiktok-consent-edit", checked: tiktokConsent, onCheckedChange: setTikTokConsent }
-                : undefined
-            }
-          />
-        ) : null}
+        <ComposerPlatformOptions
+          accounts={selectedAccounts}
+          accountOptions={accountOptions}
+          linkUtm={linkUtmEnabled ? { value: linkUtm, onChange: setLinkUtm } : undefined}
+          firstComment={firstCommentFeatureEnabled ? { value: firstComment, onChange: setFirstComment } : undefined}
+          repost={
+            isRetry ? undefined : { value: repostSettings, onChange: setRepostSettings, always: repostSettings.enabled }
+          }
+          tiktok={
+            hasSelectedTikTok ? (
+              <TikTokSettings
+                accounts={selectedTikTokAccounts}
+                accountOptions={accountOptions}
+                onAccountOptionsChange={setAccountOptions}
+                consent={
+                  tiktokConsentRequired
+                    ? { id: "tiktok-consent-edit", checked: tiktokConsent, onCheckedChange: setTikTokConsent }
+                    : undefined
+                }
+              />
+            ) : null
+          }
+        />
 
         <TrialLimitNotice allowance={trialAllowance} />
 

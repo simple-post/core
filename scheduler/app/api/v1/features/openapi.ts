@@ -12,7 +12,10 @@ export default defineRoute({
       summary: "List features enabled for the authenticated user",
       security: userAuthSecurity,
       responses: {
-        "200": jsonResponse("Enabled features.", z.object({ features: z.array(z.enum(Feature)) })),
+        "200": jsonResponse(
+          "Enabled features.",
+          z.object({ features: z.array(z.enum(Feature).exclude(["ENGAGEMENT_ADVANCED"])) }),
+        ),
         ...userAuthErrorResponses,
       },
     },

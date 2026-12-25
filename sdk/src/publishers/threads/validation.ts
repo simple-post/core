@@ -1,3 +1,5 @@
+import twitterText from "twitter-text";
+
 import { describeDisplayMessage, withDisplayMessage, displayMessage } from "../../validation/display-message";
 import { hasMediaSource, validateMediaSizes, validateUnsupportedDocuments } from "../validation-utils";
 
@@ -5,13 +7,14 @@ import type { Content, PostOptions } from "../../types/post";
 import type { PlatformValidationRules, ValidationIssue, ValidationResult } from "../../types/validation";
 
 export const THREADS_MAX_TEXT_LENGTH = 500;
+export const THREADS_MAX_UNIQUE_LINKS = 5;
 export const THREADS_MAX_MEDIA_COUNT = 20;
 export const THREADS_MAX_VIDEOS = 20;
 export const THREADS_MAX_IMAGE_SIZE_BYTES = 8 * 1024 * 1024;
 export const THREADS_MAX_VIDEO_SIZE_BYTES = 1024 * 1024 * 1024;
 
 export const THREADS_VALIDATION_RULES: PlatformValidationRules = {
-  text: { maxLength: THREADS_MAX_TEXT_LENGTH },
+  text: { maxLength: THREADS_MAX_TEXT_LENGTH, maxUniqueLinks: THREADS_MAX_UNIQUE_LINKS },
   media: {
     maxCount: THREADS_MAX_MEDIA_COUNT,
     maxImages: THREADS_MAX_MEDIA_COUNT,
@@ -23,6 +26,27 @@ export const THREADS_VALIDATION_RULES: PlatformValidationRules = {
 };
 
 export const THREADS_REPLY_ID_PATTERN = /^[1-9]\d{0,39}$/u;
+
+function countUniqueLinks(text: string): number {
+  const links = new Set<string>();
+  const add = (link: string) => {
+    try {
+      // Normalize host casing and implicit root paths while preserving distinct paths and queries.
+      const url = new URL(link);
+      if (url.hostname.includes(".")) links.add(url.href);
+    } catch {
+      // Malformed links are not valid destinations.
+    }
+  };
+  // Explicit URLs can use suffixes outside twitter-text's domain list. Consume the full
+  // URL first so a destination embedded in its query never becomes another link.
+  const remaining = text.replaceAll(/\bhttps?:\/\/[^\s<>"'`“”]+/gi, (link) => {
+    add(link.replace(/[.,!?;:)\]}]+$/u, ""));
+    return " ";
+  });
+  for (const link of twitterText.extractUrls(remaining)) add(`https://${link}`);
+  return links.size;
+}
 
 export function validateThreadsReplyTarget(id: unknown): ValidationIssue | undefined {
   if (id === undefined || (typeof id === "string" && THREADS_REPLY_ID_PATTERN.test(id))) return;
@@ -77,6 +101,26 @@ export function validateThreadsContent(content: Content, options?: PostOptions["
         },
         "Threads text cannot exceed {{THREADS_MAX_TEXT_LENGTH}} characters.",
         { THREADS_MAX_TEXT_LENGTH: String(THREADS_MAX_TEXT_LENGTH) },
+      ),
+    );
+  }
+
+  const uniqueLinks = countUniqueLinks(text);
+  if (uniqueLinks > THREADS_MAX_UNIQUE_LINKS) {
+    errors.push(
+      withDisplayMessage(
+        {
+          platform: "threads",
+          severity: "error",
+          code: "too_many_links",
+          field: "text",
+          limit: THREADS_MAX_UNIQUE_LINKS,
+          actual: uniqueLinks,
+        },
+        displayMessage(
+          "Threads allows up to {{limit}} unique links per post. This post has {{actual}}. Remove links or move them to a reply.",
+          { limit: THREADS_MAX_UNIQUE_LINKS, actual: uniqueLinks },
+        ),
       ),
     );
   }

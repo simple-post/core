@@ -44,7 +44,7 @@ This PR prepares source and review materials only. It does not update the portal
 
 ## Platform and format coverage
 
-The public listing names all ten connected-account platforms. The discovery suite includes one primary workflow per platform and three multi-platform cases. Existing negative Instagram DM and LinkedIn engagement cases are joined by YouTube retention analytics, Pinterest board creation, and TikTok sound discovery. Keep the portal review set at five positive and three negative cases; the larger suite is for development and routing evaluation.
+The public listing names the nine MCP publishing platforms. The discovery suite includes one primary workflow per platform and three multi-platform cases. Existing negative Instagram DM and LinkedIn engagement cases are joined by YouTube retention analytics, Pinterest board creation, and TikTok sound discovery. Keep the portal review set at five positive and three negative cases; the larger suite is for development and routing evaluation.
 
 | Platform | Primary case | Format/argument checks |
 | --- | --- | --- |
@@ -55,7 +55,7 @@ The public listing names all ten connected-account platforms. The discovery suit
 | Facebook | facebook-page | Connected Page, image and caption; no personal-profile or group claim |
 | Threads | threads-draft | Meta Threads account, one root plus two follow-ups; draft only |
 | Bluesky | bluesky-thread-preview | Unsaved three-part thread preview; no writes |
-| YouTube | youtube-video | Video, explicit title/description, unlisted privacy and audience setting; no playlists |
+| YouTube | youtube-video | Web-only handoff. No tool call or upload. |
 | Pinterest | pinterest-pin | Image, title and actual supplied numeric board ID; no board discovery/creation |
 | Telegram | telegram-channel | Connected channel and future schedule; no arbitrary private recipient |
 

@@ -38,7 +38,7 @@ In Make, go to **Custom Apps** → **+ Create app**:
 | ----------- | ----- |
 | Name        | `simplepost`. This is the app ID and must match `^[a-z][0-9a-z-]+[0-9a-z]$`. If it's taken, use something like `simplepost-social` and use that ID in step 4. |
 | Label       | `SimplePost` |
-| Description | `Publish and schedule posts to X, LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, Telegram, and DEV.` |
+| Description | `Publish and schedule posts to X, LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, Pinterest, Telegram, and DEV.` |
 | Theme       | `#10120d` |
 | Language    | English |
 | Audience    | Global |

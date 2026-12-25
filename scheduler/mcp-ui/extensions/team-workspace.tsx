@@ -3,11 +3,12 @@ import { useCallback, useContext, useEffect, useMemo, useState, type ComponentPr
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { AccountCustomizeView } from "@/components/account-customize-view";
-import { DEFAULT_DRAFT, PostDraftProvider } from "@/components/post-draft-context";
+import { DEFAULT_DRAFT, PostDraftProvider, usePostDraft } from "@/components/post-draft-context";
 import { Button } from "@/components/ui/button";
 import { PostsDashboardBody } from "@/components/visual/posts-dashboard";
 import { SectionNavigation } from "@/components/visual/section-link";
 import { workspaceDraftFromPost } from "@/components/workspaces/composer-draft";
+import { workspaceFilesPath } from "@/components/workspaces/media";
 import { TeamDashboardView, TeamPostView } from "@/components/workspaces/team-views";
 import type { FileInfo, Item, Run, Workspace } from "@/components/workspaces/types";
 import { workspaceHref } from "@/components/workspaces/workspace-href";
@@ -48,12 +49,41 @@ function variantFileIds(variants: Variant[]) {
   ]);
 }
 
+/** Workspace files need a web session, so one attached here is loaded through MCP and then shown from that copy. */
+function AttachedFilePreviews({
+  workspace,
+  preview,
+}: {
+  workspace: Workspace;
+  preview: (id: string) => Promise<void>;
+}) {
+  const { media, setMedia } = usePostDraft();
+  useEffect(() => {
+    const path = `${workspaceFilesPath(workspace.id)}/`;
+    const loaded = new Map(workspace.files.map((file) => [file.id, file.url]));
+    let changed = false;
+    const next = media.map((item) => {
+      if (!item.url.startsWith(path)) return item;
+      const url = item.id && loaded.get(item.id);
+      if (!url || url === item.url) {
+        if (item.id) void preview(item.id);
+        return item;
+      }
+      changed = true;
+      return { ...item, url };
+    });
+    if (changed) setMedia(next);
+  }, [media, preview, setMedia, workspace]);
+  return null;
+}
+
 /** The web composer. Its routes are /schedule or /posts/ID/edit, plus /advanced/ACCOUNT for one account's settings. */
 function TeamComposer({
   plannedDay,
   slot,
+  preview,
   ...props
-}: Pick<
+}: { preview: (id: string) => Promise<void> } & Pick<
   ComponentProps<typeof WorkspacePostForm>,
   "workspace" | "post" | "plannedDay" | "slot" | "busy" | "run" | "close"
 >) {
@@ -76,6 +106,7 @@ function TeamComposer({
   return (
     <SectionNavigation.Provider value={follow}>
       <PostDraftProvider initialDraft={draft} workspaceId={workspace.id}>
+        <AttachedFilePreviews workspace={workspace} preview={preview} />
         {accountId ? (
           <AccountCustomizeView
             accountId={accountId}
@@ -232,6 +263,7 @@ export function WidgetTeamWorkspace({
           <TeamComposer
             key={post?.id ?? "new"}
             workspace={workspace}
+            preview={preview}
             post={post}
             plannedDay={view.kind === "compose" ? view.day : undefined}
             slot={view.kind === "compose" ? view.slot : undefined}

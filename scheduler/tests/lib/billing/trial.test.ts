@@ -12,14 +12,14 @@ import { prisma } from "@/lib/prisma";
 jest.mock("@/lib/prisma", () => ({
   prisma: {
     user: { findUnique: jest.fn() },
-    freeTrial: { create: jest.fn(), findUnique: jest.fn() },
+    freeTrial: { create: jest.fn(), findUnique: jest.fn(), updateMany: jest.fn() },
     post: { findMany: jest.fn() },
   },
 }));
 
 const mockPrisma = prisma as unknown as {
   user: { findUnique: jest.Mock };
-  freeTrial: { create: jest.Mock; findUnique: jest.Mock };
+  freeTrial: { create: jest.Mock; findUnique: jest.Mock; updateMany: jest.Mock };
   post: { findMany: jest.Mock };
 };
 
@@ -87,7 +87,7 @@ describe("ensureTrialStarted", () => {
     });
   });
 
-  it("never restarts a trial that has already expired", async () => {
+  it("leaves expired trials alone outside the launch offer", async () => {
     const expired = trialRow({
       startsAt: new Date("2026-01-01T00:00:00.000Z"),
       expiresAt: new Date("2026-01-08T00:00:00.000Z"),
@@ -100,6 +100,65 @@ describe("ensureTrialStarted", () => {
 
     await expect(ensureTrialStarted("user-1", NOW)).resolves.toBe(expired);
     expect(mockPrisma.freeTrial.create).not.toHaveBeenCalled();
+  });
+
+  describe("year-end return offer", () => {
+    const expired = trialRow();
+    const eligible = { freeTrial: expired, subscription: null, complimentaryAccess: null };
+    const lastLogin = new Date("2026-12-31T23:59:59.999Z");
+
+    it("reopens the same trial for 30 days and never extends it on another visit", async () => {
+      const updated = trialRow({ startsAt: lastLogin, expiresAt: new Date("2027-01-30T23:59:59.999Z") });
+      mockPrisma.user.findUnique
+        .mockResolvedValueOnce(eligible)
+        .mockResolvedValueOnce({ ...eligible, freeTrial: updated });
+      mockPrisma.freeTrial.findUnique.mockResolvedValue(updated);
+      await expect(ensureTrialStarted("user-1", lastLogin)).resolves.toBe(updated);
+      expect(mockPrisma.freeTrial.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: expired.id,
+          userId: "user-1",
+          expiresAt: expired.expiresAt,
+          user: {
+            emailVerified: true,
+            subscription: null,
+            complimentaryAccess: null,
+            firstPayment: null,
+            deletionRequest: null,
+          },
+        },
+        data: { startsAt: lastLogin, expiresAt: updated.expiresAt },
+      });
+      await expect(ensureTrialStarted("user-1", lastLogin)).resolves.toBe(updated);
+      expect(mockPrisma.freeTrial.updateMany).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.freeTrial.create).not.toHaveBeenCalled();
+    });
+
+    it("reads the winning trial when another sign-in claimed it first", async () => {
+      const start = new Date("2026-12-25T23:00:00Z");
+      const winner = trialRow({ startsAt: start, expiresAt: calculateTrialEnd(start, 30) });
+      mockPrisma.user.findUnique.mockResolvedValue(eligible);
+      mockPrisma.freeTrial.updateMany.mockResolvedValueOnce({ count: 0 });
+      mockPrisma.freeTrial.findUnique.mockResolvedValueOnce(winner);
+      await expect(ensureTrialStarted("user-1", start)).resolves.toBe(winner);
+      expect(mockPrisma.freeTrial.updateMany).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["before launch", new Date("2026-12-25T22:59:59Z"), eligible],
+      ["after the deadline", new Date("2027-01-01T00:00:00Z"), eligible],
+      ["subscribed or canceled", lastLogin, { ...eligible, subscription: { id: "sub" } }],
+      ["complimentary", lastLogin, { ...eligible, complimentaryAccess: { id: "grant" } }],
+      [
+        "still active at launch",
+        lastLogin,
+        { ...eligible, freeTrial: trialRow({ expiresAt: new Date("2026-12-27T00:00:00Z") }) },
+      ],
+    ] as const)("skips an account that is %s", async (_, now, user) => {
+      mockPrisma.user.findUnique.mockResolvedValue(user);
+      await expect(ensureTrialStarted("user-1", now)).resolves.toBe(user.freeTrial);
+      expect(mockPrisma.freeTrial.updateMany).not.toHaveBeenCalled();
+    });
   });
 
   it("skips users who already pay", async () => {

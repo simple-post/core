@@ -127,7 +127,7 @@ export async function POST(req: NextRequest) {
     // Connector-first users return directly here after signing in and never
     // pass through the dashboard billing query that normally initializes a
     // first trial. Validate the OAuth request before granting access, then use
-    // the same idempotent one-trial-ever helper as the dashboard.
+    // the same trial eligibility checks as the dashboard.
     await ensureTrialStarted(session.user.id);
     try {
       await assertActiveSubscription(session.user.id, { action: "oauth_authorize" });

@@ -67,6 +67,7 @@ describe("support-managed paid post allowance", () => {
       expect(mockPrisma.post.count).toHaveBeenCalledWith({
         where: {
           userId: "owner",
+          importedNativeAccountId: null,
           createdAt: { gte: new Date("2028-02-29T12:00Z"), lt: new Date("2028-03-31T12:00Z") },
         },
       });

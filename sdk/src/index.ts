@@ -539,3 +539,5 @@ export {
   type SocialSearchMatch,
   type SearchAccount,
 } from "./social/discovery";
+export { listNativePosts, NativePostRequestRejectedError } from "./native-posts";
+export type { NativePost, NativePostPage } from "./native-posts";

@@ -63,7 +63,7 @@ beforeAll(async () => {
   await addUser(ADMIN, []);
   await addUser(EDITOR, []);
   await addUser(VIEWER, []);
-  await addUser(OUTSIDER, ["BIGBANG", "POST_ANALYTICS", "SOCIAL_INBOX", "PLUGIN_EXTENSIONS"]);
+  await addUser(OUTSIDER, ["BIGBANG", "POST_ANALYTICS", "SOCIAL_INBOX", "PLUGIN_EXTENSIONS", "ENGAGEMENT_ADVANCED"]);
   await addUser(LAPSED, [], "expired");
 });
 
@@ -666,6 +666,9 @@ describe("non-member isolation", () => {
     list_post_analytics: {},
     get_post_analytics: { postIds: [postId] },
     get_account_analytics: {},
+    inspect_posts: {},
+    list_social_monitors: {},
+    manage_social_monitor: { action: "list" },
   });
 
   it("covers every tool that accepts a workspaceId", async () => {

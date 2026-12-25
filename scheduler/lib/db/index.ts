@@ -4,6 +4,7 @@ import { lockUserForQuota } from "@/lib/billing/subscriptions";
 import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { normalizeLinkUtm } from "@/lib/link-utm/schema";
+import { personalPostScope } from "@/lib/native-posts/personal";
 import { analyticsPlatforms } from "@/lib/post-analytics/platform-access";
 import { prisma } from "@/lib/prisma";
 import { ConflictError } from "@/lib/utils/errors";
@@ -114,7 +115,13 @@ export class PostsModel {
         where: { ...listFilter, userId: this.userId, workspaceReviewId: null, status: "scheduled" },
       }),
       prisma.post.count({
-        where: { ...listFilter, userId: this.userId, workspaceReviewId: null, status: "published" },
+        where: {
+          ...listFilter,
+          AND: [personalPostScope],
+          userId: this.userId,
+          workspaceReviewId: null,
+          status: "published",
+        },
       }),
       prisma.post.count({
         where: { ...listFilter, userId: this.userId, workspaceReviewId: null, status: "failed" },
@@ -196,6 +203,7 @@ export class PostsModel {
         userId: this.userId,
         workspaceReviewId: null,
         status: { not: "draft" },
+        AND: [personalPostScope],
         OR: [{ scheduledFor: range }, { publishedAt: range }, { accountSchedules: { some: { scheduledFor: range } } }],
       },
       include: {
@@ -259,7 +267,11 @@ export class PostsModel {
     return this.getPublishedPosts(options, web);
   }
 
-  async getPublishedPosts(options: PaginationOptions = {}, web = false): Promise<PaginatedResult<PostSnapshot>> {
+  async getPublishedPosts(
+    options: PaginationOptions = {},
+    web = false,
+    nativeScope?: { workspaceId: string | null; platforms: string[] },
+  ): Promise<PaginatedResult<PostSnapshot>> {
     const { page = 1, limit = 25, category } = options;
     const skip = (page - 1) * limit;
 
@@ -270,6 +282,15 @@ export class PostsModel {
       ...categoryWhere(category),
       userId: this.userId,
       workspaceReviewId: null,
+      ...(nativeScope
+        ? {
+            importedNativeAccount: {
+              workspaceId: nativeScope.workspaceId,
+              platform: { in: nativeScope.platforms },
+              userId: this.userId,
+            },
+          }
+        : personalPostScope),
       status: "published",
     };
 
@@ -628,12 +649,22 @@ export class PostsModel {
     id: string,
     excludeYouTube = false,
     client: Prisma.TransactionClient = prisma,
+    nativeScope?: { workspaceId: string | null; platforms: string[] },
   ): Promise<PostSnapshot | null> {
     const post = await client.post.findFirst({
       where: {
         id,
         userId: this.userId,
         workspaceReviewId: null,
+        ...(nativeScope
+          ? {
+              importedNativeAccount: {
+                workspaceId: nativeScope.workspaceId,
+                platform: { in: nativeScope.platforms },
+                userId: this.userId,
+              },
+            }
+          : personalPostScope),
       },
       include: {
         media: true,

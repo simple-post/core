@@ -82,6 +82,7 @@ import {
   discardScheduledPostSchema,
   inspectPosts,
   inspectPostsSchema,
+  NATIVE_HISTORY_FIELDS,
   createPostSchema,
   updateScheduledPostSchema,
   previewPost,
@@ -312,12 +313,14 @@ export interface McpToolAuthContext {
 /** Return the full inferred schema with feature-specific fields hidden from unentitled callers. */
 function postToolSchema<T extends z.ZodRawShape>(
   schema: z.ZodObject<T>,
-  context: Pick<McpToolAuthContext, "imageFittingEnabled" | "bigBangEnabled">,
+  context: Pick<McpToolAuthContext, "imageFittingEnabled" | "bigBangEnabled" | "engagementPlatforms">,
   withoutBigBang?: z.ZodObject,
 ): z.ZodObject<T> {
   let result: z.ZodObject = !context.bigBangEnabled && withoutBigBang ? withoutBigBang : schema;
   const omitted: Record<string, true> = {};
   if (!context.imageFittingEnabled && "imageFit" in result.shape) omitted.imageFit = true;
+  if (!context.engagementPlatforms?.length && "nativeHistory" in result.shape)
+    Object.assign(omitted, NATIVE_HISTORY_FIELDS);
   if (!context.bigBangEnabled) {
     if (!withoutBigBang) for (const name of BIGBANG_POST_FIELD_NAMES) if (name in result.shape) omitted[name] = true;
     if ("firstComment" in result.shape) omitted.firstComment = true;
@@ -1400,7 +1403,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     },
     async (input) => {
       try {
-        requireScope(context, "posts:read");
+        requireScope(context, "posts:read", input.workspaceId);
         const result = await inspectPosts(context.userId, input, context);
         const statusBreakdown = [
           result.summary.draftCount > 0 ? plural(result.summary.draftCount, "draft") : "",

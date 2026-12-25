@@ -33,7 +33,9 @@ export function AccountCardView({
   credentialStatus,
   onOpenHelp,
   actions,
+  children,
 }: {
+  children?: ReactNode;
   avatar: ReactNode;
   name: string;
   platform: string;
@@ -105,6 +107,7 @@ export function AccountCardView({
         </div>
         <div className="flex gap-2 shrink-0">{actions}</div>
       </div>
+      {children}
     </article>
   );
 }

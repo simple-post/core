@@ -55,7 +55,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const requestedReconnectId =
       (platform === "instagram" ? request.nextUrl.searchParams.get("inboxAccountId") : null) ??
       request.nextUrl.searchParams.get("reconnectAccountId");
-    const config = getPlatformOAuthConfig(platform);
 
     const baseURL = env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
     const { workspaceId, userId } = await workspaceConnections(
@@ -63,6 +62,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       request.nextUrl.searchParams.get("workspace"),
       "connect",
     );
+    const engaged = await engagementPlatforms(userId, session.user.id);
+    const config = getPlatformOAuthConfig(platform, engaged.includes(platform));
     const inboxAccountId = request.nextUrl.searchParams.get("inboxAccountId");
     const nativeAccount =
       platform === "linkedin" && (inboxAccountId || requestedReconnectId)
@@ -71,7 +72,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             select: { platformAccountId: true },
           })
         : undefined;
-    const engaged = await engagementPlatforms(userId, session.user.id);
     const inboxScopes = enabledInboxScopes(
       platform,
       nativeAccount?.platformAccountId,

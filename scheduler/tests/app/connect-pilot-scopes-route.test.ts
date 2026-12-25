@@ -266,6 +266,7 @@ describe("YouTube inbox consent alongside analytics", () => {
 describe("TikTok connection rollout", () => {
   beforeEach(() => {
     jest.resetAllMocks();
+    mockEngaged.mockResolvedValue([]);
     jest.mocked(createOAuthState).mockReturnValue("signed-state");
     jest.mocked(hasFeature).mockResolvedValue(false);
     jest.mocked(getUserFeatures).mockResolvedValue([]);

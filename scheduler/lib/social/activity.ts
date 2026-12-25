@@ -243,6 +243,7 @@ async function ownedTargetPage(
   after: string | undefined,
   scan: "all" | "recent" | "recent-older",
   prioritizeRootReplies: boolean,
+  excludeImportedX: boolean,
 ) {
   const recent = scan === "recent";
   const limit = scan === "all" ? POSTS_PER_SNAPSHOT : RECENT_POSTS_PER_SNAPSHOT;
@@ -252,6 +253,7 @@ async function ownedTargetPage(
     where: {
       userId,
       accounts: { some: { id: accountId, userId, workspaceId } },
+      ...(excludeImportedX && { importedNativeAccountId: null }),
       status: { in: ["published", "failed"] },
       accountResults: { path: [accountId, "success"], equals: true },
       // A post that failed on another network can lack a publish date.
@@ -1546,7 +1548,7 @@ async function refreshInboxAccounts(
         const after = startRecent ? undefined : stored.nextPostCursor;
         if (startRecent || !hasSnapshot || after) {
           const readPage = (scan: "all" | "recent" | "recent-older", postCursor?: string) =>
-            ownedTargetPage(userId, accountId, workspaceId, postCursor, scan, prioritizeRootReplies);
+            ownedTargetPage(userId, accountId, workspaceId, postCursor, scan, prioritizeRootReplies, isX);
           if (options.automatic) {
             const finishedNewest =
               !options.reset && hasSnapshot && !older && stored.targets.length > 0 && index >= stored.targets.length;

@@ -36,6 +36,9 @@ const web: PublicProfiles = {
     STRIPE_BASIC_PRICE_ID: "price_1Tn4g2L3NYHFASWF3CwnWLfN",
     RESEND_FROM_ADDRESS: "Simple Post <auth@simplepost.dev>",
     GOOGLE_CLIENT_ID: "991924206143-kt38lnkbepcv109nhjf9brvunta4is3g.apps.googleusercontent.com",
+    // Only accounts with ENGAGEMENT_ADVANCED are asked for the permissions behind these.
+    SOCIAL_MENTION_PLATFORMS: "bluesky,threads,facebook,instagram",
+    NATIVE_POST_HISTORY_OAUTH_SCOPES: "video.list",
     GLOBAL_FEATURES: "IMAGE_FITTING,PLUGIN_EXTENSIONS",
     PARTNER_APP_ORIGIN: "https://dev.simple.photo",
   },
@@ -70,6 +73,11 @@ const web: PublicProfiles = {
     STRIPE_ADVANCED_PRICE_ID: "price_1TndeVLx66IN718sULtGN9mC",
     STRIPE_PRO_PRICE_ID: "price_1TndeWLx66IN718seE8PcnsR",
     BLUESKY_CLIENT_ID: "https://app.simplepost.social/oauth/client-metadata.json",
+    // Only accounts with ENGAGEMENT_ADVANCED are asked for the permissions behind these.
+    SOCIAL_MENTION_PLATFORMS: "bluesky,threads,facebook,instagram",
+    NATIVE_POST_HISTORY_OAUTH_SCOPES: "video.list",
+    // Stays off until INSTAGRAM_WEBHOOK_VERIFY_TOKEN is in the secret bundle.
+    INSTAGRAM_STORY_REPLIES: "true",
     GLOBAL_FEATURES: "IMAGE_FITTING,PLUGIN_EXTENSIONS",
   },
 };

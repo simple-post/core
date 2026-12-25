@@ -14,7 +14,7 @@ import { postPublished } from './lib/triggers/post-published';
 export const simplepost = createPiece({
   displayName: 'SimplePost',
   description:
-    'Publish and schedule posts to X, LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and more from one place.',
+    'Publish and schedule posts to X, LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, Pinterest, and more from one place.',
   auth: simplepostAuth,
   minimumSupportedRelease: '0.82.0',
   logoUrl: 'https://cdn.activepieces.com/pieces/simplepost.png',

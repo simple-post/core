@@ -1,3 +1,9 @@
+jest.mock("@/lib/youtube/api-access", () => ({
+  ...jest.requireActual("@/lib/youtube/api-access"),
+  externalPostListFilter: jest.fn(async () => ({})),
+  assertSupportedAccounts: jest.fn(),
+  assertSupportedPost: jest.fn(),
+}));
 import { PostsModel } from "@/lib/db";
 import { getSchedule, showScheduleOutputSchema, showScheduleSchema } from "@/lib/mcp/tools/schedule";
 import { loadTeamCalendar } from "@/lib/mcp/tools/schedule-workspaces";
@@ -293,7 +299,7 @@ describe("with advanced scheduling", () => {
     const result = await getSchedule("user", { ...DAY, workspaceId: "ws-1" }, access);
 
     expect(resolveSchedulingWorkspace).toHaveBeenCalledWith("user", "ws-1", "read");
-    expect(loadWorkspaceSlotScopes).toHaveBeenCalledWith({ workspaceId: "ws-1", ownerId: "owner" });
+    expect(loadWorkspaceSlotScopes).toHaveBeenCalledWith({ workspaceId: "ws-1", ownerId: "owner" }, true);
     expect(getPostsBetween).not.toHaveBeenCalled();
     expect(entries(result).map((entry) => [entry.kind, entry.localTime])).toEqual([
       ["post", "9:00 AM"],

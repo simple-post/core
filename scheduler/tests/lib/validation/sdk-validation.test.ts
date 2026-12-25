@@ -93,6 +93,25 @@ it("marks preview-only accounts as unpublishable and strips credentials from val
   });
 });
 
+it("rejects a workspace's six-link Threads caption in server preflight", async () => {
+  const account = { ...connectedAccount, platform: "threads", tokenMetadata: null };
+  prismaMock.connectedAccount.findMany.mockResolvedValue([account]);
+  const result = await validatePostForAccounts({
+    userId: account.userId,
+    workspaceId: "workspace-1",
+    message: "Other destinations",
+    accountIds: [account.id],
+    accountOverrides: {
+      [account.id]: { message: [1, 2, 3, 4, 5, 6].map((id) => `https://example.com/${id}`).join(" ") },
+    },
+    media: [],
+  });
+  expect(result.summary).toMatchObject({
+    isValid: false,
+    errors: [{ code: "too_many_links", limit: 5, actual: 6, meta: { accountId: account.id } }],
+  });
+});
+
 it("can skip provider readiness checks for debounced media preflight", async () => {
   prismaMock.connectedAccount.findMany.mockResolvedValue([
     { ...connectedAccount, tokenMetadata: { previewOnly: false } },

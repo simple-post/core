@@ -235,7 +235,7 @@
 		"type": "json",
 		"label": "Platform settings",
 		"advanced": true,
-		"help": "Platform-specific settings keyed by account ID, as JSON. For example `{\"<account ID>\": {\"title\": \"Launch video\", \"privacyStatus\": \"public\"}}` for YouTube. For the available settings, see the [SimplePost API reference](https://docs.simplepost.social/api-reference)."
+		"help": "Platform-specific settings keyed by account ID, as JSON. For the available settings, see the [SimplePost API reference](https://docs.simplepost.social/api-reference)."
 	},
 	{
 		"name": "accountOverrides",

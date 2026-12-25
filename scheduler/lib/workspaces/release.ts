@@ -169,7 +169,7 @@ export async function release(
     message: tagged.message,
     accountOverrides: tagged.accountOverrides,
   });
-  if (!validation.summary.isValid) throw new BadRequestError(validation.summary.errors.map((e) => e.message).join(" "));
+  if (!validation.summary.isValid) throw new BadRequestError(joinedValidationMessages(validation.summary.errors, " "));
   const issues = await getCredentialIssuesForPublishTime({ userId: ownerId, accountIds, publishAt: scheduledFor });
   if (issues.length > 0) throw new BadRequestError(joinedValidationMessages(issues, " "));
   const deliveryId = await prisma.$transaction(async (tx) => {

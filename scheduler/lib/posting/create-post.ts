@@ -20,7 +20,7 @@ import { buildPublishedFirstCommentState, normalizeFirstCommentSettings } from "
 import { canonicalMessage, serverMessage } from "@/lib/i18n/server";
 import { joinedValidationMessages } from "@/lib/i18n/validation-display";
 import { resolveCampaignUtm } from "@/lib/link-utm/access";
-import { tagPostContent } from "@/lib/link-utm/apply";
+import { keepFittedMedia, tagPostContent } from "@/lib/link-utm/apply";
 import { createLogger, serializeError } from "@/lib/logger";
 import { ingestPostMedia } from "@/lib/media-ingestion";
 import { requireAuth } from "@/lib/middleware/auth";
@@ -239,6 +239,7 @@ export async function createPost(
       thread: tagged.thread,
       firstComment: validated.firstComment,
     });
+    if (validated.imageFit) keepFittedMedia(validated, tagged);
 
     if (validation.accounts.length !== validated.accountIds.length) {
       throw new BadRequestError(serverMessage("One or more accounts were not found"));

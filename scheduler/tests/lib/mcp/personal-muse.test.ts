@@ -1,3 +1,4 @@
+jest.mock("@/lib/prisma", () => ({ prisma: { connectedAccount: { findMany: jest.fn(async () => []) } } }));
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 

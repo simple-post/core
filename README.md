@@ -1,5 +1,7 @@
 # SimplePost
 
+Google requires SimplePost to keep YouTube in the signed-in web app. The MCP server, hosted API, CLI and external AI connectors cannot prepare, schedule or publish YouTube videos or access YouTube data. For a mixed request, MCP skips YouTube and continues with the other destinations. Add YouTube yourself before the post goes live. [Add YouTube to a scheduled post](https://docs.simplepost.social/youtube-web-app).
+
 [![Listed on Open Source Alternative](https://opensourcealternative.dev/badges/listed.svg)](https://opensourcealternative.dev/)
 
 SimplePost is a platform for AI agents, apps, and humans to post on social media. It gives you one TypeScript-powered posting layer and five ways to use it: SDK, HTTP API, Scheduler app, CLI, and MCP server.

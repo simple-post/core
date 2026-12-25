@@ -2,9 +2,9 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
+import { engagedInboxPlatforms } from "@/lib/engagement";
 import { env } from "@/lib/env";
 import { hasPlatformFeature } from "@/lib/feature-platforms";
-import { oauthMentionPlatforms } from "@/lib/inbound-mentions";
 import { authLogger, serializeError } from "@/lib/logger";
 import { requireAuth, requireBrowserSession } from "@/lib/middleware/auth";
 import {
@@ -177,7 +177,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       inboxScopes = enabledInboxScopes(
         platform,
         account?.platformAccountId,
-        await oauthMentionPlatforms(scope.userId, userId),
+        await engagedInboxPlatforms(scope.userId, userId),
       );
       if (!account || inboxScopes.length === 0) return NextResponse.redirect(errorRedirect("invalid_state"));
       inboxIdentity = account.platformAccountId;

@@ -1,7 +1,7 @@
 SimplePost
 ==========
 
-[SimplePost](https://simplepost.social) publishes and schedules posts to X, LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, Telegram, and DEV/Forem from one place.
+[SimplePost](https://simplepost.social) publishes and schedules posts to X, LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, Pinterest, Telegram, and DEV/Forem from one place.
 
 ## Connect SimplePost to Make
 

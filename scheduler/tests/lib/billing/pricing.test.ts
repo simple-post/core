@@ -109,10 +109,11 @@ it("deduplicates paid members and lets viewers join at the seat cap", async () =
   await expect(checkTeam(one, "owner", { workspace: true })).rejects.toThrow("workspaces");
 });
 
-it.each(["dev", "prod"])("keeps the existing %s catalog even with a stray environment override", (profile) => {
+it("keeps the original catalog for unprofiled installations without the release switch", () => {
   const saved = process.env.APP_ENV;
   try {
-    process.env.APP_ENV = profile;
+    delete process.env.APP_ENV;
+    delete process.env.PRICING_V2_ENABLED;
     for (const key of ["basic", "advanced", "pro"] as const) {
       expect(isOffer(key, "monthly")).toBe(true);
       expect(isOffer(key, "yearly")).toBe(false);
@@ -125,3 +126,35 @@ it.each(["dev", "prod"])("keeps the existing %s catalog even with a stray enviro
     else process.env.APP_ENV = saved;
   }
 });
+
+it.each([
+  ["basic", 9, 5, 100, false, 5, 250, 30],
+  ["advanced", 19, 10, 500, true, 25, 1000, 90],
+  ["pro", 29, null, 2000, true, 100, 5000, 180],
+] as const)(
+  "keeps %s renewals on their original monthly price and allowances",
+  (key, price, accounts, posts, apiAccess, storageGB, analyses, minutes) => {
+    const name = priceSetting(key, "monthly")!;
+    const original = process.env[name];
+    const id = "price_existing_" + key;
+    process.env[name] = id;
+    try {
+      expect(resolvePrice(id)).toMatchObject({
+        interval: "monthly",
+        plan: {
+          key,
+          priceMonthly: price,
+          prices: { usd: "$" + price, eur: "€" + price },
+          limits: { socialAccounts: accounts, postsPerMonth: posts, cliAccess: true, apiAccess },
+        },
+      });
+      expect(allowances[key]).toMatchObject({ storageGB, analyses, minutes });
+      expect(isOffer(key, "monthly")).toBe(false);
+      expect(isOffer(key, "yearly")).toBe(false);
+      expect(priceSetting(key, "yearly")).toBeUndefined();
+    } finally {
+      if (original === undefined) delete process.env[name];
+      else process.env[name] = original;
+    }
+  },
+);

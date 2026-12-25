@@ -98,4 +98,24 @@ SELECT user_id, signup_at, source, ai_client, social_platform, furthest_step,
 FROM first_post_accounts
 WHERE social_connected_at IS NOT NULL
 ORDER BY signup_at DESC;
+-- 4. From the first connected account to the first post, by UTC week of connection. Compare weeks
+--    before and after a change to the screen shown on return from the network. Rows are split by
+--    what was true at that moment: whether the account came through an assistant's connection link
+--    (it returns to the chat, not to that screen) and whether an assistant was already connected.
+--    Only accounts connected at least seven days ago are counted, so weeks are comparable.
+SELECT date_trunc('week', a.social_connected_at)::date AS connected_week,
+       CASE WHEN r.source IS NOT NULL THEN 'assistant link' WHEN r.found THEN 'web app' ELSE 'not recorded' END AS connected_through,
+       coalesce(a.ai_connected_at <= a.social_connected_at, false) AS assistant_already_connected,
+       count(*) AS connected,
+       count(*) FILTER (WHERE a.first_post_saved_at < a.social_connected_at + interval '1 day') AS saved_within_1d,
+       count(*) FILTER (WHERE a.first_post_saved_at < a.social_connected_at + interval '7 days') AS saved_within_7d,
+       count(*) FILTER (WHERE a.first_published_at < a.social_connected_at + interval '7 days') AS published_within_7d
+FROM first_post_accounts a
+LEFT JOIN LATERAL (
+  SELECT true AS found, e.properties->>'source' AS source FROM funnel_event e
+  WHERE e."userId" = a.user_id AND e.kind = 'social_connection_completed'
+  ORDER BY e."occurredAt" LIMIT 1
+) r ON true
+WHERE a.social_connected_at < (now() AT TIME ZONE 'UTC') - interval '7 days'
+GROUP BY 1, 2, 3 ORDER BY 1, 2, 3;
 ROLLBACK;

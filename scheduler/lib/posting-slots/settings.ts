@@ -192,15 +192,22 @@ export async function getScopedPostingSlots(
 export async function listPostingSlotScopes(
   actorId: string,
   workspaceId?: string | null,
+  external = false,
 ): Promise<PostingSlotScopeSlots[]> {
   const workspace = await resolveSchedulingWorkspace(actorId, workspaceId, "read");
-  return loadWorkspaceSlotScopes(workspace);
+  return loadWorkspaceSlotScopes(workspace, external);
 }
 
 /** Unchecked loader for callers that already resolved access. */
-export async function loadWorkspaceSlotScopes(workspace: SchedulingWorkspace): Promise<PostingSlotScopeSlots[]> {
+export async function loadWorkspaceSlotScopes(
+  workspace: SchedulingWorkspace,
+  external = false,
+): Promise<PostingSlotScopeSlots[]> {
   const rows = await prisma.postingSlot.findMany({
-    where: schedulingWorkspaceWhere(workspace),
+    where: {
+      ...schedulingWorkspaceWhere(workspace),
+      ...(external && { NOT: { account: { is: { platform: "youtube" } } } }),
+    },
     select: { time: true, weekdays: true, accountId: true, categoryId: true },
   });
   return groupSlotRows(rows);

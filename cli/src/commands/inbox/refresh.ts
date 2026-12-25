@@ -10,7 +10,7 @@ export default class InboxRefreshCommand extends Command {
 
   public static override flags = {
     platform: Flags.string({ options: getAccountPlatformValues(), description: "Refresh only this platform." }),
-    mentions: Flags.boolean({ description: "Fetch account mentions and media tags." }),
+    mentions: Flags.boolean({ hidden: true, description: "Fetch account mentions and media tags." }),
     reset: Flags.boolean({ description: "Start again from the newest posts." }),
   };
 

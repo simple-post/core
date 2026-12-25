@@ -23,12 +23,7 @@ export default defineRoute({
         query: z.object({
           from: z.iso.datetime({ offset: true }),
           to: z.iso.datetime({ offset: true }),
-          category: z
-            .string()
-            .optional()
-            .describe(
-              "A category id, or `none` for uncategorized posts. Requires the advanced scheduling feature; returns 403 otherwise.",
-            ),
+          category: z.string().optional().describe("A category id, or `none` for uncategorized posts."),
         }),
       },
       responses: {

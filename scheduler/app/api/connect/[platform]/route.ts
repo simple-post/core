@@ -6,11 +6,11 @@ import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-
 import { PILOT_CONNECTION_FEATURES } from "@/lib/accounts/reconnect-navigation";
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
+import { engagedInboxPlatforms, engagementPlatforms } from "@/lib/engagement";
 import { env } from "@/lib/env";
 import { hasPlatformFeature } from "@/lib/feature-platforms";
 import { getUserFeatures, requireInstagramAdvanced } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
-import { oauthMentionPlatforms } from "@/lib/inbound-mentions";
 import { authLogger } from "@/lib/logger";
 import { requireAuth, requireBrowserSession } from "@/lib/middleware/auth";
 import {
@@ -26,7 +26,6 @@ import { withAnalyticsScopes } from "@/lib/post-analytics/permissions";
 import { prisma } from "@/lib/prisma";
 import { decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
 import { enabledInboxScopes } from "@/lib/social/permissions";
-import { allowedPlatforms } from "@/lib/social-monitor";
 import { handleApiError, BadRequestError, ForbiddenError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 
@@ -72,8 +71,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             select: { platformAccountId: true },
           })
         : undefined;
-    const nativeId = nativeAccount?.platformAccountId;
-    const inboxScopes = enabledInboxScopes(platform, nativeId, await oauthMentionPlatforms(userId, session.user.id));
+    const engaged = await engagementPlatforms(userId, session.user.id);
+    const inboxScopes = enabledInboxScopes(
+      platform,
+      nativeAccount?.platformAccountId,
+      await engagedInboxPlatforms(userId, session.user.id),
+    );
     if (
       inboxAccountId &&
       (!(await hasPlatformFeature(session.user.id, "SOCIAL_INBOX", platform)) ||
@@ -103,6 +106,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     );
 
     if (requestedFacebookLogin || alreadyUsesFacebook) {
+      const engagement = engaged.includes("instagram");
+      if (inboxAccountId && alreadyUsesFacebook && !engagement)
+        throw new BadRequestError("Inbox permissions are unavailable for Instagram with Facebook Login.");
       if (
         (!allowsNewInstagramFacebookConnections() && !alreadyUsesFacebook) ||
         (inboxAccountId && !alreadyUsesFacebook)
@@ -122,9 +128,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         (await hasPlatformFeature(session.user.id, feature, "instagram")) &&
         (session.user.id === userId || (await hasPlatformFeature(userId, feature, "instagram")));
       const insights =
+        engagement &&
         withAnalyticsScopes("instagram", "").includes("instagram_business_manage_insights") &&
         (await eligible("POST_ANALYTICS"));
-      const comments = inboxScopes.includes("instagram_business_manage_comments") && (await eligible("SOCIAL_INBOX"));
+      const comments =
+        engagement && inboxScopes.includes("instagram_business_manage_comments") && (await eligible("SOCIAL_INBOX"));
       const shopping = alreadyUsesFacebook && request.nextUrl.searchParams.get("shopping") === "1";
       if (shopping) await requireInstagramAdvanced(session.user.id);
       const authorization = new URL(facebook.authUrl);
@@ -177,14 +185,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       }))
     )
       throw new BadRequestError("The connection to reconnect is unavailable.");
-    const monitorGrants = inbox && platform === "threads" ? await allowedPlatforms(userId, session.user.id) : [];
     const scopeWithAnalytics = analytics ? analyticsScope : config.scope;
     const scope = inbox
       ? [
           ...new Set([
             ...scopeWithAnalytics.split(/[\s,]+/u),
             ...inboxScopes,
-            ...(monitorGrants.includes("threads") ? ["threads_keyword_search"] : []),
+            ...(platform === "threads" && engaged.includes("threads") ? ["threads_keyword_search"] : []),
           ]),
         ].join(config.scope.includes(",") ? "," : " ")
       : scopeWithAnalytics;

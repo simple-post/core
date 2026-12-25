@@ -1,5 +1,6 @@
 import { useId, useState, type Ref } from "react";
 
+import { Feature } from "@prisma/client";
 import { X } from "lucide-react";
 
 import { MediaUpload, type MediaUploadHandle } from "@/components/media-upload";
@@ -7,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MediaAddStripLabel, mediaAddStripClassName } from "@/components/visual/media-add-strip";
+import { useFeatures } from "@/hooks/use-features";
 import { useUiTranslation } from "@/lib/i18n/client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { cn } from "@/lib/utils";
@@ -19,6 +21,7 @@ export function EditorMedia({
   onImport,
   upload,
   onUploadingChange,
+  allowPdf = false,
 }: {
   media: MediaFile[];
   uploadRef?: Ref<MediaUploadHandle>;
@@ -26,10 +29,12 @@ export function EditorMedia({
   onImport: (url: string) => Promise<void>;
   upload?: (file: File) => Promise<MediaFile>;
   onUploadingChange?: (busy: boolean) => void;
+  allowPdf?: boolean;
 }) {
   const id = useId();
   const { t } = useUiTranslation();
   const { copy } = useUiCopy();
+  const pdfEnabled = useFeatures().hasFeature(Feature.BIGBANG);
   const [expanded, setExpanded] = useState(false);
   const [url, setUrl] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -58,6 +63,8 @@ export function EditorMedia({
           onMediaChange={onChange}
           storeFile={upload}
           onUploadingChange={onUploadingChange}
+          pdfEnabled={pdfEnabled}
+          allowPdf={allowPdf}
           compact
         />
       ) : (
@@ -101,7 +108,7 @@ export function EditorMedia({
         aria-controls={expanded ? id : undefined}
         disabled={uploading}
         onClick={() => setExpanded(!expanded)}>
-        {upload ? t("mediaUrl") : <MediaAddStripLabel uploading={uploading} />}
+        {upload ? t("mediaUrl") : <MediaAddStripLabel uploading={uploading} allowPdf={allowPdf} />}
       </button>
       {expanded && (
         <div id={id} className="space-y-2">

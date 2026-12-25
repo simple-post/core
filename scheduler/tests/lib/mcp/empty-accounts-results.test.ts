@@ -1,3 +1,4 @@
+jest.mock("@/lib/prisma", () => ({ prisma: { connectedAccount: { findMany: jest.fn(async () => []) } } }));
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { McpServer } from "@modelcontextprotocol/server";
 
@@ -113,20 +114,12 @@ it("guides an empty post listing to connect, but not a single-post lookup", asyn
   expect(single.content[0].text).not.toContain("Connect a social account");
 });
 
-it("labels published YouTube history as separate from app-only analytics", async () => {
-  jest.mocked(inspectPosts).mockResolvedValue({
-    ...noPosts,
-    status: "posted",
-    posts: [{ status: "posted", accounts: [{ platform: "youtube" }] }],
-    summary: { ...noPosts.summary, totalReturned: 1, postedCount: 1 },
-  } as never);
-
-  const result = await handler("inspect_posts")({ status: "posted" });
-  expect(result.structuredContent).toMatchObject({
-    youtubeAnalytics: { availability: "app_only", url: expect.stringContaining("/analytics?platform=youtube") },
-  });
-  expect(result.content[0].text).toContain("1 post");
-  expect(result.content[0].text).toContain("Chat agents can’t access YouTube analytics");
+it("stops a YouTube-only request before dispatch and explains the Google restriction", async () => {
+  jest.mocked(createPost).mockClear();
+  const result = await handler("create_post")({ message: "Hello", accountIds: ["youtube"], postingMode: "draft" });
+  expect(result.isError).toBe(true);
+  expect(result.content[0].text).toMatch(/Google.*signed-in web app.*MCP/);
+  expect(createPost).not.toHaveBeenCalled();
 });
 
 it("returns a terminal, non-retryable error with the link when posting without any account", async () => {

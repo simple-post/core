@@ -140,6 +140,7 @@ export function useNextSlots(params: NextSlotsParams, enabled = true) {
     workspaceId: params.workspaceId ?? "",
     excludePostId: params.excludePostId ?? "",
     after: params.after ?? "",
+    timeZone: params.timeZone ?? "",
   };
   return useQuery({
     queryKey: schedulingKeys.nextSlots(key),

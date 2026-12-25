@@ -9,6 +9,8 @@
  * when direct cross-origin fetches are blocked by bucket CORS.
  */
 
+import { configurePdfWorker } from "./pdf-worker";
+
 import type * as PdfJsModule from "pdfjs-dist";
 
 export interface RenderedPdfPage {
@@ -31,10 +33,8 @@ let pdfjsPromise: Promise<typeof PdfJsModule> | null = null;
 
 async function getPdfJs() {
   if (!pdfjsPromise) {
-    pdfjsPromise = import("pdfjs-dist").then((pdfjs) => {
-      if (pdfjs.GlobalWorkerOptions && !pdfjs.GlobalWorkerOptions.workerSrc) {
-        pdfjs.GlobalWorkerOptions.workerSrc = "/api/pdf-worker";
-      }
+    pdfjsPromise = import("pdfjs-dist").then(async (pdfjs) => {
+      await configurePdfWorker(pdfjs);
       return pdfjs;
     });
   }

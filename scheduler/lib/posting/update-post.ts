@@ -16,7 +16,7 @@ import { buildPublishedFirstCommentState, normalizeFirstCommentSettings } from "
 import { serverMessage } from "@/lib/i18n/server";
 import { joinedValidationMessages } from "@/lib/i18n/validation-display";
 import { resolveCampaignUtm } from "@/lib/link-utm/access";
-import { tagPostContent } from "@/lib/link-utm/apply";
+import { keepFittedMedia, tagPostContent } from "@/lib/link-utm/apply";
 import { ingestPostMedia } from "@/lib/media-ingestion";
 import { postToAccounts, getPostingSummary } from "@/lib/posting";
 import type { PostingResultCallback } from "@/lib/posting";
@@ -334,6 +334,7 @@ export async function executePostUpdate(
     thread: tagged.thread,
     firstComment: firstCommentSettings,
   });
+  if (validated.imageFit) keepFittedMedia(validated, tagged);
 
   if (validation.accounts.length !== validated.accountIds.length) {
     throw new BadRequestError(serverMessage("One or more accounts were not found"));

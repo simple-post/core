@@ -2,14 +2,13 @@
 
 import { useState } from "react";
 
-import { format } from "date-fns";
-
 import { useFeatures } from "@/hooks/use-features";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { repeatPlan, type RepeatRule, type StoredRepeatRule } from "@/lib/posting/repeat-dates";
 import { parseLocalScheduledDateTime } from "@/lib/validations/scheduled-time";
 
-function invalidRule(rule: RepeatRule | null, first: Date | null) {
+/** `first` is the first calendar day of the series, or null while no valid time is chosen. */
+function invalidRule(rule: RepeatRule | null, first: string | null) {
   return (
     !!rule &&
     (!Number.isInteger(rule.interval) ||
@@ -17,21 +16,37 @@ function invalidRule(rule: RepeatRule | null, first: Date | null) {
       rule.interval > 365 ||
       (rule.until === undefined
         ? rule.count !== null && (!Number.isInteger(rule.count) || rule.count < 1)
-        : !rule.until || (!!first && rule.until < format(first, "yyyy-MM-dd"))))
+        : !rule.until || (!!first && rule.until < first)))
   );
 }
 
 export function useRepeatSchedule(previous?: StoredRepeatRule | null) {
-  const enabled = useFeatures().hasFeature("BIGBANG");
   const [rule, setRule] = useState<RepeatRule | null>(previous ?? null);
+  return useRepeatRule({ rule, setRule, previous });
+}
+
+/** The repeat controls for a rule the caller stores, in the browser's timezone or an explicit one. */
+export function useRepeatRule({
+  rule,
+  setRule,
+  previous,
+  timeZone,
+}: {
+  rule: RepeatRule | null;
+  setRule: (rule: RepeatRule | null) => void;
+  previous?: StoredRepeatRule | null;
+  timeZone?: string;
+}) {
+  const enabled = useFeatures().hasFeature("BIGBANG");
   const { copy } = useUiCopy();
+  const firstDay = (date: string, time: string) => (parseLocalScheduledDateTime(date, time, timeZone) ? date : null);
   return {
-    invalid: (date: string, time: string) => enabled && invalidRule(rule, parseLocalScheduledDateTime(date, time)),
+    invalid: (date: string, time: string) => enabled && invalidRule(rule, firstDay(date, time)),
     picker: (date: string, time: string) =>
-      enabled ? <RepeatPicker first={parseLocalScheduledDateTime(date, time)} rule={rule} change={setRule} /> : null,
+      enabled ? <RepeatPicker first={firstDay(date, time)} rule={rule} change={setRule} /> : null,
     plan: (first: Date) => {
       try {
-        return repeatPlan(first, enabled ? rule : null, previous);
+        return repeatPlan(first, enabled ? rule : null, previous, timeZone);
       } catch {
         throw new Error(copy("Invalid dates."));
       }
@@ -40,27 +55,49 @@ export function useRepeatSchedule(previous?: StoredRepeatRule | null) {
   };
 }
 
+function repeatPreset({ unit, interval }: RepeatRule) {
+  if (unit === "weeks" && interval === 1) return "weekly";
+  if (unit === "months" && interval === 1) return "monthly";
+  return unit === "months" && interval === 3 ? "quarterly" : "custom";
+}
+
+/** The chosen rule in the picker's own words, for a confirmation. */
+export function RepeatSummary({ rule }: { rule: RepeatRule }) {
+  const { copy } = useUiCopy();
+  const preset = repeatPreset(rule);
+  const every =
+    preset === "weekly"
+      ? copy("Weekly")
+      : preset === "monthly"
+        ? copy("Monthly")
+        : preset === "quarterly"
+          ? copy("Every 3 months")
+          : `${copy("Every")} ${rule.interval} ${copy(rule.unit === "days" ? "Days" : rule.unit === "weeks" ? "Weeks" : "Months")}`;
+  const ends = rule.until
+    ? `${copy("Ends on")} ${rule.until}`
+    : rule.count === null
+      ? `${copy("Ends")}: ${copy("Never")}`
+      : `${copy("Ends after")} ${rule.count} ${copy("Posts")}`;
+  return (
+    <>
+      {copy("Repeat")} · {every} · {ends}
+    </>
+  );
+}
+
 function RepeatPicker({
   first,
   rule,
   change,
 }: {
-  first: Date | null;
+  first: string | null;
   rule: RepeatRule | null;
   change: (rule: RepeatRule | null) => void;
 }) {
   const { copy } = useUiCopy();
 
   const style = "rounded-md border bg-background px-2 py-1.5 text-sm";
-  const preset = rule
-    ? rule.unit === "weeks" && rule.interval === 1
-      ? "weekly"
-      : rule.unit === "months" && rule.interval === 1
-        ? "monthly"
-        : rule.unit === "months" && rule.interval === 3
-          ? "quarterly"
-          : "custom"
-    : "none";
+  const preset = rule ? repeatPreset(rule) : "none";
   return (
     <div className="space-y-2 py-2 text-sm">
       <label className="flex items-center gap-3">
@@ -145,7 +182,7 @@ function RepeatPicker({
                 aria-label={copy("End date")}
                 type="date"
                 required
-                min={first ? format(first, "yyyy-MM-dd") : undefined}
+                min={first ?? undefined}
                 value={rule.until}
                 onChange={(e) => change({ ...rule, until: e.target.value })}
               />

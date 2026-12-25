@@ -48,12 +48,17 @@ export function remainingRule(rule: StoredRepeatRule): StoredRepeatRule {
 
 // Small finite schedules keep their independently editable calendar entries.
 // Longer schedules advance after publication instead of bulk inserting them.
-export function repeatPlan(first: Date, rule: RepeatRule | null, previous?: StoredRepeatRule | null) {
+export function repeatPlan(
+  first: Date,
+  rule: RepeatRule | null,
+  previous?: StoredRepeatRule | null,
+  timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+) {
   if (!rule) return { repeatRule: null };
   const saved = repeatRuleSchema.parse({
     ...rule,
-    timeZone: previous?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
-    anchorDay: previous?.anchorDay ?? first.getDate(),
+    timeZone: previous?.timeZone ?? timeZone,
+    anchorDay: previous?.anchorDay ?? zonedPartsForInstant(first, timeZone).day,
   });
   if (rule.until && rule.until < formatCalendarDate(zonedPartsForInstant(first, saved.timeZone)))
     throw new RangeError("Invalid dates.");

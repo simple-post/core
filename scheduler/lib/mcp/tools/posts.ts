@@ -29,7 +29,7 @@ import type { AuthoredMessage } from "@/lib/i18n/server";
 import { authoredError, canonicalMessage, serverMessage, serverT } from "@/lib/i18n/server";
 import { validationMessage, joinedValidationMessages } from "@/lib/i18n/validation-display";
 import { resolveCampaignUtm } from "@/lib/link-utm/access";
-import { tagPostContent } from "@/lib/link-utm/apply";
+import { keepFittedMedia, tagPostContent } from "@/lib/link-utm/apply";
 import { LINK_UTM_DESCRIPTION, LinkUtmSchema, type LinkUtm } from "@/lib/link-utm/schema";
 import { getConnectAccountsUrl } from "@/lib/mcp/connect-guidance";
 import { McpToolError } from "@/lib/mcp/tool-errors";
@@ -1402,6 +1402,7 @@ export async function updateScheduledPost(
     thread: tagged.thread,
     firstComment: firstCommentSettings,
   });
+  if (input.imageFit) keepFittedMedia({ thread: threadForValidation, accountOverrides }, tagged);
 
   if (validation.accounts.length !== accountIds.length) {
     throw missingAccountsError(
@@ -1790,6 +1791,7 @@ export async function createPost(
     thread: tagged.thread,
     firstComment: firstCommentSettings,
   });
+  if (input.imageFit) keepFittedMedia({ thread: threadForPersistence, accountOverrides }, tagged);
 
   if (validation.accounts.length !== input.accountIds.length) {
     throw missingAccountsError(

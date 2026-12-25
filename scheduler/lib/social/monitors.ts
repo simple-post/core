@@ -11,15 +11,20 @@ import { z } from "zod";
 
 import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
+import { engagementAccountWhere, requireEngagement } from "@/lib/engagement";
 import { platformGrantWhere, scopedFeaturePlatforms } from "@/lib/feature-platforms";
 import { usersWithFeature, requireSocialInbox } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
-import { allowedPlatforms } from "@/lib/social-monitor";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/errors";
 import type { ConnectedAccount } from "@/types";
 
 import { definitelyFailed, refreshedAccount, socialAccount } from "./activity";
+
+const SCHEDULED_PLATFORMS = ["instagram", "threads", "bluesky", "youtube", "forem"];
+/** Searches on X are billed, so they only run when a person confirms them. */
+export const SEARCH_PLATFORMS = [...SCHEDULED_PLATFORMS, "x", "twitter"];
+
 function queryFor(platform: string, query: string) {
   try {
     return socialSearchQuery(platform, query);
@@ -47,10 +52,11 @@ function paid(platform: string) {
   return ["x", "twitter"].includes(platform);
 }
 async function allowedAccounts({ userId, workspaceId, actorId, external }: Scope) {
+  const engaged = await requireEngagement(userId, actorId);
+  const grants = engaged.filter((platform) => SEARCH_PLATFORMS.includes(platform));
   await requireSocialInbox(userId);
   if (userId !== actorId) await requireSocialInbox(actorId);
   const platforms = await scopedFeaturePlatforms("SOCIAL_INBOX", actorId, userId);
-  const grants = await allowedPlatforms(userId, actorId);
   return prisma.connectedAccount.findMany({
     where: {
       userId,
@@ -290,15 +296,7 @@ export async function refreshMonitors() {
         AND: [
           { OR: platformGrantWhere("SOCIAL_INBOX") },
           { OR: [{ workspaceId: null }, { user: usersWithFeature(Feature.TEAM_WORKSPACES) }] },
-          {
-            OR: [
-              { platform: "instagram", user: usersWithFeature(Feature.SOCIAL_MONITOR_INSTAGRAM) },
-              { platform: "threads", user: usersWithFeature(Feature.SOCIAL_MONITOR_THREADS) },
-              { platform: "bluesky", user: usersWithFeature(Feature.SOCIAL_MONITOR_BLUESKY) },
-              { platform: "youtube", user: usersWithFeature(Feature.SOCIAL_MONITOR_YOUTUBE) },
-              { platform: "forem", user: usersWithFeature(Feature.SOCIAL_MONITOR_FOREM) },
-            ],
-          },
+          { platform: { in: SCHEDULED_PLATFORMS }, ...engagementAccountWhere() },
         ],
       },
     },

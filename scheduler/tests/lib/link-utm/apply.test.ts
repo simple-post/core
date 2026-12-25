@@ -1,4 +1,4 @@
-import { applyLinkUtm, tagPostContent } from "@/lib/link-utm/apply";
+import { applyLinkUtm, keepFittedMedia, tagPostContent } from "@/lib/link-utm/apply";
 import { normalizeLinkUtm } from "@/lib/link-utm/schema";
 
 const campaign = { source: "newsletter", medium: "social", campaign: "spring" };
@@ -57,6 +57,43 @@ describe("tagPostContent", () => {
     expect(tagged.thread?.[0].media).toBe(media);
     expect(tagged.accountOverrides?.bluesky.message).toContain("example.com/sky?");
     expect(tagged.accountOverrides?.bluesky.thread?.[0].message).toContain("example.com/more?");
+  });
+});
+
+describe("keepFittedMedia", () => {
+  it("keeps the original text and takes the media fitted in the tagged copy", () => {
+    const image = (url: string) => [{ url }];
+    const content = {
+      message: "Root",
+      thread: [{ message: "https://example.com/next", media: image("thread.png") }],
+      accountOverrides: {
+        a: {
+          message: "https://example.com/a",
+          media: image("override.png"),
+          thread: [{ message: "https://example.com/more", media: image("nested.png") }],
+        },
+      },
+    };
+    const tagged = tagPostContent(content, campaign);
+    // Fitting replaces media on the object it was given.
+    tagged.thread[0].media = image("thread.jpg");
+    tagged.accountOverrides.a.media = image("override.jpg");
+    tagged.accountOverrides.a.thread[0].media = image("nested.jpg");
+    expect(content.thread[0].media).toEqual(image("thread.png"));
+
+    keepFittedMedia(content, tagged);
+
+    expect(content).toEqual({
+      message: "Root",
+      thread: [{ message: "https://example.com/next", media: image("thread.jpg") }],
+      accountOverrides: {
+        a: {
+          message: "https://example.com/a",
+          media: image("override.jpg"),
+          thread: [{ message: "https://example.com/more", media: image("nested.jpg") }],
+        },
+      },
+    });
   });
 });
 

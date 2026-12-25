@@ -72,19 +72,6 @@ function mapMediaFilesToSdk(mediaFiles: MediaFile[]): Media[] {
   });
 }
 
-function applyYouTubeDefaults(media: Media[], message: string, platform: string): Media[] {
-  return media.map((m) => {
-    if (m.type === "video" && platform === "youtube" && !m.title) {
-      return {
-        ...m,
-        title: message.trim() || "Untitled Video",
-        description: message.trim() || undefined,
-      };
-    }
-    return m;
-  });
-}
-
 function mergeReplyOverlay(
   options: ReturnType<typeof buildPostOptions>,
   overlay: ReturnType<typeof buildReplyOverlay>
@@ -105,10 +92,9 @@ async function postToAccountWithPreparedMedia(
 ): Promise<PostingResult> {
   try {
     const options = buildPostOptions(account, accountOptions);
-    const processedMedia = applyYouTubeDefaults(preparedMedia, message, account.platform);
 
     const postData: Post = {
-      content: { text: message, media: processedMedia.length > 0 ? processedMedia : undefined },
+      content: { text: message, media: preparedMedia.length > 0 ? preparedMedia : undefined },
       platforms: [account.platform],
       options,
     };
@@ -137,7 +123,7 @@ async function postToAccountWithPreparedMedia(
         generatePostUrl(account.platform, result.id, {
           username: account.username,
           platformAccountId: account.platformAccountId,
-          mediaType: processedMedia[0]?.type,
+          mediaType: preparedMedia[0]?.type,
           publishMode: options?.tiktok?.publishMode,
         });
       return {
@@ -202,10 +188,9 @@ async function postSegmentsToAccount(
       const baseOptions = buildPostOptions(account, accountOptions);
       const overlay = buildReplyOverlay(account.platform, chain);
       const options = mergeReplyOverlay(baseOptions, overlay);
-      const processedMedia = applyYouTubeDefaults(preparedMedia, segment.message, account.platform);
 
       const postData: Post = {
-        content: { text: segment.message, media: processedMedia.length > 0 ? processedMedia : undefined },
+        content: { text: segment.message, media: preparedMedia.length > 0 ? preparedMedia : undefined },
         platforms: [account.platform],
         options,
       };
@@ -219,7 +204,7 @@ async function postSegmentsToAccount(
           generatePostUrl(account.platform, result.id, {
             username: account.username,
             platformAccountId: account.platformAccountId,
-            mediaType: processedMedia[0]?.type,
+            mediaType: preparedMedia[0]?.type,
             publishMode: options?.tiktok?.publishMode,
           });
         segmentResult = {

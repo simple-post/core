@@ -23,12 +23,14 @@ import {
   workspaceSettingsCommandSchema,
 } from "@/lib/workspaces/contracts";
 import { fileRange, readFile, saveFile } from "@/lib/workspaces/files";
+import { assertSupportedAccounts, youtubeTeamPost, youtubeUnsupported } from "@/lib/youtube/api-access";
 
 import { getAppBaseUrl, hasMcpScope } from "../config";
 import { registerMeasuredTool } from "../registration";
 import { TIKTOK_INTERACTION_GUIDANCE } from "../tiktok-interactions";
 import { mcpReconnectUrl, resolveMcpWorkspace } from "../workspace-scope";
-import { youtubeAnalyticsNotice, youtubeAnalyticsToolGuidance } from "../youtube-analytics";
+import { youtubeMcpHint } from "../youtube-access";
+import { youtubeAnalyticsToolGuidance } from "../youtube-analytics";
 
 import { listAccounts } from "./accounts";
 import { createUploadMediaSchema, resolveUploadSource } from "./media";
@@ -166,9 +168,7 @@ export function registerWorkspaceTools(
       return result({
         ...details,
         logo: includeLogo ? logo : undefined,
-        ...(details.accounts.some((account) => account.platform === "youtube") && {
-          youtubeAnalytics: youtubeAnalyticsNotice(workspaceId),
-        }),
+
         files: details.files.map((file) => ({ ...file, url: fileUrl(workspaceId, file.id) })),
       });
     },
@@ -227,9 +227,35 @@ export function registerWorkspaceTools(
     z.object({ ...workspace, command: workspacePostCommandSchema }),
     { write: true, destructive: true, external: true },
     async ({ workspaceId, command }) => {
+      const ids = [
+        ...("postId" in command ? [command.postId] : []),
+        ...("quotePostId" in command && command.quotePostId ? [command.quotePostId] : []),
+      ];
+      if (
+        ids.length > 0 &&
+        (await prisma.teamPost.findFirst({
+          where: {
+            workspaceId,
+            workspace: { members: { some: { userId: actor.id } } },
+            id: { in: ids },
+            ...youtubeTeamPost,
+          },
+          select: { id: true },
+        }))
+      )
+        youtubeUnsupported();
+      let skipped = false;
+      if ("variants" in command) {
+        const variants = command.variants.filter((v) => v.platform !== "youtube");
+        if (variants.length === 0) youtubeUnsupported();
+        skipped = variants.length !== command.variants.length;
+        command.variants = variants;
+        // The workspace service verifies each account against its declared platform under lock.
+      }
       const receipt = await applyWorkspaceCommand(actor, workspaceId, command);
       return result({
         ...receipt,
+        ...(skipped && { notice: youtubeMcpHint }),
         workspaceId,
         action: command.action,
         postId: "postId" in command ? command.postId : receipt.id,
@@ -267,6 +293,7 @@ export function registerWorkspaceTools(
     { write: true, destructive: true },
     async ({ workspaceId, accountId }) => {
       const scope = await resolveMcpWorkspace(context, workspaceId, true);
+      await assertSupportedAccounts(scope.userId, [accountId]);
       await disconnectAccount(scope.userId, workspaceId, accountId);
       return result({ disconnected: true, workspaceId, accountId });
     },

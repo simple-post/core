@@ -18,6 +18,7 @@ the Scheduler, MCP server, and self-hosted HTTP server.
 
 ### Changed
 
+- The composer's account picker uses small tiles of one size, so more accounts fit in a row and the last row no longer stretches. The platform shows as the avatar's badge, and hovering a tile shows the platform and full account name.
 - TikTok joins X, Bluesky and Pinterest in the platforms that Analytics covers by default. Accounts with an explicit platform list keep that list, and TikTok accounts connected earlier need to reconnect to share their metrics.
 - Inbox finds activity on older posts sooner. Automatic checks alternate between the newest five posts and earlier posts from the last 30 days, except on X, where reads are billed. A manual check covers up to ten posts per account, or five on X, and reports what it found. X replies are read before quotes. `POST /api/v1/social/inbox/refresh` and `refresh_inbox` return `newItems` for manual checks.
 - Sign-in and verification OTP emails now put the code after a colon in the subject, keep it as one contiguous digit run in HTML, pair it with the word “code”, and spell out the expiry without digits so Gmail is more likely to show a Copy code card.
@@ -26,6 +27,7 @@ the Scheduler, MCP server, and self-hosted HTTP server.
 
 ### Fixed
 
+- LinkedIn PDF posts and quotes escape the characters that LinkedIn’s Posts API reserves, such as parentheses, asterisks and underscores, so the text is sent as you typed it. Hashtags stay clickable.
 - Billing shows that a plan ends with the current period after a customer cancels in the Stripe portal under flexible billing, and the cancellation is counted in the funnel.
 - Telegram text posts without a `parseMode` send a literal `&`, `<` or `>` as typed instead of failing validation and blocking every selected network. Telegram's HTML tags still work, and an explicit `parseMode` is still checked strictly.
 - Telegram posts to public channels and supergroups return a post link when the account was connected by its numeric chat ID.

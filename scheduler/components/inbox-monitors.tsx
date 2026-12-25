@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { getPlatformName } from "@/components/visual/platforms";
 import { workspaceHref } from "@/components/workspaces/workspace-href";
+import { useFeatures } from "@/hooks/use-features";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 interface Data {
@@ -59,7 +60,10 @@ export function InboxMonitors({
   const [reply, setReply] = useState("");
   const [body, setBody] = useState("");
   const [notice, setNotice] = useState("");
+  const { hasFeature } = useFeatures();
   const feed = useQuery<Data>({
+    enabled: hasFeature("ENGAGEMENT_ADVANCED"),
+    retry: false,
     queryKey: ["social-monitors", viewerId, workspaceId],
     queryFn: async () => {
       const response = await fetch(url, { cache: "no-store" });

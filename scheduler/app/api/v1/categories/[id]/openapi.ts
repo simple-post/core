@@ -16,8 +16,7 @@ export default defineRoute({
       operationId: "updatePostCategory",
       tags: ["Posts"],
       summary: "Update a post category",
-      description:
-        "Requires the advanced scheduling feature; returns 403 otherwise. Renames, recolors or repositions a category.",
+      description: "Renames, recolors or repositions a category.",
       security: userAuthSecurity,
       requestParams: { path: z.object({ id: z.string() }) },
       requestBody: {
@@ -34,8 +33,7 @@ export default defineRoute({
       operationId: "deletePostCategory",
       tags: ["Posts"],
       summary: "Delete a post category",
-      description:
-        "Requires the advanced scheduling feature; returns 403 otherwise. Posts in the category become uncategorized and the category's posting slots are removed.",
+      description: "Posts in the category become uncategorized and the category's posting slots are removed.",
       security: userAuthSecurity,
       requestParams: { path: z.object({ id: z.string() }) },
       responses: {

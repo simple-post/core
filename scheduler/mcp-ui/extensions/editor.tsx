@@ -1,23 +1,42 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { Feature } from "@prisma/client";
 import { canFitImageIssue } from "@simple-post/sdk/image-fit";
-import { isRepostCapablePlatform } from "@simple-post/sdk/platform-names";
+import { isFirstCommentCapablePlatform } from "@simple-post/sdk/platform-names";
 import { MAX_THREAD_SEGMENTS } from "@simple-post/sdk/validation";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Film, Settings } from "lucide-react";
 
+import { tagPostContent } from "@/lib/link-utm/apply";
+import { normalizeLinkUtm } from "@/lib/link-utm/schema";
 import { getMainFieldCharCounterState, getMaxTextLength } from "@/lib/message-length-ui";
 import { localDateTime, scheduledInstant } from "@/lib/posting/local-date-time";
+import { longestThreadLength } from "@/lib/posting/thread-length";
 import { platformsMissingQuoteSource } from "@/lib/quote/targets";
+import {
+  canStaggerPlatforms,
+  resolveScheduleTimes,
+  staggeredScheduleErrors,
+} from "@/lib/scheduling/per-platform-times";
 import { hasImageContent } from "@/lib/validation/image-content";
 import { validatePostContent } from "@/lib/validation/post-content-validation";
 
 import { AccountRowPicker } from "../../components/account-row-picker";
+import {
+  TrialExpiryScheduleWarningNotice,
+  TrialLimitNotice,
+  useTrialPostAllowance,
+} from "../../components/billing/trial-post-allowance";
+import { ComposerPlatformOptions } from "../../components/composer-platform-options";
 import { HelpLink } from "../../components/help-link";
 import { ImageFitReview } from "../../components/image-fit-review";
 import { getClipboardImageFiles, type MediaUploadHandle } from "../../components/media-upload";
+import { DEFAULT_DRAFT } from "../../components/post-draft-context";
 import { QuotePostCard } from "../../components/quote-post-card";
+import { RepeatSummary, useRepeatRule } from "../../components/repeat-picker";
 import { SchedulePickerView } from "../../components/schedule-picker-view";
+import { BigBangSchedulePicker } from "../../components/scheduling/bigbang-schedule-picker";
+import { CategoryPicker } from "../../components/scheduling/category-picker";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
@@ -28,7 +47,6 @@ import {
   DialogTitle,
 } from "../../components/ui/dialog";
 import { UiCopy } from "../../components/ui-copy";
-import { ComposerRepost } from "../../components/visual/composer-repost";
 import { ComposerValidation } from "../../components/visual/composer-validation";
 import { getAccountDisplayName } from "../../components/visual/platforms";
 import { ComposerDestinationNotice, ComposerHeading, PostComposer } from "../../components/visual/post-composer";
@@ -37,15 +55,20 @@ import { RemoteTikTokCreatorRow, TikTokSettingsView } from "../../components/vis
 import { AccountOptionsView, type PinterestBoard } from "../../features/platform-options/account-options-view";
 import { VideoPlacement } from "../../features/platform-options/video-placement";
 import { PlatformPostPreview } from "../../features/platform-preview/platform-post-preview";
+import { useFeatures } from "../../hooks/use-features";
+import { useCategories } from "../../hooks/use-scheduling";
 import { useUiTranslation } from "../../lib/i18n/client";
 import { useUiCopy } from "../../lib/i18n/use-ui-copy";
 
 import { AccountIdentity, platformName } from "./account-identity";
 import { EditorMedia } from "./editor-media";
+import { useEditorScheduling } from "./editor-scheduling";
 import { askChat, attachSelection, callTool, hostFileUpload, keepEditorHint, restoreEditorHint } from "./host";
 
 import type { EditorContent, EditorData, Validation, WorkspaceData } from "./types";
+import type { SourceCopy } from "../../lib/i18n/source-copy";
 import type { MessageKey, MessageValues } from "../../lib/i18n/translate";
+import type { AdvancedEditorField } from "../../lib/mcp/extensions/contracts";
 import type { TikTokCreatorInfo } from "../../lib/tiktok/creator-info";
 import type { MediaFile, PostingMode, SocialPost, ThreadSegment } from "../../types";
 import type { App } from "@modelcontextprotocol/ext-apps";
@@ -74,6 +97,14 @@ const proposalFieldLabels: Record<string, MessageKey> = {
   plannedSchedule: "plannedPublishingTime",
   repost: "publishOptions",
 };
+/** The advanced fields use the web composer's own labels. Typed so a new field needs one. */
+const advancedFieldLabels = (copy: SourceCopy): Record<AdvancedEditorField, string> => ({
+  utm: copy("Campaign links"),
+  firstComment: copy("First comment"),
+  categoryId: copy("Category"),
+  repeat: copy("Repeat"),
+  platformTimes: copy("Different time per platform"),
+});
 type EditorNotice = string | { key: MessageKey; values?: MessageValues };
 class EditorNoticeError extends Error {
   constructor(readonly key: MessageKey) {
@@ -120,10 +151,6 @@ export function Editor({
   incoming,
   canValidate,
   canWrite,
-  imageFittingEnabled,
-  instagramPublishing = false,
-  instagramAdvanced = false,
-  videoEditorEnabled = false,
   startVideo = false,
   videoEditorUrl,
   settingsUrl,
@@ -140,10 +167,6 @@ export function Editor({
   incoming: Record<string, unknown> | null;
   canValidate: boolean;
   canWrite: boolean;
-  imageFittingEnabled: boolean;
-  instagramPublishing?: boolean;
-  instagramAdvanced?: boolean;
-  videoEditorEnabled?: boolean;
   startVideo?: boolean;
   videoEditorUrl: string;
   settingsUrl: string;
@@ -153,6 +176,11 @@ export function Editor({
 }) {
   const { t, locale } = useUiTranslation();
   const { copy } = useUiCopy();
+  const { hasFeature } = useFeatures();
+  const imageFittingEnabled = hasFeature(Feature.IMAGE_FITTING);
+  const videoEditorEnabled = hasFeature(Feature.VIDEO_EDITOR);
+  const bigBang = hasFeature(Feature.BIGBANG);
+  const instagramAdvanced = hasFeature(Feature.INSTAGRAM_ADVANCED);
   const hint = restoreEditorHint();
   const recoverLocal = hint?.sessionId === initial.sessionId && hint.content;
   const [content, setContent] = useState<EditorContent>(() => {
@@ -239,6 +267,7 @@ export function Editor({
     email: null,
     platformAccountId: platformName(account.platform),
     profilePicture: account.profilePicture ?? null,
+    scope: account.scope ?? null,
   }));
   const filesFromHost = hostFileUpload();
   async function uploadMedia(
@@ -296,14 +325,26 @@ export function Editor({
   const displayedMessage = override?.message ?? content.message;
   const displayedThread = override?.thread ?? content.thread;
   const displayedMedia = override?.media ?? content.media;
-  const localValidation = validatePostContent({ ...content, accounts: previewAccounts });
+  // Networks count the campaign parameters, so rules, counters and previews use the tagged text.
+  const tagged = tagPostContent(
+    { message: content.message, thread: content.thread, accountOverrides: content.accountOverrides },
+    bigBang ? normalizeLinkUtm(content.utm) : null,
+  );
+  const firstComment = content.firstComment ?? DEFAULT_DRAFT.firstComment;
+  const localValidation = validatePostContent({
+    ...tagged,
+    media: content.media,
+    accountOptions: content.accountOptions,
+    accounts: previewAccounts,
+    ...(bigBang && firstComment.enabled && { firstComment }),
+  });
   const currentValidation = validation ?? localValidation;
   const textRules = currentValidation.results.filter((result) =>
     activeAccount ? result.accountId === activeAccount : !content.accountOverrides[result.accountId]?.message,
   );
   const maxTextLength = getMaxTextLength(textRules, displayedMedia);
   const charCounter = getMainFieldCharCounterState({
-    message: displayedMessage,
+    message: (activeAccount ? tagged.accountOverrides[activeAccount]?.message : undefined) ?? tagged.message,
     maxTextLength,
     validationResults: textRules,
     requireXCommonContent: false,
@@ -383,6 +424,28 @@ export function Editor({
     if (next) change({ ...current, plannedSchedule: { localTime: next, timeZone } });
   }
 
+  const update = (patch: Partial<EditorContent>) => change({ ...liveContent.current, ...patch });
+  const scheduling = useEditorScheduling({
+    content,
+    update,
+    enabled: bigBang,
+    publishedAccountIds: session.publishedAccountIds,
+  });
+  const categories = useCategories(null, bigBang);
+  const repeat = useRepeatRule({
+    rule: content.repeat ?? null,
+    setRule: (rule) => update({ repeat: rule }),
+    timeZone,
+  });
+  const allowPdf =
+    bigBang &&
+    (selectedAccount ? [selectedAccount] : variants).every((account) => account.platform.toLowerCase() === "linkedin");
+  const trialAllowance = useTrialPostAllowance({
+    platforms: variants.map((account) => account.platform),
+    threadSegments: longestThreadLength(content.accountIds, content.thread, content.accountOverrides),
+    isDraft: postingMode === "draft",
+  });
+
   const quotePost = useQuery({
     queryKey: ["mcp-composer-quote", content.quotePostId],
     enabled: Boolean(content.quotePostId),
@@ -408,7 +471,7 @@ export function Editor({
   });
   const scheduleSlots = useQuery({
     queryKey: ["mcp-composer-slots", timeZone, session.postId],
-    enabled: postingMode === "schedule",
+    enabled: postingMode === "schedule" && !bigBang,
     queryFn: () =>
       callTool<{ hasConfiguredSlots: boolean; slots: Array<{ date: string; booked: boolean }> }>(
         app,
@@ -425,6 +488,24 @@ export function Editor({
       return { error: error instanceof Error ? error.message : String(error) };
     }
   }, [copy, localTime, postingMode, timeZone]);
+  const [scheduledDate = "", scheduledTime = ""] = localTime.split("T");
+  const scheduleTimes = {
+    accounts: previewAccounts,
+    perPlatform: scheduling.perPlatform,
+    platformTimes: scheduling.platformTimes,
+    scheduledDate,
+    scheduledTime,
+    lockedAccountIds: scheduling.lockedAccountIds,
+    timeZone,
+  };
+  const staggered =
+    bigBang && postingMode === "schedule" && scheduling.perPlatform && canStaggerPlatforms(previewAccounts);
+  const resolvedTimes = staggered ? resolveScheduleTimes(scheduleTimes) : undefined;
+  const accountTimes = resolvedTimes?.kind === "staggered" ? resolvedTimes.accountSchedules : undefined;
+  const scheduleReady =
+    Boolean(schedule?.date) &&
+    !(staggered && Object.keys(staggeredScheduleErrors(scheduleTimes)).length > 0) &&
+    !repeat.invalid(scheduledDate, scheduledTime);
   const canSubmit =
     !working &&
     !Object.values(uploadingMedia).some(Boolean) &&
@@ -434,14 +515,21 @@ export function Editor({
     content.accountIds.length > 0 &&
     (postingMode === "draft" ? !imageFittingEnabled || !hasFittingError : currentValidation.summary.isValid) &&
     (!tiktokConsentRequired || tiktokConsent) &&
-    (postingMode !== "schedule" || Boolean(schedule?.date));
+    !trialAllowance.blocked &&
+    (postingMode !== "schedule" || scheduleReady);
   const hasContent = Boolean(
     content.message.trim() ||
     content.media.length > 0 ||
     content.thread.length > 0 ||
     Object.keys(content.accountOverrides).length > 0 ||
     Object.keys(content.accountOptions).length > 0 ||
-    content.quotePostId,
+    content.quotePostId ||
+    content.utm ||
+    content.categoryId ||
+    content.repeat ||
+    content.platformTimes ||
+    firstComment.enabled ||
+    firstComment.text,
   );
 
   function closeEditor() {
@@ -646,7 +734,13 @@ export function Editor({
           sessionId: editor.sessionId,
           expectedRevision: editor.revision,
           mode,
-          ...(mode === "schedule" ? { scheduledLocal: localTime, timeZone } : {}),
+          ...(mode === "schedule"
+            ? {
+                scheduledLocal:
+                  resolvedTimes?.kind === "staggered" ? localDateTime(resolvedTimes.earliest, timeZone) : localTime,
+                timeZone,
+              }
+            : {}),
         },
       );
       liveSession.current = response.editor;
@@ -810,13 +904,22 @@ export function Editor({
                 </div>
               </div>
             ))}
+            {proposal.patch.firstComment ? (
+              <p>
+                <strong>{copy("First comment")}</strong> <bdi>{proposal.patch.firstComment.text}</bdi>
+              </p>
+            ) : null}
             {Object.keys(proposal.patch).some((key) => !["message", "accountOverrides"].includes(key)) ? (
               <p>
                 {t("proposalOtherChanges", {
                   fields: new Intl.ListFormat(locale).format(
-                    Object.keys(proposal.patch)
-                      .filter((key) => Object.hasOwn(proposalFieldLabels, key))
-                      .map((key) => t(proposalFieldLabels[key])),
+                    Object.keys(proposal.patch).flatMap((key) =>
+                      Object.hasOwn(proposalFieldLabels, key)
+                        ? [t(proposalFieldLabels[key])]
+                        : Object.hasOwn(advancedFieldLabels(copy), key)
+                          ? [advancedFieldLabels(copy)[key as AdvancedEditorField]]
+                          : [],
+                    ),
                   ),
                 })}
               </p>
@@ -862,6 +965,13 @@ export function Editor({
             accountOverrides: {},
             accountOptions: {},
             quotePostId: null,
+            ...(bigBang && {
+              utm: null,
+              firstComment: DEFAULT_DRAFT.firstComment,
+              categoryId: null,
+              repeat: null,
+              platformTimes: null,
+            }),
           });
           deselectedOverrides.current = {};
         }}
@@ -993,6 +1103,7 @@ export function Editor({
                   onImport={(url) => importMedia(url)}
                   upload={uploadFile}
                   onUploadingChange={(busy) => reportUpload("base", busy)}
+                  allowPdf={allowPdf}
                   onChange={(media) => changeVariant({ media })}
                 />
               }
@@ -1001,7 +1112,7 @@ export function Editor({
                 onAdd: () => changeVariant({ thread: [...displayedThread, { message: "" }] }),
                 onRemove: (index) => changeVariant({ thread: displayedThread.filter((_, i) => i !== index) }),
                 onMessageChange: (index, message) => updateThreadSegment(index, { message }),
-                maxThreadSegments: MAX_THREAD_SEGMENTS + 1,
+                maxThreadSegments: trialAllowance.maxThreadSegments ?? MAX_THREAD_SEGMENTS + 1,
                 onPaste: (index, event) => pasteImages(event, threadUploads.current[index]),
                 renderMedia: (index) => (
                   <EditorMedia
@@ -1032,7 +1143,7 @@ export function Editor({
                 loadTikTokCreator={loadCreatorInfo}
                 allowThumbnailUpload={!!uploadFile}
                 instagramAdvanced={instagramAdvanced}
-                instagramPublishing={instagramPublishing}
+                instagramPublishing={bigBang}
                 storeThumbnail={
                   uploadFile
                     ? async (file) => {
@@ -1046,38 +1157,67 @@ export function Editor({
           </fieldset>
         }
         mediaOptions={
-          <VideoPlacement
-            accounts={previewAccounts}
-            media={content.media}
-            overrides={content.accountOverrides}
-            options={content.accountOptions}
-            onChange={(accountOptions) => change({ ...liveContent.current, accountOptions })}
-            disabled={working || !statusEditable}
-            instagramPublishing={instagramPublishing}
-          />
+          <>
+            <VideoPlacement
+              accounts={previewAccounts}
+              media={content.media}
+              overrides={content.accountOverrides}
+              options={content.accountOptions}
+              onChange={(accountOptions) => update({ accountOptions })}
+              disabled={working || !statusEditable}
+              instagramPublishing={bigBang}
+            />
+            {scheduling.enabled && (
+              <CategoryPicker
+                value={scheduling.categoryId}
+                onChange={scheduling.setCategoryId}
+                disabled={working || !statusEditable}
+              />
+            )}
+          </>
         }
         schedule={
           <div className="space-y-2">
             <HelpLink path="/scheduling#timezones" onOpen={(url) => void app.openLink({ url })}>
               {copy("Scheduling and timezone help")}
             </HelpLink>
-            <SchedulePickerView
-              timeZone={timeZone}
-              upcomingSlots={slotData.map((slot) => new Date(slot.date))}
-              filledSlotKeys={
-                new Set(
-                  slotData.filter((slot) => slot.booked).map((slot) => localDateTime(new Date(slot.date), timeZone)),
-                )
-              }
-              slotsLoading={scheduleSlots.isPending || scheduleSlots.isError}
-              hasConfiguredSlots={scheduleSlots.data?.hasConfiguredSlots ?? false}
-              settingsHref={settingsUrl}
-              onSelectSlot={(localTime) => change({ ...liveContent.current, plannedSchedule: { localTime, timeZone } })}
-              scheduledDate={localTime.split("T")[0]}
-              scheduledTime={localTime.split("T")[1] ?? ""}
-              onScheduledDateChange={(date) => updateSchedule("date", date)}
-              onScheduledTimeChange={(time) => updateSchedule("time", time)}
-            />
+            {scheduling.enabled ? (
+              <fieldset disabled={working || !statusEditable} className="min-w-0">
+                <BigBangSchedulePicker
+                  after={quotePost.data?.status === "scheduled" ? quotePost.data.scheduledFor : null}
+                  scheduledDate={scheduledDate}
+                  scheduledTime={scheduledTime}
+                  onScheduledDateChange={(date) => updateSchedule("date", date)}
+                  onScheduledTimeChange={(time) => updateSchedule("time", time)}
+                  accounts={previewAccounts}
+                  scheduling={scheduling}
+                  excludePostId={session.postId ?? undefined}
+                  timeZone={timeZone}
+                />
+                {repeat.picker(scheduledDate, scheduledTime)}
+              </fieldset>
+            ) : (
+              <SchedulePickerView
+                timeZone={timeZone}
+                upcomingSlots={slotData.map((slot) => new Date(slot.date))}
+                filledSlotKeys={
+                  new Set(
+                    slotData.filter((slot) => slot.booked).map((slot) => localDateTime(new Date(slot.date), timeZone)),
+                  )
+                }
+                slotsLoading={scheduleSlots.isPending || scheduleSlots.isError}
+                hasConfiguredSlots={scheduleSlots.data?.hasConfiguredSlots ?? false}
+                settingsHref={settingsUrl}
+                onSelectSlot={(localTime) =>
+                  change({ ...liveContent.current, plannedSchedule: { localTime, timeZone } })
+                }
+                scheduledDate={scheduledDate}
+                scheduledTime={scheduledTime}
+                onScheduledDateChange={(date) => updateSchedule("date", date)}
+                onScheduledTimeChange={(time) => updateSchedule("time", time)}
+              />
+            )}
+            <TrialExpiryScheduleWarningNotice scheduledFor={schedule?.date ?? null} />
             {schedule?.error && (
               <p role="alert" className="text-sm text-destructive">
                 {schedule.error}
@@ -1087,28 +1227,31 @@ export function Editor({
         }
         platformOptions={
           <>
-            {content.repost && variants.some((account) => isRepostCapablePlatform(account.platform)) && (
-              <fieldset disabled={working || !statusEditable}>
-                <ComposerRepost
-                  settings={content.repost}
-                  onChange={(repost) => change({ ...liveContent.current, repost })}
-                />
-              </fieldset>
-            )}
-            <fieldset disabled={working || !statusEditable} className="min-w-0">
-              <TikTokSettingsView
-                accounts={tikTokAccounts}
+            <fieldset disabled={working || !statusEditable} className="min-w-0 space-y-4">
+              <ComposerPlatformOptions
+                accounts={previewAccounts}
                 accountOptions={content.accountOptions}
-                onAccountOptionsChange={(accountOptions) => change({ ...liveContent.current, accountOptions })}
-                renderCreatorRow={(row) => <RemoteTikTokCreatorRow {...row} loadCreatorInfo={loadCreatorInfo} />}
-                consent={
-                  tiktokConsentRequired
-                    ? {
-                        id: "sp-tiktok-consent",
-                        checked: tiktokConsent,
-                        onCheckedChange: setTikTokConsent,
-                      }
-                    : undefined
+                linkUtm={bigBang ? { value: content.utm ?? null, onChange: (utm) => update({ utm }) } : undefined}
+                firstComment={
+                  bigBang ? { value: firstComment, onChange: (value) => update({ firstComment: value }) } : undefined
+                }
+                repost={content.repost && { value: content.repost, onChange: (repost) => update({ repost }) }}
+                tiktok={
+                  <TikTokSettingsView
+                    accounts={tikTokAccounts}
+                    accountOptions={content.accountOptions}
+                    onAccountOptionsChange={(accountOptions) => update({ accountOptions })}
+                    renderCreatorRow={(row) => <RemoteTikTokCreatorRow {...row} loadCreatorInfo={loadCreatorInfo} />}
+                    consent={
+                      tiktokConsentRequired
+                        ? {
+                            id: "sp-tiktok-consent",
+                            checked: tiktokConsent,
+                            onCheckedChange: setTikTokConsent,
+                          }
+                        : undefined
+                    }
+                  />
                 }
               />
             </fieldset>
@@ -1190,6 +1333,7 @@ export function Editor({
         feedback={
           <>
             {content.accountIds.length === 0 && <ComposerDestinationNotice />}
+            <TrialLimitNotice allowance={trialAllowance} />
             {hasContent && content.accountIds.length > 0 && (
               <ComposerValidation
                 errors={
@@ -1216,12 +1360,14 @@ export function Editor({
         preview={
           <PlatformPostPreview
             selectedAccounts={previewAccounts}
-            message={content.message}
+            message={tagged.message}
             media={content.media}
             accountOptions={content.accountOptions}
-            accountOverrides={content.accountOverrides}
-            thread={content.thread}
+            accountOverrides={tagged.accountOverrides}
+            thread={tagged.thread}
             previewDate={schedule?.date}
+            accountSchedules={accountTimes}
+            pdfPreviewEnabled={bigBang}
             byAccount
             activeAccountId={activeAccount ?? undefined}
             onAccountChange={(id) => {
@@ -1313,6 +1459,21 @@ export function Editor({
                 })}
               </DialogDescription>
             </DialogHeader>
+            {bigBang && (
+              <ReviewExtras
+                accounts={variants}
+                accountTimes={review === "schedule" ? accountTimes : undefined}
+                category={categories.data?.find((category) => category.id === content.categoryId)}
+                firstComment={
+                  firstComment.enabled &&
+                  previewAccounts.some((account) => isFirstCommentCapablePlatform(account.platform))
+                    ? firstComment.text
+                    : undefined
+                }
+                repeat={review === "schedule" ? content.repeat : undefined}
+                timeZone={timeZone}
+              />
+            )}
             <DialogFooter>
               <Button variant="outline" size="sm" disabled={working} onClick={() => setReview(null)}>
                 {t("keepEditing")}
@@ -1325,5 +1486,56 @@ export function Editor({
         )}
       </Dialog>
     </section>
+  );
+}
+
+/** What else confirming does, so nothing is published or repeated unseen. */
+function ReviewExtras({
+  accounts,
+  accountTimes,
+  category,
+  firstComment,
+  repeat,
+  timeZone,
+}: {
+  accounts: WorkspaceData["accounts"];
+  accountTimes?: { accountId: string; scheduledFor: string }[];
+  category?: { name: string; paused?: boolean };
+  firstComment?: string;
+  repeat?: EditorContent["repeat"];
+  timeZone: string;
+}) {
+  const { copy, locale } = useUiCopy();
+  const format = new Intl.DateTimeFormat(locale, { timeZone, dateStyle: "medium", timeStyle: "short" });
+  if (!accountTimes && !category?.paused && !firstComment && !repeat) return null;
+  return (
+    <ul className="space-y-1 text-sm">
+      {accountTimes?.map(({ accountId, scheduledFor }) => {
+        const account = accounts.find((item) => item.accountId === accountId);
+        return (
+          account && (
+            <li key={accountId}>
+              {platformName(account.platform)} · <bdi>{displayName(account)}</bdi> ·{" "}
+              {format.format(new Date(scheduledFor))}
+            </li>
+          )
+        );
+      })}
+      {category?.paused && (
+        <li>
+          {copy("Category")} · <bdi>{category.name}</bdi> · {copy("Paused")}
+        </li>
+      )}
+      {firstComment && (
+        <li>
+          {copy("First comment")} · <bdi className="whitespace-pre-line">{firstComment}</bdi>
+        </li>
+      )}
+      {repeat && (
+        <li>
+          <RepeatSummary rule={repeat} />
+        </li>
+      )}
+    </ul>
   );
 }

@@ -209,6 +209,11 @@ const CASES: Case[] = [
     args: () => ({ slots: [{ time: "09:00", weekdays: [0, 1, 2, 3, 4, 5, 6] }] }),
   },
   {
+    label: "save_posting_slot_scopes",
+    tool: "save_posting_slot_scopes",
+    args: () => ({ changes: [{ slots: [{ time: "09:00", weekdays: [1] }] }] }),
+  },
+  {
     label: "get_next_posting_slots",
     tool: "get_next_posting_slots",
     args: () => ({ accountIds: [X], categoryId: ids.category, ...accountTimeZone }),

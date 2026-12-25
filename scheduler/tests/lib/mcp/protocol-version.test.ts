@@ -59,6 +59,7 @@ jest.mock("@/lib/post-analytics/service", () => ({
 }));
 jest.mock("@/lib/prisma", () => ({
   prisma: {
+    teamPost: { findFirst: jest.fn() },
     teamMember: { findUnique: jest.fn() },
     userFeature: { findUnique: jest.fn() },
     connectedAccount: { findFirst: jest.fn() },
@@ -525,7 +526,11 @@ it("uses the authenticated actor for approvals and the scoped owner for Inbox an
   jest.mocked(sendSocialLike).mockResolvedValue({ liked: true, status: "sent" });
   const reply = { itemId: "item", body: "Thanks!", idempotencyKey: "reply-key-123", workspaceId: "team-a" };
   expect(await callTool("reply_to_inbox_item", reply)).toMatchObject({ structuredContent: { status: "sent" } });
-  expect(sendSocialReply).toHaveBeenCalledWith(actor.id, { ...reply, excludeYouTube: true });
+  expect(sendSocialReply).toHaveBeenCalledWith(actor.id, {
+    ...reply,
+    actorId: "signed-in-user",
+    excludeYouTube: true,
+  });
   expect(await callTool("like_inbox_item", { workspaceId: "team-a", itemId: "item" })).toMatchObject({
     structuredContent: { liked: true },
   });

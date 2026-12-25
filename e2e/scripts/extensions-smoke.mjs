@@ -54,6 +54,7 @@ const workspace = {
   canWrite: true,
   canValidate: true,
   imageFittingEnabled: false,
+  features: [],
   posts: { status: "drafts", posts: [], pagination: null },
   recovery: [],
   profileInitial: "E",
@@ -153,7 +154,7 @@ if (location.search.includes('localized-times')) {
 }
 const query=new URLSearchParams(location.search);
 const fitting=query.has('image-fitting');
-if(fitting) launch.imageFittingEnabled=true;
+if(fitting) { launch.imageFittingEnabled=true; launch.features.push('IMAGE_FITTING'); }
 const fittingIssue={platform:'instagram',severity:'error',code:'image_format_unsupported',message:'The image format is unsupported.'};
 
 const teamChoice={id:'launch-team',name:'Launch Studio',color:'#60a5fa'};
@@ -182,6 +183,7 @@ if(query.has('section-parity')){
  launch.analyticsEnabled=true;
  launch.inboxEnabled=true;
  launch.teamWorkspacesEnabled=true;
+ launch.features.push('POST_ANALYTICS','SOCIAL_INBOX','TEAM_WORKSPACES');
  launch.canCollaborate=!query.has('readonly');
  Object.assign(team,{...teamChoice,icon:'◉',description:'Editorial team',creatorId:'team-admin',
    member:{userId:'team-admin',role:'Admin',approver:true},
@@ -1162,6 +1164,9 @@ try {
   await expect(ui.getByRole("tab", { name: /Needs Review/ })).toBeVisible();
   await ui.getByRole("button", { name: "Create post", exact: true }).click();
   await ui.getByLabel("Message", { exact: true }).fill("Parity test draft");
+  // Like the web composer, a team draft needs a destination before it can be saved.
+  await expect(ui.getByRole("button", { name: "Save draft", exact: true })).toBeDisabled();
+  await ui.getByRole("button", { name: "LinkedIn: Launch Studio LinkedIn", exact: true }).click();
   await ui.getByLabel("Attach an existing file").selectOption("private-image");
   await expect
     .poll(() =>

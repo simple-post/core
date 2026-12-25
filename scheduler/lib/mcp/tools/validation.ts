@@ -63,7 +63,7 @@ export function createValidatePostSchema(includeDocuments = false) {
       .describe(MCP_ACCOUNT_OVERRIDES_DESCRIPTION),
     utm: LinkUtmSchema.optional().describe(LINK_UTM_DESCRIPTION),
     firstComment: FirstCommentSettingsSchema.optional().describe(
-      "Optional first comment to post automatically after publishing. Set enabled: true, text to the comment body, and delayMinutes to 0 for immediate posting or a positive number of minutes (up to 10080 / 7 days) to delay it. Supported with default permissions on X, Bluesky, Threads, LinkedIn, and Telegram, and on Facebook, Instagram, and YouTube when comment permissions are granted.",
+      "Optional first comment to post automatically after publishing. Set enabled: true, text to the comment body, and delayMinutes to 0 for immediate posting or a positive number of minutes (up to 10080 / 7 days) to delay it. Supported with default permissions on X, Bluesky, Threads, LinkedIn, and Telegram, and on Facebook and Instagram when comment permissions are granted.",
     ),
   });
 }

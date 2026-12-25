@@ -7,6 +7,7 @@ import { Check, Loader2, Zap } from "lucide-react";
 import { PlatformIconBadge } from "@/components/platform-icons";
 import { DateTimeField, ScheduleDateTimePicker } from "@/components/schedule-date-time-picker";
 import type { SchedulingState } from "@/components/scheduling/use-scheduling-state";
+import { useConfirm } from "@/components/ui/confirm";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { UiCopy } from "@/components/ui-copy";
@@ -16,7 +17,6 @@ import { workspaceHref } from "@/components/workspaces/workspace-href";
 import { useNextSlots } from "@/hooks/use-scheduling";
 import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
-import { slotOccurrenceKey } from "@/lib/posting-slots/occurrences";
 import {
   canStaggerPlatforms,
   distinctPlatforms,
@@ -29,6 +29,7 @@ import {
   unlockedAccounts,
   type ScheduleAccount,
 } from "@/lib/scheduling/per-platform-times";
+import { parseLocalScheduledDateTime } from "@/lib/validations/scheduled-time";
 
 /**
  * Schedule section for BIGBANG users: "next slot" computed on the server for
@@ -45,6 +46,7 @@ export function BigBangSchedulePicker({
   workspaceId = null,
   excludePostId,
   after,
+  timeZone,
 }: {
   after?: Date | null;
   scheduledDate: string;
@@ -57,8 +59,15 @@ export function BigBangSchedulePicker({
   workspaceId?: string | null;
   /** Post being edited, so its own time doesn't occupy a slot. */
   excludePostId?: string;
+  /** Zone the wall times are in. Defaults to the browser's. */
+  timeZone?: string;
 }) {
   const { copy, locale } = useUiCopy();
+  const confirm = useConfirm();
+  const instant = (wall: string) => {
+    const { date, time } = splitWallTime(wall);
+    return parseLocalScheduledDateTime(date, time, timeZone)?.getTime() ?? Number.NaN;
+  };
   // A team review has a single planned time. Only personal posts can stagger.
   const stagger = "perPlatform" in scheduling ? scheduling : undefined;
   const lockedAccountIds = stagger?.lockedAccountIds;
@@ -79,7 +88,7 @@ export function BigBangSchedulePicker({
   const staggering = stagger?.perPlatform && canStagger;
   const singleWall = joinWallTime(scheduledDate, scheduledTime);
   const times = effectivePlatformTimes(platforms, staggering ? stagger.platformTimes : {}, singleWall);
-  const errors = staggering ? platformTimeErrors(platforms, times, singleWall) : {};
+  const errors = staggering ? platformTimeErrors(platforms, times, singleWall, undefined, timeZone) : {};
 
   const request = {
     accountIds: accounts.map((account) => account.id),
@@ -87,25 +96,29 @@ export function BigBangSchedulePicker({
     workspaceId,
     excludePostId,
     after: after?.toISOString(),
+    timeZone,
   };
   const next = useNextSlots({ ...request, ...(!stagger && { sharedTime: true }) });
   const noShared = !stagger && accounts.length > 1 && next.data?.platforms.length === 0;
   const scope = JSON.stringify([workspaceId, scheduling.categoryId, [...request.accountIds].sort()]);
   const [appliedScope, setAppliedScope] = useState<string | null>(null);
-  const nextSchedule = useMemo(() => (next.data ? scheduleFromNextSlots(next.data.platforms) : null), [next.data]);
+  const nextSchedule = useMemo(
+    () => (next.data ? scheduleFromNextSlots(next.data.platforms, timeZone) : null),
+    [next.data, timeZone],
+  );
 
   const formatTime = (value: string) => {
-    const date = new Date(value);
+    const at = value.length === 16 ? instant(value) : Date.parse(value);
     // Keep an invalid local wall time visible instead of displaying the next hour.
-    if (value.length === 16 && Number.isFinite(date.getTime()) && slotOccurrenceKey(date) !== value)
-      return value.replace("T", " · ");
+    if (!Number.isFinite(at)) return value.replace("T", " · ");
     return new Intl.DateTimeFormat(locale, {
       weekday: "short",
       month: "short",
       day: "numeric",
       hour: "numeric",
       minute: "2-digit",
-    }).format(date);
+      timeZone,
+    }).format(at);
   };
   const nextSummary = (() => {
     const platformSlots = next.data?.platforms ?? [];
@@ -124,10 +137,13 @@ export function BigBangSchedulePicker({
     Object.entries(nextSchedule.platformTimes).every(([platform, wall]) => times[platform] === wall) &&
     Boolean(singleWall);
 
+  const replaceTimes = copy("This will replace the individual times for this post.");
   const applyNext = () => {
     if (!nextSchedule) return;
-    if (staggering && !nextIsSelected && !window.confirm(copy("This will replace the individual times for this post.")))
-      return;
+    if (staggering && !nextIsSelected) confirm(replaceTimes, () => takeNext(nextSchedule));
+    else takeNext(nextSchedule);
+  };
+  const takeNext = (nextSchedule: NonNullable<ReturnType<typeof scheduleFromNextSlots>>) => {
     setAppliedScope(scope);
     const { date, time } = splitWallTime(nextSchedule.earliest);
     stagger?.setPlatformTimes(nextSchedule.platformTimes);
@@ -137,16 +153,11 @@ export function BigBangSchedulePicker({
   };
 
   const setStaggering = (on: boolean) => {
-    if (
-      !on &&
-      new Set(Object.values(times)).size > 1 &&
-      !window.confirm(
-        copy("Use one time for all remaining destinations?") +
-          " " +
-          copy("This will replace the individual times for this post."),
-      )
-    )
-      return;
+    if (!on && new Set(Object.values(times)).size > 1)
+      confirm(copy("Use one time for all remaining destinations?") + " " + replaceTimes, () => applyStaggering(false));
+    else applyStaggering(on);
+  };
+  const applyStaggering = (on: boolean) => {
     setAppliedScope(null);
     stagger?.setPerPlatform(on);
     if (!on) return;
@@ -166,7 +177,7 @@ export function BigBangSchedulePicker({
     const updated = { ...times, [platform]: value };
     stagger?.setPlatformTimes(updated);
     // The single time follows the earliest platform, so validation and previews have one representative time.
-    const earliest = earliestWallTime(updated);
+    const earliest = earliestWallTime(updated, timeZone);
     if (earliest) {
       const { date, time } = splitWallTime(earliest);
       onScheduledDateChange(date);
@@ -179,7 +190,7 @@ export function BigBangSchedulePicker({
   return (
     <div className="space-y-3">
       <Label className="text-sm font-medium">
-        {copy("Schedule")} · {Intl.DateTimeFormat().resolvedOptions().timeZone}
+        {copy("Schedule")} · {timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone}
       </Label>
       {after && (
         <p role="status" className="text-sm text-amber-500">
@@ -251,6 +262,7 @@ export function BigBangSchedulePicker({
                 <span className="text-sm font-medium">{getPlatformName(platform)}</span>
               </div>
               <DateTimeField
+                timeZone={timeZone}
                 value={times[platform]}
                 onChange={(value) => setPlatformTime(platform, value)}
                 className="space-y-0"
@@ -266,6 +278,7 @@ export function BigBangSchedulePicker({
       ) : (
         <ScheduleDateTimePicker
           hideLabel
+          timeZone={timeZone}
           scheduledDate={scheduledDate}
           scheduledTime={scheduledTime}
           onScheduledDateChange={(value) => {
@@ -293,7 +306,7 @@ export function BigBangSchedulePicker({
           {platforms.map((platform) => {
             const wall = times[platform];
             const suggested = next.data?.platforms.find(
-              (row) => row.platform === platform && new Date(row.scheduledFor).getTime() === Date.parse(wall),
+              (row) => row.platform === platform && new Date(row.scheduledFor).getTime() === instant(wall),
             );
             const rule = suggested
               ? {
@@ -308,8 +321,8 @@ export function BigBangSchedulePicker({
                 <strong>
                   {getPlatformName(platform)} · <span className="font-normal text-muted-foreground">{rule}</span>
                 </strong>
-                {wall && Number.isFinite(Date.parse(wall)) ? formatTime(wall) : "—"}
-                {after && Date.parse(wall) <= after.getTime() && (
+                {wall ? formatTime(wall) : "—"}
+                {after && instant(wall) <= after.getTime() && (
                   <p role="alert" className="basis-full text-destructive">
                     {copy("The scheduled time must be after the source post.")}
                   </p>

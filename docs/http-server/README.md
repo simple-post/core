@@ -1,5 +1,7 @@
 # @simple-post/server
 
+Google requires SimplePost to keep YouTube in the signed-in web app. The MCP server, hosted API, CLI and external AI connectors cannot prepare, schedule or publish YouTube videos or access YouTube data. [Add YouTube to a scheduled post](https://docs.simplepost.social/youtube-web-app).
+
 The HTTP API excludes YouTube accounts. Requests targeting a configured YouTube account return HTTP 403 with code `YOUTUBE_NOT_SUPPORTED`.
 
 Self-hosted HTTP API for posting to social media. Implements an immediate-posting subset of the Scheduler API. Shared content fields do not imply identical authentication, endpoints, or workflow support. See the canonical [API comparison and reference](https://docs.simplepost.social/api).

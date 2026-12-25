@@ -6,6 +6,7 @@ import { addFeedPost, unreadFeedCount } from "@/lib/feed/store";
 import { hasMcpScope, type McpScope } from "@/lib/mcp/config";
 import { registerMeasuredTool } from "@/lib/mcp/registration";
 import { prisma } from "@/lib/prisma";
+import { youtubeUnsupported } from "@/lib/youtube/api-access";
 
 import type { McpToolAuthContext } from "../server";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
@@ -63,10 +64,10 @@ export function registerFeedTools(
       () =>
         run("posts:read", async () => {
           const [unreadCount, total, latest] = await Promise.all([
-            unreadFeedCount(context.userId),
-            prisma.feedItem.count({ where: { userId: context.userId } }),
+            unreadFeedCount(context.userId, true),
+            prisma.feedItem.count({ where: { userId: context.userId, platform: { not: "youtube" } } }),
             prisma.feedItem.findFirst({
-              where: { userId: context.userId },
+              where: { userId: context.userId, platform: { not: "youtube" } },
               orderBy: { publishedAt: "desc" },
               select: { publishedAt: true },
             }),
@@ -90,6 +91,10 @@ export function registerFeedTools(
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: true },
       _meta: meta("posts:write"),
     },
-    (input) => run("posts:write", () => addFeedPost(context.userId, input)),
+    (input) =>
+      run("posts:write", () => {
+        if (input.platform === "youtube") youtubeUnsupported();
+        return addFeedPost(context.userId, input);
+      }),
   );
 }

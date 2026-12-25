@@ -5,6 +5,7 @@ import { Feature } from "@prisma/client";
 import { generateFileKey, getOwnedStorageKeyFromUrl, getPresignedUploadUrl } from "@simple-post/sdk";
 import { z } from "zod";
 
+import { searchAccountInstagramTags } from "@/lib/accounts/instagram-tag-search";
 import { env } from "@/lib/env";
 import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
@@ -27,6 +28,7 @@ import {
   updatePublishingPreferences,
 } from "@/lib/preferences/publishing";
 import { getAccountTikTokCreatorInfo } from "@/lib/tiktok/account-creator-info";
+import { getUiFeatures } from "@/lib/ui-features";
 import { ForbiddenError } from "@/lib/utils/errors";
 
 import { getExtensionEditorSchemas, sessionCommitSchema } from "./contracts";
@@ -127,8 +129,24 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
       },
     );
   }
-  const workspace = async (input: z.infer<typeof workspaceInputSchema>) => ({
-    ...(await loadWorkspace(context.userId, input, context)),
+  // The same list the web app reads, minus what this connection cannot use.
+  // Every widget gate derives from it. The booleans below stay for widgets a host
+  // cached before `features` existed.
+  const uiFeatures = async () => {
+    const features = await getUiFeatures(
+      context.workspaceActor ?? { id: context.userId, email: context.userEmail ?? "" },
+    );
+    const unavailable: Partial<Record<Feature, boolean>> = {
+      TEAM_WORKSPACES: !context.workspaceActor,
+      VIDEO_EDITOR: !context.videoEditorEnabled,
+    };
+    return features.filter((feature) => !unavailable[feature]);
+  };
+  const workspace = async (input: z.infer<typeof workspaceInputSchema>) => {
+    const [data, features] = await Promise.all([loadWorkspace(context.userId, input, context), uiFeatures()]);
+    return { ...data, features, ...workspaceAccess(features) };
+  };
+  const workspaceAccess = (features: Feature[]) => ({
     accountsUrl: `${getAppBaseUrl()}/accounts?onboarding=connect`,
     connectionLinks: getAccountConnectionLinks(context.userId),
     trial: context.dashboardTrial ?? null,
@@ -136,14 +154,14 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     canWrite: !context.readOnly && hasMcpScope(context.scope, "posts:write"),
     hostedBilling: !env.SELF_HOSTED,
     canValidate: hasMcpScope(context.scope, "posts:validate"),
-    analyticsEnabled: Boolean(context.postAnalyticsEnabled),
-    inboxEnabled: Boolean(context.socialInboxEnabled),
-    teamWorkspacesEnabled: Boolean(context.teamWorkspacesEnabled && context.workspaceActor),
+    analyticsEnabled: features.includes(Feature.POST_ANALYTICS),
+    inboxEnabled: features.includes(Feature.SOCIAL_INBOX),
+    teamWorkspacesEnabled: features.includes(Feature.TEAM_WORKSPACES),
     canCollaborate: hasMcpScope(context.scope, "posts:write"),
-    imageFittingEnabled: await hasFeature(context.userId, Feature.IMAGE_FITTING),
-    instagramPublishingEnabled: await hasFeature(context.userId, Feature.BIGBANG),
-    instagramAdvancedEnabled: await hasFeature(context.userId, Feature.INSTAGRAM_ADVANCED),
-    ...(context.videoEditorEnabled && { videoEditorEnabled: true }),
+    imageFittingEnabled: features.includes(Feature.IMAGE_FITTING),
+    instagramPublishingEnabled: features.includes(Feature.BIGBANG),
+    instagramAdvancedEnabled: features.includes(Feature.INSTAGRAM_ADVANCED),
+    ...(features.includes(Feature.VIDEO_EDITOR) && { videoEditorEnabled: true }),
     ...(canCreatePhotoVideo(context.scope, context.videoEditorEnabled) && { photoVideoEnabled: true }),
     onboarding: context.readOnly
       ? null
@@ -330,6 +348,12 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
           z.object({ kind: z.literal("boards"), accountId: z.string().min(1), workspaceId: mcpWorkspaceId }),
           z.object({ kind: z.literal("tiktok"), accountId: z.string().min(1), workspaceId: mcpWorkspaceId }),
           z.object({
+            kind: z.literal("instagram-tags"),
+            accountId: z.string().min(1),
+            search: z.enum(["partner", "location", "product"]),
+            query: z.string().trim().min(2).max(100),
+          }),
+          z.object({
             kind: z.literal("schedule"),
             timeZone: timeZoneSchema,
             excludePostId: z.string().min(1).optional(),
@@ -345,6 +369,13 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
         let options: Record<string, unknown>;
         if (input.kind === "schedule")
           options = await getEditorScheduleSlots(context.userId, input.timeZone, input.excludePostId);
+        else if (input.kind === "instagram-tags")
+          options = await searchAccountInstagramTags(
+            context.workspaceActor?.id ?? context.userId,
+            input.accountId,
+            input.search,
+            input.query,
+          );
         else {
           const scope = await resolveMcpWorkspace(context, input.workspaceId);
           options =
@@ -364,7 +395,7 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     z.object({}),
     ["posts:read"],
     async () => {
-      const preferences = await readPublishingPreferences(context.userId);
+      const preferences = await readPublishingPreferences(context.userId, true);
       return {
         schema: {
           type: "object",
@@ -388,7 +419,7 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     "Update publishing preferences",
     z.object({ set: publishingSettingsSchema }),
     ["posts:write"],
-    async ({ set }) => ({ values: await updatePublishingPreferences(context.userId, set) }),
+    async ({ set }) => ({ values: await updatePublishingPreferences(context.userId, set, true) }),
     { ui: { visibility: ["model", "app"] } },
   );
   server.server.registerCapabilities({

@@ -12,6 +12,7 @@ import {
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
 import { appSettings } from "@/lib/config/runtime";
+import { engagementPlatforms } from "@/lib/engagement";
 import { intersectPlatforms, platformGrantWhere, scopedFeaturePlatforms } from "@/lib/feature-platforms";
 import { requireSocialInbox, usersWithFeature } from "@/lib/features";
 import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
@@ -23,6 +24,7 @@ import { youtubeUnsupported } from "@/lib/youtube/api-access";
 import type { AccountPublishResult, ConnectedAccount, MediaFile } from "@/types";
 
 import { enabledInboxScopes, hasInboxScopes, storiesEnabled } from "./permissions";
+import { ADVANCED_INBOX_KINDS } from "./schemas";
 import { validateStoryTarget, checkStoryReply, sendStoryReply, storyOpen } from "./story-replies";
 
 import type { SocialActivityAccount, SocialActivityError, SocialComment } from "@simple-post/sdk";
@@ -683,6 +685,13 @@ function accountLabel(account: { displayName: string | null; username: string | 
   return account.displayName || account.username || "Connected account";
 }
 
+/** Activity from ENGAGEMENT_ADVANCED stays out of sight wherever the grant is missing, even if it was stored earlier. */
+function visibleKinds(engaged: string[]) {
+  return {
+    OR: [{ kind: { notIn: [...ADVANCED_INBOX_KINDS] } }, { platform: { in: engaged } }],
+  } satisfies Prisma.SocialActivityItemWhereInput;
+}
+
 export async function getSocialInbox(userId: string, options: SocialInboxQuery = {}) {
   const actorId = options.actorId ?? userId;
   await requireSocialInbox(userId);
@@ -696,6 +705,7 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
     options.excludeYouTube ? PlatformSchema.options.filter((platform) => platform !== "youtube") : undefined,
   );
   const platforms = intersectPlatforms(allowedPlatforms, selected);
+  const engaged = await engagementPlatforms(userId, actorId);
   const limit = Math.max(1, Math.min(options.limit ?? 30, 100));
   const cursor = decodePostCursor(options.cursor);
   if (options.cursor && !cursor) throw new BadRequestError("Invalid inbox cursor");
@@ -706,6 +716,7 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
         account: { workspaceId: options.workspaceId ?? null },
         isOwnActivity: false,
         kind: options.kind,
+        AND: [visibleKinds(engaged)],
         platform: { in: platforms },
         accountId: options.accountId,
         ...(options.needsReply
@@ -825,7 +836,7 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
           (account.socialActivitySync?.lastErrorCode === "authentication" ||
             !hasInboxScopes(
               account.scope,
-              enabledInboxScopes(mapPlatformName(account.platform)).filter((scope) => scope !== "like.read"),
+              enabledInboxScopes(mapPlatformName(account.platform), engaged).filter((scope) => scope !== "like.read"),
             ))
             ? `/api/connect/${account.platform}?inboxAccountId=${encodeURIComponent(account.id)}`
             : undefined,
@@ -1303,7 +1314,7 @@ async function refreshInboxAccounts(
   };
 }
 
-async function ownedItem(userId: string, itemId: string, workspaceId: string | null) {
+async function ownedItem(userId: string, itemId: string, workspaceId: string | null, actorId = userId) {
   const platforms = await scopedFeaturePlatforms("SOCIAL_INBOX", userId);
   const item = await prisma.socialActivityItem.findFirst({
     where: {
@@ -1313,6 +1324,7 @@ async function ownedItem(userId: string, itemId: string, workspaceId: string | n
       isOwnActivity: false,
       account: { userId, workspaceId },
       post: { userId },
+      AND: [visibleKinds(await engagementPlatforms(userId, actorId))],
     },
   });
   if (!item) throw new NotFoundError("Social inbox item not found");
@@ -1417,6 +1429,7 @@ export async function sendSocialReply(
     idempotencyKey: string;
     workspaceId?: string | null;
     excludeYouTube?: boolean;
+    actorId?: string;
   },
 ) {
   await requireSocialInbox(userId);
@@ -1424,7 +1437,7 @@ export async function sendSocialReply(
   if (!body || body.length > 5000) throw new BadRequestError("Replies must be between 1 and 5,000 characters.");
   if (!/^[a-zA-Z0-9_-]{12,160}$/u.test(input.idempotencyKey)) throw new BadRequestError("Invalid reply key");
   const workspaceId = input.workspaceId ?? null;
-  const item = await ownedItem(userId, input.itemId, workspaceId);
+  const item = await ownedItem(userId, input.itemId, workspaceId, input.actorId);
   if (input.excludeYouTube && item.platform === "youtube") youtubeUnsupported();
   const key = { userId_idempotencyKey: { userId, idempotencyKey: input.idempotencyKey } };
   let reply = await prisma.socialActivityReply.findUnique({ where: key });

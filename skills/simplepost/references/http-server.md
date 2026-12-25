@@ -56,8 +56,7 @@ The returned URL must be publicly reachable by social platforms. Uploaded media 
   "postingMode": "now",
   "media": [],
   "accountOptions": {
-    "x-main": { "replyToId": "1234567890" },
-    "youtube-main": { "thumbnailUrl": "https://cdn.example.com/thumbnail.jpg" }
+    "x-main": { "replyToId": "1234567890" }
   },
   "accountOverrides": {
     "telegram-news": { "message": "Telegram-specific copy" }

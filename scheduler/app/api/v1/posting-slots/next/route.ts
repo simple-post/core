@@ -5,7 +5,9 @@ import { z } from "zod";
 import { computeNextSlotTimes, resolveSchedulingTimeZone } from "@/lib/posting-slots/next-slot";
 import { requireBigBangScheduling } from "@/lib/scheduling/access";
 import { requireSchedulingSession } from "@/lib/scheduling/request-auth";
+import { resolveSchedulingWorkspace } from "@/lib/scheduling/workspace-scope";
 import { handleApiError } from "@/lib/utils/errors";
+import { assertSupportedAccounts, isExternalRestSession } from "@/lib/youtube/api-access";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +37,10 @@ export async function GET(req: NextRequest) {
       .map((value) => value.trim())
       .filter(Boolean);
 
+    if (isExternalRestSession(session)) {
+      const { ownerId } = await resolveSchedulingWorkspace(userId, query.workspace, "read");
+      await assertSupportedAccounts(ownerId, accountIds);
+    }
     const timeZone = await resolveSchedulingTimeZone(userId, query.timeZone || null);
     const results = await computeNextSlotTimes({
       userId,

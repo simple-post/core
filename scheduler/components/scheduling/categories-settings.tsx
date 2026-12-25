@@ -18,6 +18,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
 import { useCategories, useCategoryMutations, type PostingSlotScopeConfig } from "@/hooks/use-scheduling";
 import {
@@ -54,6 +55,7 @@ function CategoryRow({
   onUpdate: (input: { name?: string; color?: CategoryColor; paused?: boolean; shuffle?: boolean }) => Promise<boolean>;
 }) {
   const { copy } = useUiCopy();
+  const confirm = useConfirm();
   const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(category.name);
@@ -184,19 +186,19 @@ function CategoryRow({
                 variant={category.paused ? "default" : "outline"}
                 disabled={busy}
                 onClick={() => {
-                  if (
-                    category.paused &&
-                    !window.confirm(
-                      [
-                        copy("Scheduled posts on hold") + " · " + (category.postCounts?.scheduled ?? 0),
-                        copy(
-                          "Overdue posts move to their next free posting slots. Posts without a free slot publish right away.",
-                        ),
-                      ].join("\n"),
-                    )
-                  )
+                  if (!category.paused) {
+                    void onUpdate({ paused: true });
                     return;
-                  void onUpdate({ paused: !category.paused });
+                  }
+                  confirm(
+                    [
+                      copy("Scheduled posts on hold") + " · " + (category.postCounts?.scheduled ?? 0),
+                      copy(
+                        "Overdue posts move to their next free posting slots. Posts without a free slot publish right away.",
+                      ),
+                    ].join("\n"),
+                    () => void onUpdate({ paused: false }),
+                  );
                 }}>
                 {category.paused ? copy("Resume category") : copy("Pause category")}
               </Button>

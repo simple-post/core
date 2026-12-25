@@ -8,21 +8,21 @@ beforeEach(() => {
   (prisma.connectedAccount.findMany as jest.Mock).mockResolvedValue([
     { id: "tiktok-1", platform: "TikTok" },
     { id: "tiktok-2", platform: "tiktok" },
-    { id: "youtube-1", platform: "youtube" },
+    { id: "facebook-1", platform: "facebook" },
   ]);
 });
 
 it("defaults only owned TikTok targets and preserves other settings without mutating input", async () => {
-  const options = { "tiktok-1": { allowComment: true }, "youtube-1": { privacyStatus: "private" } };
-  const result = await resolveMcpAccountOptions("user-1", ["tiktok-1", "tiktok-2", "youtube-1"], options);
+  const options = { "tiktok-1": { allowComment: true }, "facebook-1": { published: false } };
+  const result = await resolveMcpAccountOptions("user-1", ["tiktok-1", "tiktok-2", "facebook-1"], options);
   expect(prisma.connectedAccount.findMany).toHaveBeenCalledWith({
-    where: { userId: "user-1", workspaceId: null, id: { in: ["tiktok-1", "tiktok-2", "youtube-1"] } },
+    where: { userId: "user-1", workspaceId: null, id: { in: ["tiktok-1", "tiktok-2", "facebook-1"] } },
     select: { id: true, platform: true },
   });
   expect(result).toEqual({
     "tiktok-1": { allowComment: true, privacyLevel: "PUBLIC_TO_EVERYONE" },
     "tiktok-2": { privacyLevel: "PUBLIC_TO_EVERYONE" },
-    "youtube-1": { privacyStatus: "private" },
+    "facebook-1": { published: false },
   });
   expect(options["tiktok-1"]).toEqual({ allowComment: true });
 });
@@ -42,15 +42,15 @@ it.each([
 });
 
 it("does not create defaults for unknown accounts or other platforms", async () => {
-  (prisma.connectedAccount.findMany as jest.Mock).mockResolvedValue([{ id: "youtube-1", platform: "youtube" }]);
-  expect(await resolveMcpAccountOptions("user-1", ["unknown", "youtube-1"])).toBeUndefined();
+  (prisma.connectedAccount.findMany as jest.Mock).mockResolvedValue([{ id: "facebook-1", platform: "facebook" }]);
+  expect(await resolveMcpAccountOptions("user-1", ["unknown", "facebook-1"])).toBeUndefined();
 });
 
 it("defaults music only for directly posted photos, preserving the audience and explicit music choices", async () => {
   const media = [{ type: "image" }, { type: "image" }];
   const result = await resolveMcpAccountOptions(
     "user-1",
-    ["tiktok-1", "tiktok-2", "youtube-1"],
+    ["tiktok-1", "tiktok-2", "facebook-1"],
     {
       "tiktok-1": { privacyLevel: "SELF_ONLY" },
       "tiktok-2": { autoAddMusic: false },

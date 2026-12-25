@@ -1,3 +1,5 @@
+import { localMinuteKey, zonedDateTimeToInstant } from "@/lib/posting-slots/timezone";
+
 export const SCHEDULED_TIME_REQUIRED_MESSAGE = "Choose a date and time before scheduling this post.";
 export const SCHEDULED_TIME_INVALID_MESSAGE = "Choose a valid date and time before scheduling this post.";
 export const SCHEDULED_TIME_PAST_MESSAGE = "Scheduled time must be in the future. Please choose a later date and time.";
@@ -7,7 +9,12 @@ export const SCHEDULED_FOR_ISO_MESSAGE = "scheduledFor must be a valid ISO 8601 
 const DATE_VALUE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME_VALUE_PATTERN = /^(\d{2}):(\d{2})$/;
 
-export function parseLocalScheduledDateTime(dateValue: string, timeValue: string): Date | null {
+/**
+ * The instant of a wall-clock date and time, read in `timeZone` or, without
+ * one, in the runtime's own timezone. Null when it is malformed or skipped by a
+ * clock change.
+ */
+export function parseLocalScheduledDateTime(dateValue: string, timeValue: string, timeZone?: string): Date | null {
   const dateMatch = DATE_VALUE_PATTERN.exec(dateValue);
   const timeMatch = TIME_VALUE_PATTERN.exec(timeValue);
 
@@ -23,6 +30,11 @@ export function parseLocalScheduledDateTime(dateValue: string, timeValue: string
 
   if (month < 1 || month > 12 || hour > 23 || minute > 59) {
     return null;
+  }
+
+  if (timeZone) {
+    const instant = zonedDateTimeToInstant({ year, month, day }, timeValue, timeZone);
+    return localMinuteKey(instant, timeZone) === `${dateValue}T${timeValue}` ? instant : null;
   }
 
   const date = new Date(year, month - 1, day, hour, minute, 0, 0);
@@ -43,12 +55,13 @@ export function getLocalScheduledDateTimeError(
   dateValue: string,
   timeValue: string,
   now: Date = new Date(),
+  timeZone?: string,
 ): string | null {
   if (!dateValue || !timeValue) {
     return SCHEDULED_TIME_REQUIRED_MESSAGE;
   }
 
-  const scheduledFor = parseLocalScheduledDateTime(dateValue, timeValue);
+  const scheduledFor = parseLocalScheduledDateTime(dateValue, timeValue, timeZone);
   if (!scheduledFor) {
     return SCHEDULED_TIME_INVALID_MESSAGE;
   }

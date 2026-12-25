@@ -897,7 +897,7 @@
     "../sdk/src/publishers/linkedin/validation.ts:89",
     "../sdk/src/publishers/pinterest/validation.ts:72",
     "../sdk/src/publishers/telegram/validation.ts:91",
-    "../sdk/src/publishers/threads/validation.ts:95",
+    "../sdk/src/publishers/threads/validation.ts:139",
     "../sdk/src/publishers/tiktok/validation.ts:90",
     "../sdk/src/publishers/x/validation.ts:137",
     "../sdk/src/publishers/youtube/validation.ts:68"
@@ -1825,26 +1825,29 @@
   "This X account does not have Premium. Use at most 280 weighted characters and a video no longer than 20 minutes.": [
     "../sdk/src/utils/account-readiness.ts:238"
   ],
+  "Threads allows up to {{limit}} unique links per post. This post has {{actual}}. Remove links or move them to a reply.": [
+    "../sdk/src/publishers/threads/validation.ts:121"
+  ],
   "Threads did not confirm the requested reply target.": ["../sdk/src/utils/account-readiness.ts:108"],
   "Threads may reject this video layout. Re-export as a fast-start MP4 with no edit lists before posting.": [
     "../sdk/src/validation/media-rules.ts:197"
   ],
-  "Threads posts require text or media.": ["../sdk/src/publishers/threads/validation.ts:61"],
+  "Threads posts require text or media.": ["../sdk/src/publishers/threads/validation.ts:85"],
   "Threads requires progressive video. Re-export without interlacing.": ["../sdk/src/validation/media-rules.ts:192"],
   "Threads supports up to {{THREADS_MAX_MEDIA_COUNT}} media items per carousel.": [
-    "../sdk/src/publishers/threads/validation.ts:132"
+    "../sdk/src/publishers/threads/validation.ts:176"
   ],
   "Threads supports up to {{THREADS_MAX_MEDIA_COUNT}} media items per carousel.. Remove extra attachments before publishing.": [
     "../sdk/src/publishers/threads/validation.ts:destructive-warning"
   ],
   "Threads supports up to {{THREADS_MAX_VIDEOS}} videos per carousel.": [
-    "../sdk/src/publishers/threads/validation.ts:114"
+    "../sdk/src/publishers/threads/validation.ts:158"
   ],
   "Threads supports up to {{THREADS_MAX_VIDEOS}} videos per carousel.. Remove extra attachments before publishing.": [
     "../sdk/src/publishers/threads/validation.ts:destructive-warning"
   ],
   "Threads text cannot exceed {{THREADS_MAX_TEXT_LENGTH}} characters.": [
-    "../sdk/src/publishers/threads/validation.ts:78"
+    "../sdk/src/publishers/threads/validation.ts:102"
   ],
   "Threads videos must use an MP4 or MOV container.": ["../sdk/src/validation/media-rules.ts:186"],
   "TikTok client credentials are not configured": ["lib/oauth/credential-health.ts:234"],
@@ -1945,7 +1948,7 @@
   ],
   "Upload media through the Scheduler app": ["app/api/v1/upload/openapi.ts:16"],
   "Upload media to SimplePost": ["lib/mcp/tool-annotations.ts:23"],
-  "Use a positive numeric Threads media ID as the reply target.": ["../sdk/src/publishers/threads/validation.ts:31"],
+  "Use a positive numeric Threads media ID as the reply target.": ["../sdk/src/publishers/threads/validation.ts:55"],
   "Use a public HTTPS image URL for the Reel cover.": ["../sdk/src/publishers/instagram/publishing-options.ts:389"],
   "Use a review decision to enter this state": ["lib/workspaces/posts.ts:123"],
   "Use a valid ISO 8601 publication time with a timezone.": ["../sdk/src/validation/final-options.ts:156"],

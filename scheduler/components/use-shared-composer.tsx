@@ -360,12 +360,17 @@ export function useSharedComposer({
     [thread, updateThreadSegmentMedia],
   );
 
+  // Team workspaces defer server checks until release, but the link count is known while composing.
+  const canPublishContent = serverChecks
+    ? validation?.summary.isValid === true
+    : !localValidation?.summary.errors.some((issue) => issue.code === "too_many_links");
+
   /** Account, content, validation, TikTok consent and upload checks; callers add their own (schedule, trial). */
   const isContentValid =
     selectedAccountIds.length > 0 &&
     !accountsLoading &&
     selectedAccounts.length === selectedAccountIds.length &&
-    (postingMode === "draft" ? !draftImageFittingRequired : !serverChecks || validation?.summary.isValid === true) &&
+    (postingMode === "draft" ? !draftImageFittingRequired : canPublishContent) &&
     (postingMode !== "draft" || !imageFittingEnabled || !shouldPreflightImages || !validationLoading) &&
     (postingMode === "draft" || !validationLoading) &&
     (!tiktokConsentRequired || tiktokConsent) &&

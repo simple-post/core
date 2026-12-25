@@ -6,6 +6,7 @@ import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-
 import { PILOT_CONNECTION_FEATURES } from "@/lib/accounts/reconnect-navigation";
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
+import { hasEngagement } from "@/lib/engagement";
 import { env } from "@/lib/env";
 import { hasPlatformFeature } from "@/lib/feature-platforms";
 import { getUserFeatures, requireInstagramAdvanced } from "@/lib/features";
@@ -51,7 +52,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (requestedFacebookLogin && platform !== "instagram")
       throw new BadRequestError("Instagram with Facebook Login is disabled.");
 
-    const requestedReconnectId = request.nextUrl.searchParams.get("reconnectAccountId");
+    const requestedReconnectId =
+      (platform === "instagram" ? request.nextUrl.searchParams.get("inboxAccountId") : null) ??
+      request.nextUrl.searchParams.get("reconnectAccountId");
     const config = getPlatformOAuthConfig(platform);
 
     const baseURL = env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
@@ -62,19 +65,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     );
     const inboxAccountId = request.nextUrl.searchParams.get("inboxAccountId");
     const inboxScopes = enabledInboxScopes(platform);
-    if (inboxAccountId) {
-      if (!(await hasPlatformFeature(session.user.id, "SOCIAL_INBOX", platform)))
-        throw new ForbiddenError("Inbox permissions are unavailable for this connection.");
-      const account = await prisma.connectedAccount.findFirst({
-        where: { id: inboxAccountId, userId, workspaceId, platform },
-        select: { id: true, ...(platform === "instagram" && { tokenMetadata: true }) },
-      });
-      if (platform === "instagram" && usesInstagramFacebookLogin(decryptTokenMetadata(account?.tokenMetadata ?? null)))
-        throw new BadRequestError("Inbox permissions are unavailable for Instagram with Facebook Login.");
-      if (!account || inboxScopes.length === 0)
-        throw new BadRequestError("Inbox permissions are unavailable for this connection.");
-    }
-
+    if (
+      inboxAccountId &&
+      (!(await hasPlatformFeature(session.user.id, "SOCIAL_INBOX", platform)) ||
+        (userId !== session.user.id && !(await hasPlatformFeature(userId, "SOCIAL_INBOX", platform))))
+    )
+      throw new ForbiddenError("Inbox permissions are unavailable for this connection.");
     const instagramReconnect =
       platform === "instagram" && requestedReconnectId
         ? await prisma.connectedAccount.findFirst({
@@ -82,12 +78,29 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             select: { id: true, tokenMetadata: true },
           })
         : null;
+    if (inboxAccountId) {
+      const account =
+        platform === "instagram"
+          ? instagramReconnect
+          : await prisma.connectedAccount.findFirst({
+              where: { id: inboxAccountId, userId, workspaceId, platform },
+              select: { id: true },
+            });
+      if (!account || inboxScopes.length === 0)
+        throw new BadRequestError("Inbox permissions are unavailable for this connection.");
+    }
     const alreadyUsesFacebook = usesInstagramFacebookLogin(
       decryptTokenMetadata(instagramReconnect?.tokenMetadata ?? null),
     );
 
     if (requestedFacebookLogin || alreadyUsesFacebook) {
-      if ((!allowsNewInstagramFacebookConnections() && !alreadyUsesFacebook) || inboxAccountId)
+      const engagement = await hasEngagement("instagram", userId, session.user.id);
+      if (inboxAccountId && alreadyUsesFacebook && !engagement)
+        throw new BadRequestError("Inbox permissions are unavailable for Instagram with Facebook Login.");
+      if (
+        (!allowsNewInstagramFacebookConnections() && !alreadyUsesFacebook) ||
+        (inboxAccountId && !alreadyUsesFacebook)
+      )
         throw new BadRequestError("This authorization is unavailable for Instagram with Facebook Login.");
       if (requestedReconnectId && !instagramReconnect)
         throw new BadRequestError("The connection to reconnect is unavailable.");
@@ -99,6 +112,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         reconnectAccountId: instagramReconnect?.id,
         instagramViaFacebook: true,
       });
+      const eligible = async (feature: "POST_ANALYTICS" | "SOCIAL_INBOX") =>
+        (await hasPlatformFeature(session.user.id, feature, "instagram")) &&
+        (session.user.id === userId || (await hasPlatformFeature(userId, feature, "instagram")));
+      const insights =
+        engagement &&
+        withAnalyticsScopes("instagram", "").includes("instagram_business_manage_insights") &&
+        (await eligible("POST_ANALYTICS"));
+      const comments =
+        engagement && inboxScopes.includes("instagram_business_manage_comments") && (await eligible("SOCIAL_INBOX"));
       const shopping = alreadyUsesFacebook && request.nextUrl.searchParams.get("shopping") === "1";
       if (shopping) await requireInstagramAdvanced(session.user.id);
       const authorization = new URL(facebook.authUrl);
@@ -108,6 +130,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         response_type: "code",
         scope: [
           ...INSTAGRAM_FACEBOOK_SCOPES,
+          ...(insights ? ["instagram_manage_insights"] : []),
+          ...(comments ? ["instagram_manage_comments"] : []),
           ...(shopping ? ["catalog_management", "instagram_shopping_tag_products"] : []),
         ].join(","),
         auth_type: "rerequest",

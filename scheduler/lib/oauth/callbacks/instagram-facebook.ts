@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { INSTAGRAM_FACEBOOK_SCOPES, usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-facebook-config";
+import { hasEngagement } from "@/lib/engagement";
 import { getPlatformOAuthConfig } from "@/lib/oauth/config";
 import { OAuthCallbackError } from "@/lib/oauth/errors";
 import type { CallbackContext } from "@/lib/oauth/types";
@@ -150,13 +151,19 @@ export async function handleInstagramFacebookCallback(
     return NextResponse.redirect(accountsUrl);
   }
 
+  const engagement = await hasEngagement("instagram", ctx.userId, ctx.initiatorId);
   const pending = await prisma.pendingOAuthConnection.create({
     data: {
       userId: ctx.initiatorId ?? ctx.userId,
       platform: "instagram",
       data: {
         accounts: eligibleAccounts,
-        scope: INSTAGRAM_FACEBOOK_SCOPES.join(","),
+        scope: [
+          ...INSTAGRAM_FACEBOOK_SCOPES,
+          ...["instagram_manage_insights", "instagram_manage_comments"].filter(
+            (permission) => engagement && granted.has(permission),
+          ),
+        ].join(","),
         instagramViaFacebook: true,
         ...(ctx.source && { source: ctx.source }),
         ...(ctx.workspaceId && { workspaceId: ctx.workspaceId }),

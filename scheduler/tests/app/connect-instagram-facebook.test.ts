@@ -9,6 +9,10 @@ import { handleInstagramFacebookCallback } from "@/lib/oauth/callbacks/instagram
 import { createOAuthState, verifyOAuthState } from "@/lib/oauth/state";
 import { prisma } from "@/lib/prisma";
 
+const mockPlatform = jest.fn(async (_user: string, _feature: string) => false);
+jest.mock("@/lib/feature-platforms", () => ({ hasPlatformFeature: (u: string, f: string) => mockPlatform(u, f) }));
+const mockEngagement = jest.fn(async (..._args: string[]) => true);
+jest.mock("@/lib/engagement", () => ({ hasEngagement: (...args: string[]) => mockEngagement(...args) }));
 let mockAllowNewFacebookConnections = true;
 
 jest.mock("@/lib/accounts/instagram-facebook-config", () => ({
@@ -44,6 +48,8 @@ jest.mock("@/lib/oauth", () => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockPlatform.mockResolvedValue(false);
+  mockEngagement.mockResolvedValue(true);
   jest.mocked(prisma.connectedAccount.findFirst).mockReset();
   mockAllowNewFacebookConnections = true;
   process.env.NEXT_PUBLIC_APP_URL = "https://simplepost.example";
@@ -131,4 +137,59 @@ it("keeps the invited admin as OAuth initiator while targeting the workspace own
   expect(handleInstagramFacebookCallback).toHaveBeenCalledWith(
     expect.objectContaining({ workspaceId: "studio", userId: "owner", initiatorId: "invited-admin" }),
   );
+});
+
+it.each([
+  ["POST_ANALYTICS", "instagram_manage_insights"],
+  ["SOCIAL_INBOX", "instagram_manage_comments"],
+])("limits Page login to %s", async (grant, permission) => {
+  mockPlatform.mockImplementation(async (_, f) => f === grant);
+  const response = await start(new NextRequest("https://simplepost.example/api/connect/instagram?method=facebook"), {
+    params: Promise.resolve({ platform: "instagram" }),
+  });
+  expect(new URL(response.headers.get("location")!).searchParams.get("scope")?.split(",")).toEqual([
+    ...INSTAGRAM_FACEBOOK_SCOPES,
+    permission,
+  ]);
+});
+
+it.each([false, true])("checks both workspace grants before Page inbox reconnect (owner %s)", async (enabled) => {
+  mockPlatform.mockImplementation(async (u, f) => f === "SOCIAL_INBOX" && (u !== "owner" || enabled));
+  jest
+    .mocked(prisma.connectedAccount.findFirst)
+    .mockResolvedValue({ id: "a", tokenMetadata: { instagramLogin: "facebook" } } as never);
+  const res = await start(
+    new NextRequest("https://simplepost.example/api/connect/instagram?workspace=team&inboxAccountId=a"),
+    { params: Promise.resolve({ platform: "instagram" }) },
+  );
+  if (enabled) {
+    expect(new URL(res.headers.get("location")!).searchParams.get("scope")?.split(",")).toContain(
+      "instagram_manage_comments",
+    );
+    expect(prisma.connectedAccount.findFirst).toHaveBeenCalledTimes(1);
+  } else {
+    expect(res.status).toBe(403);
+    expect(prisma.connectedAccount.findFirst).not.toHaveBeenCalled();
+  }
+});
+
+it("asks for nothing new and keeps Page inbox access closed without advanced engagement", async () => {
+  mockPlatform.mockResolvedValue(true);
+  mockEngagement.mockResolvedValue(false);
+  const params = { params: Promise.resolve({ platform: "instagram" }) };
+  const connect = await start(
+    new NextRequest("https://simplepost.example/api/connect/instagram?method=facebook"),
+    params,
+  );
+  expect(new URL(connect.headers.get("location")!).searchParams.get("scope")?.split(",")).toEqual(
+    INSTAGRAM_FACEBOOK_SCOPES,
+  );
+  jest
+    .mocked(prisma.connectedAccount.findFirst)
+    .mockResolvedValue({ id: "a", tokenMetadata: { instagramLogin: "facebook" } } as never);
+  const inbox = await start(
+    new NextRequest("https://simplepost.example/api/connect/instagram?inboxAccountId=a"),
+    params,
+  );
+  expect(inbox.status).toBe(400);
 });

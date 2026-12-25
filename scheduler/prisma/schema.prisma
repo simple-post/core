@@ -21,6 +21,7 @@ enum Feature {
   FEED
   BIGBANG
   INSTAGRAM_ADVANCED
+  ENGAGEMENT_ADVANCED
 }
 
 model UserFeature {

@@ -47,6 +47,7 @@ const FEATURES: Record<Feature, true | string> = {
   VIDEO_EDITOR: true,
   BIGBANG: true,
   INSTAGRAM_ADVANCED: true,
+  ENGAGEMENT_ADVANCED: "The server decides per connection and leaves gated options out of its answers",
   PLUGIN_EXTENSIONS: "The server does not offer the MCP App without it",
   FEED: "A web-only pilot granted per person",
 };

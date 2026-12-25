@@ -27,7 +27,11 @@ async function featuresForRequest(req: NextRequest) {
     const session = await requireBrowserSession(req);
     if (pricingEnabled()) return getUiFeatures(session.user);
     if (await hasFeature(session.user.id, "TEAM_WORKSPACES"))
-      return (await hasFeature(session.user.id, "BIGBANG")) ? ["TEAM_WORKSPACES", "BIGBANG"] : ["TEAM_WORKSPACES"];
+      return [
+        "TEAM_WORKSPACES",
+        ...((await hasFeature(session.user.id, "BIGBANG")) ? ["BIGBANG"] : []),
+        ...((await hasFeature(session.user.id, "ENGAGEMENT_ADVANCED")) ? ["ENGAGEMENT_ADVANCED"] : []),
+      ];
     throw error;
   }
 }

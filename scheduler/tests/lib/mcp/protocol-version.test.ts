@@ -495,6 +495,7 @@ it("reads only the selected workspace's analytics and inbox, and denies non-memb
     await callTool("list_inbox_items", { workspaceId: "team-a", platforms: ["instagram"], needsReply: true }),
   ).toMatchObject({ structuredContent: { canManage: false } });
   expect(getSocialInbox).toHaveBeenCalledWith("owner", {
+    hideLinkedInMentions: true,
     excludeYouTube: true,
     workspaceId: "team-a",
     actorId: actor.id,
@@ -529,12 +530,13 @@ it("uses the authenticated actor for approvals and the scoped owner for Inbox an
   expect(sendSocialReply).toHaveBeenCalledWith(actor.id, {
     ...reply,
     actorId: "signed-in-user",
+    hideLinkedInMentions: true,
     excludeYouTube: true,
   });
   expect(await callTool("like_inbox_item", { workspaceId: "team-a", itemId: "item" })).toMatchObject({
     structuredContent: { liked: true },
   });
-  expect(sendSocialLike).toHaveBeenCalledWith(actor.id, "item", "team-a", true);
+  expect(sendSocialLike).toHaveBeenCalledWith(actor.id, "item", "team-a", true, true, "signed-in-user");
 
   jest.mocked(refreshAnalyticsForUser).mockResolvedValue({
     posts: { refreshed: 0, succeeded: 0, failed: 0, skipped: 0 },

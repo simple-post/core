@@ -6,7 +6,7 @@ import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-
 import { PILOT_CONNECTION_FEATURES } from "@/lib/accounts/reconnect-navigation";
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
-import { engagementPlatforms } from "@/lib/engagement";
+import { engagedInboxPlatforms, engagementPlatforms } from "@/lib/engagement";
 import { env } from "@/lib/env";
 import { hasPlatformFeature } from "@/lib/feature-platforms";
 import { getUserFeatures, requireInstagramAdvanced } from "@/lib/features";
@@ -64,8 +64,19 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       "connect",
     );
     const inboxAccountId = request.nextUrl.searchParams.get("inboxAccountId");
+    const nativeAccount =
+      platform === "linkedin" && (inboxAccountId || requestedReconnectId)
+        ? await prisma.connectedAccount.findFirst({
+            where: { userId, workspaceId, platform, id: inboxAccountId || requestedReconnectId! },
+            select: { platformAccountId: true },
+          })
+        : undefined;
     const engaged = await engagementPlatforms(userId, session.user.id);
-    const inboxScopes = enabledInboxScopes(platform, engaged);
+    const inboxScopes = enabledInboxScopes(
+      platform,
+      nativeAccount?.platformAccountId,
+      await engagedInboxPlatforms(userId, session.user.id),
+    );
     if (
       inboxAccountId &&
       (!(await hasPlatformFeature(session.user.id, "SOCIAL_INBOX", platform)) ||

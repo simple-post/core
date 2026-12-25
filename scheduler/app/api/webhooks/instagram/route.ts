@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 
 import { appSettings } from "@/lib/config/runtime";
+import { receiveInstagramMentions } from "@/lib/social/instagram-mentions";
 import { receiveStories, webhookApps } from "@/lib/social/story-replies";
 
 const MAX_BYTES = 1_000_000;
@@ -51,6 +52,9 @@ export async function POST(req: Request) {
     return new Response(null, { status: 400 });
   }
   // Meta normally sends an object; its webhook examples also allow a batch of envelopes.
-  for (const envelope of Array.isArray(payload) ? payload : [payload]) await receiveStories(envelope, apps);
+  for (const envelope of Array.isArray(payload) ? payload : [payload]) {
+    await receiveStories(envelope, apps);
+    if (apps.page) await receiveInstagramMentions(envelope);
+  }
   return new Response(null, { status: 200 });
 }

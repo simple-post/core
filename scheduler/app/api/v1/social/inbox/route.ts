@@ -4,6 +4,7 @@ import { engagementPlatforms } from "@/lib/engagement";
 import { requireSocialInbox } from "@/lib/features";
 import { requireReadAuth } from "@/lib/middleware/auth";
 import { getSocialInbox } from "@/lib/social/activity";
+import { canViewLinkedInMentions } from "@/lib/social/permissions";
 import { advancedInboxQuerySchema, inboxQuerySchema } from "@/lib/social/schemas";
 import { handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
@@ -33,6 +34,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       await getSocialInbox(userId, {
         ...options,
+        hideLinkedInMentions: !canViewLinkedInMentions(session, userId, req),
         excludeYouTube: isExternalRestSession(session),
         workspaceId,
         actorId: session.user.id,

@@ -9,7 +9,10 @@ import { prisma } from "@/lib/prisma";
 
 jest.mock("@/lib/middleware/auth", () => ({ requireAuth: async () => ({ user: { id: "user-1" } }) }));
 const mockEngaged = jest.fn(async (): Promise<string[]> => []);
-jest.mock("@/lib/engagement", () => ({ engagementPlatforms: () => mockEngaged() }));
+jest.mock("@/lib/engagement", () => ({
+  engagementPlatforms: () => mockEngaged(),
+  engagedInboxPlatforms: () => mockEngaged(),
+}));
 jest.mock("@/lib/features", () => ({
   getUserFeatures: jest.fn(async () => []),
   hasFeature: jest.fn(),

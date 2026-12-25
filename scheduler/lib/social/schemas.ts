@@ -16,7 +16,7 @@ export const inboxPlatformSchema = z.enum([
 
 const inboxKinds = ["comment", "reply", "quote"] as const;
 /** Activity that ENGAGEMENT_ADVANCED adds. Public schemas and tool listings leave these out. */
-export const ADVANCED_INBOX_KINDS = ["story_reply"] as const;
+export const ADVANCED_INBOX_KINDS = ["story_reply", "mention", "tag"] as const;
 const everyInboxKind = z.enum([...inboxKinds, ...ADVANCED_INBOX_KINDS]);
 
 export const inboxQuerySchema = z.object({
@@ -36,6 +36,13 @@ export const inboxRefreshSchema = z.object({
   platforms: z.array(inboxPlatformSchema).max(11).optional(),
   reset: z.boolean().optional(),
   automatic: z.boolean().optional(),
+});
+
+export const advancedInboxRefreshSchema = inboxRefreshSchema.extend({
+  mentions: z
+    .boolean()
+    .optional()
+    .describe("Refresh account mentions and media tags, including activity on external posts."),
 });
 
 export const inboxItemIdSchema = z.string().min(1).max(100);
@@ -113,7 +120,14 @@ export const inboxPageSchema = z.object({
 });
 
 export const advancedInboxPageSchema = inboxPageSchema.extend({
-  items: z.array(inboxItemSchema.extend({ kind: everyInboxKind })),
+  // Mentions and tags usually sit on posts that SimplePost did not publish.
+  items: z.array(inboxItemSchema.extend({ kind: everyInboxKind, postId: z.string().optional() })),
+  accounts: z.array(
+    inboxAccountSchema.extend({
+      mentionStreams: z.array(z.string()).optional(),
+      needsMentionPermission: z.boolean().optional(),
+    }),
+  ),
 });
 
 export const inboxRefreshResultSchema = z.object({

@@ -2,7 +2,13 @@ import { Feature, type Prisma } from "@prisma/client";
 import { PlatformSchema } from "@simple-post/sdk";
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
-import { featurePlatforms, intersectPlatforms, platformGrantWhere, storedPlatformNames } from "@/lib/feature-platforms";
+import {
+  featurePlatforms,
+  intersectPlatforms,
+  platformGrantWhere,
+  scopedFeaturePlatforms,
+  storedPlatformNames,
+} from "@/lib/feature-platforms";
 import { hasFeature, usersWithFeature } from "@/lib/features";
 import { NotFoundError } from "@/lib/utils/errors";
 
@@ -21,6 +27,13 @@ export async function engagementPlatforms(ownerId: string, actorId = ownerId): P
 export async function hasEngagement(platform: string, ownerId: string, actorId = ownerId): Promise<boolean> {
   const open = await engagementPlatforms(ownerId, actorId);
   return open.includes(mapPlatformName(platform));
+}
+
+/** Platforms where both the grant and the Inbox are open, which decides the reply and mention permissions to ask for. */
+export async function engagedInboxPlatforms(ownerId: string, actorId = ownerId): Promise<string[]> {
+  const open = await engagementPlatforms(ownerId, actorId);
+  if (open.length === 0) return [];
+  return intersectPlatforms(open, await scopedFeaturePlatforms(Feature.SOCIAL_INBOX, actorId, ownerId)) ?? [];
 }
 
 /** Answers like a route that does not exist, so nobody without the grant learns that it does. */

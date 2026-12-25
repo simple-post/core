@@ -12,7 +12,10 @@ import { prisma } from "@/lib/prisma";
 const mockPlatform = jest.fn(async (_user: string, _feature: string) => false);
 jest.mock("@/lib/feature-platforms", () => ({ hasPlatformFeature: (u: string, f: string) => mockPlatform(u, f) }));
 const mockEngagement = jest.fn(async (..._args: string[]) => ["instagram"]);
-jest.mock("@/lib/engagement", () => ({ engagementPlatforms: (...args: string[]) => mockEngagement(...args) }));
+jest.mock("@/lib/engagement", () => ({
+  engagementPlatforms: (...args: string[]) => mockEngagement(...args),
+  engagedInboxPlatforms: (...args: string[]) => mockEngagement(...args),
+}));
 let mockAllowNewFacebookConnections = true;
 
 jest.mock("@/lib/accounts/instagram-facebook-config", () => ({
@@ -20,7 +23,7 @@ jest.mock("@/lib/accounts/instagram-facebook-config", () => ({
 }));
 jest.mock("@/lib/prisma", () => ({ prisma: { connectedAccount: { findFirst: jest.fn() } } }));
 jest.mock("@/lib/middleware/auth", () => ({ requireAuth: jest.fn(), requireBrowserSession: jest.fn() }));
-jest.mock("@/lib/features", () => ({ hasFeature: async () => false }));
+jest.mock("@/lib/features", () => ({ getUserFeatures: async () => [], hasFeature: async () => false }));
 jest.mock("@/lib/analytics/events", () => ({ recordFunnelEvent: jest.fn(), measurementFailure: () => "test_error" }));
 jest.mock("@/lib/workspaces/connections", () => ({
   workspaceConnections: async (userId: string, workspaceId: string | null) => ({

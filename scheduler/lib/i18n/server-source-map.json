@@ -1549,7 +1549,7 @@
     "../sdk/src/validation/story-placement.ts:58"
   ],
   "Story": ["lib/mcp/server.ts:641"],
-  "Stripe did not return a Checkout URL": ["app/api/billing/checkout/route.ts:117"],
+  "Stripe did not return a Checkout URL": ["app/api/billing/checkout/route.ts:129"],
   "Subscription has no billable item": ["app/api/billing/change-plan/route.ts:84"],
   "Supply a nonempty article title.": ["../sdk/src/validation/final-options.ts:88"],
   "Tag a catalog product. Requires Instagram connected through a Facebook Page.": ["../sdk/src/types/post.ts:200"],
@@ -2137,6 +2137,7 @@
   "X text cannot exceed {{value1}} weighted characters.": ["../sdk/src/publishers/x/validation.ts:104"],
   "X videos must use YUV 4:2:0 (yuv420p). Re-export the video.": ["../sdk/src/validation/media-rules.ts:255"],
   "X videos require square pixels.": ["../sdk/src/validation/media-rules.ts:257"],
+  "You can switch to yearly billing when your three-month discount ends.": ["app/api/billing/change-plan/route.ts:97"],
   "You can have at most {{max}} categories.": ["lib/categories/service.ts:128"],
   "You can only preview PDF files stored in your account.": ["app/api/v1/media/pdf/route.ts:42"],
   "You can register at most {{MAX_ENDPOINTS_PER_USER}} webhook endpoints.": ["app/api/v1/webhooks/route.ts:76"],

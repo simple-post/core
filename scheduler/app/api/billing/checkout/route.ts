@@ -77,6 +77,18 @@ export async function POST(req: NextRequest) {
     const price = await verifiedPrice(stripe, plan, interval);
     const customerId = await getOrCreateStripeCustomer(user);
 
+    // Stripe discounts the entire annual invoice for a repeating coupon. Only
+    // hide code entry for customers with an unused monthly return offer.
+    let allowPromotionCodes = true;
+    if (interval === "yearly" && user.stripeCustomerId === customerId) {
+      const codes = await stripe.promotionCodes.list({
+        customer: customerId,
+        code: "TRYSIMPLE50",
+        active: true,
+        limit: 1,
+      });
+      allowPromotionCodes = codes.data.length === 0;
+    }
     const checkoutSession = await stripe.checkout.sessions.create({
       mode: "subscription",
       integration_identifier: "simplepost_jphtznym",
@@ -91,7 +103,7 @@ export async function POST(req: NextRequest) {
           quantity: 1,
         },
       ],
-      allow_promotion_codes: true,
+      allow_promotion_codes: allowPromotionCodes,
       billing_address_collection: "auto",
       customer_update: {
         address: "auto",

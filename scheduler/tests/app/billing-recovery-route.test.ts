@@ -106,6 +106,7 @@ it.each(["canceled", "incomplete_expired"])("allows a new checkout after a %s su
       checkoutStarted: true,
     });
     expect(createCheckout).toHaveBeenCalledTimes(1);
+    expect(createCheckout).toHaveBeenCalledWith(expect.objectContaining({ allow_promotion_codes: true }));
   } finally {
     env.restore();
   }
@@ -178,6 +179,7 @@ it("keeps the existing invoices portal return URL", async () => {
 
 describe("new price catalog", () => {
   const update = jest.fn();
+  const listCodes = jest.fn();
   beforeEach(() => {
     process.env.PRICING_V2_ENABLED = "true";
     process.env.STRIPE_STARTER_YEARLY_PRICE_ID = "price_starter_year";
@@ -193,6 +195,7 @@ describe("new price catalog", () => {
         }),
       },
       subscriptions: { retrieve, update },
+      promotionCodes: { list: listCodes },
       checkout: { sessions: { create: createCheckout } },
     } as never);
   });
@@ -234,6 +237,42 @@ describe("new price catalog", () => {
       }),
     );
   });
+  it.each([true, false])("limits yearly checkout only for a customer with a return code (%s)", async (eligible) => {
+    jest.mocked(prisma.teamWorkspace.findMany).mockResolvedValue([]);
+    jest.mocked(prisma.user.findUnique).mockResolvedValue({ id: "fixture", stripeCustomerId: "cus_fixture" } as never);
+    jest.mocked(getBillingStatus).mockResolvedValue({
+      active: false,
+      accessType: null,
+      usage: { connectedAccounts: 1 },
+      subscription: { ...subscription, status: "canceled" },
+    } as never);
+    listCodes.mockResolvedValue({ data: eligible ? [{ code: "TRYSIMPLE50" }] : [] });
+    createCheckout.mockResolvedValue({ id: "cs_fixture", url: "https://checkout.stripe.com/fixture" });
+    const response = await checkout(request("checkout", { planKey: "starter", interval: "yearly" }));
+    expect(response.status).toBe(200);
+    expect(listCodes).toHaveBeenCalledWith({ customer: "cus_fixture", code: "TRYSIMPLE50", active: true, limit: 1 });
+    expect(createCheckout).toHaveBeenCalledWith(expect.objectContaining({ allow_promotion_codes: !eligible }));
+  });
+
+  it("does not apply the monthly offer to an annual invoice when changing plans", async () => {
+    jest.mocked(getBillingStatus).mockResolvedValue({
+      active: true,
+      accessType: "stripe",
+      plan: { key: "starter" },
+      subscription: { ...subscription, status: "active", interval: "monthly", currency: "eur" },
+    } as never);
+    retrieve.mockResolvedValue({
+      id: "sub_fixture",
+      items: { data: [{ id: "si_1" }] },
+      discounts: [{ source: { coupon: "simplepost_return_50_3m_2026" } }],
+    });
+    const response = await changePlan(request("change-plan", { planKey: "starter", interval: "yearly" }));
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body.error).toContain("three-month discount");
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it("updates the existing item for a cadence-only change", async () => {
     jest.mocked(getBillingStatus).mockResolvedValue({
       active: true,

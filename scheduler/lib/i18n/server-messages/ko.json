@@ -642,6 +642,7 @@
   "X videos must use YUV 4:2:0 (yuv420p). Re-export the video.": "X 동영상은 YUV 4:2:0 (yuv420p)을 사용해야 합니다. 동영상을 다시 내보내세요.",
   "X videos require square pixels.": "X 동영상에는 정사각형 픽셀이 필요합니다.",
   "You can register at most {{MAX_ENDPOINTS_PER_USER}} webhook endpoints.": "웹훅 엔드포인트를 최대 {{MAX_ENDPOINTS_PER_USER}}개 등록할 수 있습니다.",
+  "You can switch to yearly billing when your three-month discount ends.": "3개월 할인 기간이 끝나면 연간 결제로 전환할 수 있습니다.",
   "You don't have permission to access this account": "이 계정에 접근할 권한이 없습니다",
   "You don't have permission to delete this account": "이 계정을 삭제할 권한이 없습니다",
   "You don't have permission to modify this API key": "이 API 키를 수정할 권한이 없습니다",

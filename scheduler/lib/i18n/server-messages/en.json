@@ -1025,6 +1025,7 @@
   "You can have at most {{max}} categories.": "You can have at most {{max}} categories.",
   "You can only preview PDF files stored in your account.": "You can only preview PDF files stored in your account.",
   "You can register at most {{MAX_ENDPOINTS_PER_USER}} webhook endpoints.": "You can register at most {{MAX_ENDPOINTS_PER_USER}} webhook endpoints.",
+  "You can switch to yearly billing when your three-month discount ends.": "You can switch to yearly billing when your three-month discount ends.",
   "You don't have permission to access this account": "You don't have permission to access this account",
   "You don't have permission to delete this account": "You don't have permission to delete this account",
   "You don't have permission to modify this API key": "You don't have permission to modify this API key",

@@ -642,6 +642,7 @@
   "X videos must use YUV 4:2:0 (yuv420p). Re-export the video.": "Видеоклиповете в X трябва да използват YUV 4:2:0 (yuv420p). Експортирай видеоклипа отново.",
   "X videos require square pixels.": "Видеоклиповете в X трябва да са с квадратни пиксели.",
   "You can register at most {{MAX_ENDPOINTS_PER_USER}} webhook endpoints.": "Можете да регистрирате най-много {{MAX_ENDPOINTS_PER_USER}} крайни точки за уебкуки.",
+  "You can switch to yearly billing when your three-month discount ends.": "Можете да преминете към годишно плащане, след като изтече тримесечната ви отстъпка.",
   "You don't have permission to access this account": "Нямате разрешение за достъп до този акаунт",
   "You don't have permission to delete this account": "Нямате разрешение да изтриете този акаунт",
   "You don't have permission to modify this API key": "Нямате разрешение да промените този API ключ",

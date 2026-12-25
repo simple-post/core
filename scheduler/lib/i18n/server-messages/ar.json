@@ -1146,6 +1146,7 @@
   "Publish one immediate reply from a personal Threads account using a known numeric parent media ID. Meta restricts replies outside your own threads. Never guess an ID or fall back to a standalone post. Check postingResults for success, postUrl, parentPostId and replyVerification. A mismatch or unverified reply has already published. Do not resend it.": "انشر ردًا فوريًا واحدًا من حساب Threads شخصي باستخدام معرّف رقمي معروف للمنشور الأصلي. تقيّد Meta الردود خارج سلاسل محادثاتك. لا تخمّن معرّفًا ولا تنشره كمنشور مستقل. تحقّق من postingResults لمعرفة success وpostUrl وparentPostId وreplyVerification. إذا كان الرد غير مطابق أو تعذّر التحقق منه، فقد نُشر بالفعل. لا ترسله مجددًا.",
   "Reply to a Threads post": "الرد على منشور Threads",
   "Text to publish as a reply now.": "النص المراد نشره الآن كرد.",
+  "Threads allows up to {{limit}} unique links per post. This post has {{actual}}. Remove links or move them to a reply.": "يسمح Threads بما يصل إلى {{limit}} روابط مختلفة في كل منشور. يتضمن هذا المنشور {{actual}} روابط. احذف بعض الروابط أو انقلها إلى رد.",
   "Threads did not confirm the requested reply target.": "لم تؤكد Threads هدف الرد المطلوب.",
   "Unique key for this reply. Reuse unchanged only for retries of the same request.": "مفتاح فريد لهذا الرد. أعد استخدامه دون تغيير فقط عند إعادة المحاولة للطلب نفسه.",
   "Use a positive numeric Threads media ID as the reply target.": "استخدم معرّف وسائط Threads رقميًا موجبًا كهدف للرد.",

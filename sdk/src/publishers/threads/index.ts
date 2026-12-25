@@ -1,7 +1,7 @@
 import axios from "axios";
 
 import { fetchThreadsAccountAnalytics, fetchThreadsPostAnalytics } from "./analytics";
-import { THREADS_VALIDATION_RULES } from "./validation";
+import { THREADS_MAX_UNIQUE_LINKS, THREADS_VALIDATION_RULES } from "./validation";
 
 import { PostError, PostErrorType } from "../../types";
 import { THREADS_VIDEO_PROCESSING, type ThreadsVideoProcessing } from "../../types/threads-processing";
@@ -699,10 +699,12 @@ export class ThreadsPublisher extends Publisher {
       const details = Array.isArray(safeDetails)
         ? safeDetails.map((item) => addContext(item))
         : addContext(safeDetails);
-      const message =
-        failure instanceof PostError
-          ? failure.message
-          : `Failed to post to Threads: ${err?.response?.data?.error?.message || err?.message || "Unknown error"}`;
+      const providerError = err?.response?.data?.error;
+      const providerMessage =
+        providerError?.error_subcode === 4_279_111
+          ? `Threads allows up to ${THREADS_MAX_UNIQUE_LINKS} unique links per post. Remove links or move them to a reply.`
+          : `Failed to post to Threads: ${providerError?.message || err?.message || "Unknown error"}`;
+      const message = failure instanceof PostError ? failure.message : providerMessage;
       // Until threads_publish has been sent nothing can have been published, so
       // an unclassified failure (including an API_ERROR wrapped by a helper such
       // as the S3 uploader) is a safe-to-retry preparation error. Conclusive

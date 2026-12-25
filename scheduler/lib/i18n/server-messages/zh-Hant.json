@@ -1126,6 +1126,7 @@
   "Publish one immediate reply from a personal Threads account using a known numeric parent media ID. Meta restricts replies outside your own threads. Never guess an ID or fall back to a standalone post. Check postingResults for success, postUrl, parentPostId and replyVerification. A mismatch or unverified reply has already published. Do not resend it.": "使用已知的母媒體數字 ID，從個人 Threads 帳號立即發佈一則回覆。Meta 限制回覆自己的串文之外的貼文。請勿猜測 ID，也不要改為獨立發文。檢查 postingResults 中的 success、postUrl、parentPostId 和 replyVerification。目標不符或未驗證的回覆也已發佈。請勿重新傳送。",
   "Reply to a Threads post": "回覆 Threads 貼文",
   "Text to publish as a reply now.": "現在要做為回覆發佈的文字。",
+  "Threads allows up to {{limit}} unique links per post. This post has {{actual}}. Remove links or move them to a reply.": "Threads 每則貼文最多可包含 {{limit}} 個不同的連結。這則貼文包含 {{actual}} 個。請移除部分連結或將其移至回覆中。",
   "Threads did not confirm the requested reply target.": "Threads 未確認要求的回覆目標。",
   "Unique key for this reply. Reuse unchanged only for retries of the same request.": "此回覆的唯一金鑰。只有在重試相同請求時才可原樣重用。",
   "Use a positive numeric Threads media ID as the reply target.": "使用正數 Threads 媒體 ID 做為回覆目標。",

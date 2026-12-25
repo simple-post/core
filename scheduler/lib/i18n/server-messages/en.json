@@ -867,6 +867,7 @@
   "This working copy expired or is unavailable. Open the saved draft again.": "This working copy expired or is unavailable. Open the saved draft again.",
   "This working copy is unavailable.": "This working copy is unavailable.",
   "This {{format}} appears to be corrupted or incomplete. Please re-upload it or try a different file.": "This {{format}} appears to be corrupted or incomplete. Please re-upload it or try a different file.",
+  "Threads allows up to {{limit}} unique links per post. This post has {{actual}}. Remove links or move them to a reply.": "Threads allows up to {{limit}} unique links per post. This post has {{actual}}. Remove links or move them to a reply.",
   "Threads did not confirm the requested reply target.": "Threads did not confirm the requested reply target.",
   "Threads may reject this video layout. Re-export as a fast-start MP4 with no edit lists before posting.": "Threads may reject this video layout. Re-export as a fast-start MP4 with no edit lists before posting.",
   "Threads posts require text or media.": "Threads posts require text or media.",

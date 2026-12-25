@@ -72,6 +72,28 @@ describe("ThreadsPublisher", () => {
   });
 
   describe("postContent", () => {
+    it("blocks six unique links before contacting Threads", async () => {
+      const text = [1, 2, 3, 4, 5, 6].map((id) => `https://example.com/${id}`).join(" ");
+      await expect(publisher.postContent({ text })).rejects.toMatchObject({
+        errorType: PostErrorType.INVALID_CONTENT,
+        details: { errors: [{ code: "too_many_links", limit: 5, actual: 6 }] },
+      });
+      expect(mockAxiosInstance.get).not.toHaveBeenCalled();
+      expect(mockAxiosInstance.post).not.toHaveBeenCalled();
+    });
+
+    it("explains the link limit if Threads identifies more links than local validation", async () => {
+      const error = { code: 100, error_subcode: 4_279_111, message: "Invalid parameter" };
+      mockAxiosInstance.get.mockResolvedValueOnce({ data: { id: "user_123" } });
+      mockAxiosInstance.post.mockRejectedValueOnce({ response: { status: 400, data: { error } } });
+      await expect(publisher.postContent({ text: "Sources" })).rejects.toMatchObject({
+        errorType: PostErrorType.PREPARATION_ERROR,
+        message: expect.stringContaining("5 unique links per post"),
+        details: { stage: "create_parent", httpStatus: 400, error },
+      });
+      expect(mockAxiosInstance.post).toHaveBeenCalledTimes(1);
+    });
+
     it.each([
       ["verified", "111"],
       ["mismatch", "222"],

@@ -1126,6 +1126,7 @@
   "Publish one immediate reply from a personal Threads account using a known numeric parent media ID. Meta restricts replies outside your own threads. Never guess an ID or fall back to a standalone post. Check postingResults for success, postUrl, parentPostId and replyVerification. A mismatch or unverified reply has already published. Do not resend it.": "알려진 숫자 부모 미디어 ID를 사용해 개인 Threads 계정에서 답글 하나를 즉시 게시합니다. Meta는 자신의 스레드 외부에 대한 답글을 제한합니다. ID를 추측하거나 독립 게시물로 대체하지 마세요. postingResults에서 success, postUrl, parentPostId, replyVerification을 확인하세요. 대상이 다르거나 확인되지 않은 답글은 이미 게시되었습니다. 다시 보내지 마세요.",
   "Reply to a Threads post": "Threads 게시물에 답글 달기",
   "Text to publish as a reply now.": "지금 답글로 게시할 텍스트.",
+  "Threads allows up to {{limit}} unique links per post. This post has {{actual}}. Remove links or move them to a reply.": "Threads 게시물 하나에 서로 다른 링크를 최대 {{limit}}개까지 넣을 수 있습니다. 이 게시물에는 {{actual}}개가 있습니다. 일부 링크를 삭제하거나 답글로 옮기세요.",
   "Threads did not confirm the requested reply target.": "Threads가 요청된 답글 대상을 확인하지 못했습니다.",
   "Unique key for this reply. Reuse unchanged only for retries of the same request.": "이 답글의 고유 키입니다. 같은 요청을 재시도할 때만 변경 없이 재사용하세요.",
   "Use a positive numeric Threads media ID as the reply target.": "답글 대상으로 양수 숫자 Threads 미디어 ID를 사용하세요.",

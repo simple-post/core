@@ -1126,6 +1126,7 @@
   "Publish one immediate reply from a personal Threads account using a known numeric parent media ID. Meta restricts replies outside your own threads. Never guess an ID or fall back to a standalone post. Check postingResults for success, postUrl, parentPostId and replyVerification. A mismatch or unverified reply has already published. Do not resend it.": "既知の数値の親メディアIDを使い、個人Threadsアカウントから返信を1件すぐに公開します。Metaは自分のスレッド以外への返信を制限しています。IDを推測したり、単独投稿に切り替えたりしないでください。postingResultsのsuccess、postUrl、parentPostId、replyVerificationを確認してください。不一致または未検証の返信はすでに公開されています。再送しないでください。",
   "Reply to a Threads post": "Threadsの投稿に返信",
   "Text to publish as a reply now.": "今すぐ返信として公開するテキスト。",
+  "Threads allows up to {{limit}} unique links per post. This post has {{actual}}. Remove links or move them to a reply.": "Threadsでは1件の投稿に含められるリンクは最大{{limit}}種類です。この投稿には{{actual}}種類あります。一部のリンクを削除するか、返信に移してください。",
   "Threads did not confirm the requested reply target.": "Threadsは指定された返信先を確認できませんでした。",
   "Unique key for this reply. Reuse unchanged only for retries of the same request.": "この返信専用の一意のキー。同じリクエストを再試行する場合に限り、変更せず再利用してください。",
   "Use a positive numeric Threads media ID as the reply target.": "返信先には正の数値ThreadsメディアIDを使用してください。",

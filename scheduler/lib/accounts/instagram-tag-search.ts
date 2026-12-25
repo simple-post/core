@@ -18,6 +18,7 @@ export async function searchAccountInstagramTags(
   if (!account) throw new NotFoundError("Account not found");
   const workspace = await workspaceConnections(userId, account.workspaceId);
   if (!workspace.canEdit || account.userId !== workspace.userId) throw new ForbiddenError();
+  if (kind === "product" && userId !== account.userId) await requireInstagramAdvanced(account.userId);
   const { accessToken, tokenMetadata } = decryptConnectedAccountSecrets(account);
   if (!usesInstagramFacebookLogin(tokenMetadata)) throw new BadRequestError();
   try {

@@ -21,6 +21,7 @@ enum Feature {
   FEED
   BIGBANG
   INSTAGRAM_ADVANCED
+  ENGAGEMENT_ADVANCED
 }
 
 model UserFeature {
@@ -53,6 +54,8 @@ model User {
   mediaSources MediaSource[]
   mediaOwnerId String? @unique
   previewTransfers PreviewTransfer[]
+  nativeReadReservations NativeReadReservation[]
+  nativeScanClocks NativeScanClock[]
   partnerConnections PartnerConnection[]
   personalWorkspaceName String @default("Personal Workspace")
   personalWorkspaceColor String @default("none")
@@ -79,6 +82,7 @@ model User {
   sessions                     Session[]
   accounts                     Account[] // For authentication
   connectedAccounts            ConnectedAccount[] // For social media posting
+  xMentionLookupBudget         XMentionLookupBudget?
   webhookEndpoints             WebhookEndpoint[]
   posts                        Post[]
   PendingOAuthConnection       PendingOAuthConnection[]
@@ -134,6 +138,15 @@ model AccountDeletionRequest {
 
   @@index([completedAt, requestedAt])
   @@map("account_deletion_request")
+}
+
+model XMentionLookupBudget {
+  userId String   @id
+  month  DateTime @db.Date
+  units  Int
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("x_mention_lookup_budget")
 }
 
 // The automatic no-credit-card trial every user receives on first sign-in.
@@ -387,6 +400,8 @@ model Verification {
 // Separate model for connected social media accounts (for posting)
 // This is different from the Account model which is used for authentication
 model ConnectedAccount {
+  monitors SocialMonitor[]
+  discoveries SocialDiscovery[]
   workspaceId String?
   workspace TeamWorkspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   id     String @id @default(cuid())
@@ -428,7 +443,11 @@ model ConnectedAccount {
   postAnalytics           PostAnalytics[]
   analyticsSnapshots      AccountAnalyticsSnapshot[]
   socialActivityItems SocialActivityItem[]
+  nativePostImport NativePostImport?
+  importedNativePosts Post[] @relation("NativeSource")
   socialActivitySync SocialActivitySync?
+  socialMentionSyncs SocialMentionSync[]
+  instagramMentionDeliveries InstagramMentionDelivery[]
   socialActivityReplies SocialActivityReply[]
 
   // Partial unique indexes enforce one native identity per personal or team workspace.
@@ -519,12 +538,56 @@ model PendingOAuthConnection {
 }
 
 // Posts saved as drafts, scheduled for dispatch, or already processed
+model NativePostImport {
+  accountId String @id
+  account ConnectedAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  enabledAt DateTime?
+  nextCheckAt DateTime?
+  // While the worker drains a paginated sweep, remember when automatic scanning is due.
+  resumeScheduleAt DateTime?
+  lastAutomaticAttemptAt DateTime?
+  secretHash String?
+  lastError String?
+  cursor String?
+  since DateTime?
+  startedAt DateTime?
+  completedAt DateTime?
+  lease String?
+  leaseUntil DateTime?
+  @@index([nextCheckAt])
+  @@map("native_post_import")
+}
+
+model NativeScanClock {
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+  key String
+  attemptedAt DateTime
+
+  @@id([userId, key])
+  @@map("native_scan_clock")
+}
+
+model NativeReadReservation {
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  id String @id @default(cuid())
+  userId String
+  createdAt DateTime @default(now())
+  quantity Int
+  @@index([userId, createdAt])
+  @@map("native_read_reservation")
+}
+
 model Post {
   repeatRule Json?
   // Root of a recycled post family. Survives deletion of the original.
   recycledFromId String?
   shares PostShare[]
   previewLink PreviewPost?
+  importedNativeId String?
+  importedNativeAccountId String?
+  importedNativeAccount ConnectedAccount? @relation("NativeSource", fields: [importedNativeAccountId], references: [id], onDelete: Cascade)
+  @@unique([importedNativeAccountId, importedNativeId])
   // Transferred workspace deliveries retain their original media namespace.
   storageOwnerId String?
   workspaceReviewId String?
@@ -721,10 +784,10 @@ model SocialActivityItem {
   user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   accountId        String
   account          ConnectedAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  postId           String
-  post             Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId           String?
+  post             Post?    @relation(fields: [postId], references: [id], onDelete: Cascade)
   platform         String
-  kind             String   // "comment" | "reply" | "quote"
+  kind             String   // "comment" | "reply" | "quote" | "mention" | "tag"
   nativeId         String
   nativePostId     String
   nativeUrl        String?
@@ -790,6 +853,40 @@ model FeedItem {
 
 // One cursor per connected account keeps the inbox resumable. A
 // manual refresh advances a bounded number of owned post targets at a time.
+model SocialMentionSync {
+  accountId String
+  account ConnectedAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  stream String
+  head String?
+  pendingHead String?
+  drainPages Int @default(0)
+  cursor String?
+  nextAttemptAt DateTime?
+  claim String?
+  managedInstagramId String?
+  @@id([accountId, stream])
+  @@index([managedInstagramId])
+  @@map("social_mention_sync")
+}
+
+// Incoming webhooks contain only provider identifiers until the owner's Page confirms access.
+model InstagramMentionDelivery {
+  id String @id @default(cuid())
+  accountId String
+  account ConnectedAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  instagramId String
+  mediaId String
+  commentId String @default("")
+  nextAttemptAt DateTime @default(now())
+  receivedAt DateTime @default(now())
+  attempts Int @default(0)
+  lastError String?
+  @@unique([accountId, instagramId, mediaId, commentId], map: "instagram_mention_delivery_native_key")
+  @@index([nextAttemptAt])
+  @@map("instagram_mention_delivery")
+}
+
+// A manual refresh advances a bounded number of owned post targets at a time.
 model SocialActivitySync {
   id                   String   @id @default(cuid())
   accountId            String   @unique
@@ -1547,4 +1644,51 @@ model PostShare {
   name String?
   permission String
   @@index([teamPostId])
+}
+
+model SocialMonitor {
+  id String @id @default(cuid())
+  accountId String
+  account ConnectedAccount @relation(fields:[accountId],references:[id],onDelete:Cascade)
+  name String
+  query String
+  paused Boolean @default(false)
+  top Boolean @default(false)
+  intervalMinutes Int @default(60)
+  nextCheckAt DateTime @default(now())
+  lastCheckedAt DateTime?
+  lastError String?
+  @@unique([accountId,query])
+  @@index([paused,nextCheckAt])
+  @@map("social_monitor")
+}
+
+model SocialDiscovery {
+  id String @id @default(cuid())
+  accountId String
+  account ConnectedAccount @relation(fields:[accountId],references:[id],onDelete:Cascade)
+  nativeId String
+  queries String[]
+  author String
+  body String
+  url String
+  target Json?
+  publishedAt DateTime
+  lastSeenAt DateTime @default(now())
+  seen Boolean @default(false)
+  dismissed Boolean @default(false)
+  replyStatus String?
+  replyBody String?
+  @@unique([accountId,nativeId])
+  @@index([accountId,publishedAt])
+  @@index([lastSeenAt])
+  @@map("social_discovery")
+}
+
+model SocialSearchWindow {
+  key String @id
+  bucket String
+  expiresAt DateTime
+  @@index([bucket,expiresAt])
+  @@map("social_search_window")
 }

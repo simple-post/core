@@ -70,6 +70,13 @@ interface InstagramRefreshResponse {
   expires_in: number;
 }
 
+function instagramUserTags(options: PostOptions["instagram"], index: number, withPosition: boolean) {
+  const tags = options?.instagramTags
+    ?.filter((tag) => tag.mediaIndex === index)
+    .map(({ username, x, y }) => ({ username: username.replace(/^@/u, ""), ...(withPosition ? { x, y } : {}) }));
+  return tags?.length ? { user_tags: tags } : {};
+}
+
 export class InstagramPublisher extends Publisher {
   static readonly mediaRequirement = "url" as const;
 
@@ -477,6 +484,7 @@ export class InstagramPublisher extends Publisher {
       const response = await withTransientRetry(
         () =>
           this.apiRequest<{ id: string }>("post", `/${this.businessAccountId}/media`, {
+            ...instagramUserTags(settings, mediaIndex, media.type === "image"),
             media_type: mediaType,
             ...(!story && !isCarousel && caption !== undefined ? { caption } : {}),
             ...(!story && media.type === "image" && media.altText ? { alt_text: media.altText } : {}),

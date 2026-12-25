@@ -38,6 +38,8 @@ export function AccountOptionsComponent({ workspaceId, ...props }: AccountOption
   return (
     <AccountOptionsView
       {...props}
+      workspaceId={workspaceId}
+      outbound={accounts.filter((account) => account.outboundMentionsEnabled)}
       accounts={accounts}
       loading={isLoading}
       loadBoards={loadBoards}

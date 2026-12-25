@@ -1,8 +1,8 @@
 import type { SourceCopy } from "./source-copy";
 import type { z } from "zod";
 
-/** Render the external tool contract. Shared web-only options are never advertised to agents. */
-export function schemaDisplay<T>(value: T, copy: SourceCopy): T {
+/** Render the external tool contract. Shared web-only options and `hidden` fields are never advertised to agents. */
+export function schemaDisplay<T>(value: T, copy: SourceCopy, hidden?: ReadonlySet<string>): T {
   if (!value || typeof value !== "object" || Array.isArray(value)) return value;
   const maps = new Set(["properties", "patternProperties", "$defs", "definitions", "dependentSchemas"]);
   const schemas = new Set([
@@ -24,6 +24,7 @@ export function schemaDisplay<T>(value: T, copy: SourceCopy): T {
     Object.entries(value).map(([key, child]) => {
       if (key === "enum" && Array.isArray(child)) return [key, child.filter((option) => option !== "youtube")];
       if ((key === "description" || key === "title") && typeof child === "string") return [key, copy(child)];
+      if (key === "required" && hidden && Array.isArray(child)) return [key, child.filter((name) => !hidden.has(name))];
       if (maps.has(key) && child && typeof child === "object" && !Array.isArray(child)) {
         return [
           key,
@@ -32,18 +33,24 @@ export function schemaDisplay<T>(value: T, copy: SourceCopy): T {
               .filter(
                 ([name]) =>
                   key !== "properties" ||
-                  !("selfDeclaredMadeForKids" in child) ||
-                  !["selfDeclaredMadeForKids", "playlistId", "privacyStatus", "publishAt", "categoryId"].includes(name),
+                  (!hidden?.has(name) &&
+                    (!("selfDeclaredMadeForKids" in child) ||
+                      !["selfDeclaredMadeForKids", "playlistId", "privacyStatus", "publishAt", "categoryId"].includes(
+                        name,
+                      ))),
               )
-              .map(([name, schema]) => [name, schemaDisplay(schema, copy)]),
+              .map(([name, schema]) => [name, schemaDisplay(schema, copy, hidden)]),
           ),
         ];
       }
-      if (arrays.has(key) && Array.isArray(child)) return [key, child.map((schema) => schemaDisplay(schema, copy))];
+      if (arrays.has(key) && Array.isArray(child))
+        return [key, child.map((schema) => schemaDisplay(schema, copy, hidden))];
       if (schemas.has(key))
         return [
           key,
-          Array.isArray(child) ? child.map((schema) => schemaDisplay(schema, copy)) : schemaDisplay(child, copy),
+          Array.isArray(child)
+            ? child.map((schema) => schemaDisplay(schema, copy, hidden))
+            : schemaDisplay(child, copy, hidden),
         ];
       // const, enum, default and examples can contain arbitrary user/machine objects.
       return [key, child];

@@ -104,6 +104,7 @@ export type Workspace = {
     id: string;
     platform: string;
     platformAccountId: string;
+    outboundMentionsEnabled?: boolean;
     profilePicture?: string | null;
     updatedAt?: string;
     displayName: string | null;

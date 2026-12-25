@@ -53,6 +53,7 @@ import { ComposerDestinationNotice, ComposerHeading, PostComposer } from "../../
 import { PostContentFields } from "../../components/visual/post-content-fields";
 import { RemoteTikTokCreatorRow, TikTokSettingsView } from "../../components/visual/tiktok-settings";
 import { AccountOptionsView, type PinterestBoard } from "../../features/platform-options/account-options-view";
+import { manualMentions } from "../../features/platform-options/people-tags";
 import { VideoPlacement } from "../../features/platform-options/video-placement";
 import { PlatformPostPreview } from "../../features/platform-preview/platform-post-preview";
 import { useFeatures } from "../../hooks/use-features";
@@ -311,6 +312,11 @@ export function Editor({
         platformAccountId: platformName(account.platform),
       })),
     [accounts],
+  );
+  // Lookups call the web app's API, which the embedded editor cannot reach. People are entered by hand here.
+  const outboundAccounts = useMemo(
+    () => optionAccounts.filter((account) => account.outboundMentionsEnabled).map((account) => manualMentions(account)),
+    [optionAccounts],
   );
   const loadBoards = useCallback(
     async (accountId: string) => {
@@ -1132,6 +1138,7 @@ export function Editor({
             {selectedAccount && (
               <AccountOptionsView
                 accounts={optionAccounts}
+                outbound={outboundAccounts}
                 selectedAccountIds={selectedOptionIds}
                 media={displayedMedia}
                 options={content.accountOptions}

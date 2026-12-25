@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 
 import { type McpServer } from "@modelcontextprotocol/server";
+import { AccountOptionsValueSchema, AttributionFields } from "@simple-post/sdk";
 import { z } from "zod";
 
+import { lookupMentionCandidates } from "@/lib/accounts/mention-candidates";
 import { pricingEnabled } from "@/lib/billing/plans";
 import type { BillingTrialStatus } from "@/lib/billing/subscriptions";
 import type { Locale } from "@/lib/i18n/locales";
@@ -34,7 +36,12 @@ import { formatBytes, formatDateTime as formatUtcDateTime, platformLabel, plural
 import { TIKTOK_INTERACTION_GUIDANCE } from "./tiktok-interactions";
 import { MCP_TOOL_ANNOTATIONS } from "./tool-annotations";
 import { isMcpBillingDenial, MCP_ERROR_INSTRUCTIONS, mcpToolLogLevel, toMcpErrorDiagnostic } from "./tool-errors";
-import { listAccounts, listAccountsOutputSchema, listAccountsSchema } from "./tools/accounts";
+import {
+  advancedListAccountsOutputSchema,
+  listAccounts,
+  listAccountsOutputSchema,
+  listAccountsSchema,
+} from "./tools/accounts";
 import {
   getAccountAnalyticsOutputSchema,
   getAccountAnalyticsSchema,
@@ -58,6 +65,7 @@ import {
   getUploadMediaDescription,
   uploadMedia,
 } from "./tools/media";
+import { lookupMentionCandidatesOutputSchema, lookupMentionCandidatesSchema } from "./tools/mention-candidates";
 import { registerPhotoVideoTools } from "./tools/photo-video";
 import {
   createShowPostPreviewOutputSchema,
@@ -82,6 +90,7 @@ import {
   discardScheduledPostSchema,
   inspectPosts,
   inspectPostsSchema,
+  NATIVE_HISTORY_FIELDS,
   createPostSchema,
   updateScheduledPostSchema,
   previewPost,
@@ -282,6 +291,10 @@ Example: a long single post on X and LinkedIn plus a thread on Bluesky and Threa
 - It cannot edit or discard posts that are already published, failed, pending, or due for dispatch.`;
 
 export interface McpToolAuthContext {
+  /** Platforms with ENGAGEMENT_ADVANCED. Empty keeps those tools and fields out of the listing. */
+  engagementPlatforms?: string[];
+  /** INSTAGRAM_ADVANCED. Without it, shopping fields stay out of tool instructions. */
+  instagramAdvanced?: boolean;
   mediaEnabled?: boolean;
   mediaPilot?: boolean;
   partnerPilot?: boolean;
@@ -307,21 +320,49 @@ export interface McpToolAuthContext {
   scope?: string | null;
 }
 
+const MENTION_FIELDS = {
+  instagram: ["instagramTags"],
+  facebook: ["facebookTags", "facebookMentions"],
+  linkedin: ["linkedinMentions"],
+  x: ["taggedUserIds"],
+} as const;
+
+/** The public account options leave these fields out. Describe them only on platforms with ENGAGEMENT_ADVANCED. */
+function mentionOptionsSchema<T extends z.ZodRawShape>(
+  schema: z.ZodObject<T>,
+  { engagementPlatforms = [] }: Pick<McpToolAuthContext, "engagementPlatforms">,
+): z.ZodObject<T> {
+  const current = (schema.shape as z.ZodRawShape).accountOptions as z.ZodType | undefined;
+  const keys = Object.entries(MENTION_FIELDS).flatMap(([platform, fields]) =>
+    engagementPlatforms.includes(platform) ? fields : [],
+  );
+  if (!current || keys.length === 0) return schema;
+  const options = AccountOptionsValueSchema.extend(
+    Object.fromEntries(keys.map((key) => [key, AttributionFields[key]])),
+  ).optional();
+  const accountOptions = z.record(z.string(), options).optional();
+  return (schema as z.ZodObject).safeExtend({
+    accountOptions: current.description ? accountOptions.describe(current.description) : accountOptions,
+  }) as unknown as z.ZodObject<T>;
+}
+
 /** Return the full inferred schema with feature-specific fields hidden from unentitled callers. */
 function postToolSchema<T extends z.ZodRawShape>(
   schema: z.ZodObject<T>,
-  context: Pick<McpToolAuthContext, "imageFittingEnabled" | "bigBangEnabled">,
+  context: Pick<McpToolAuthContext, "imageFittingEnabled" | "bigBangEnabled" | "engagementPlatforms">,
   withoutBigBang?: z.ZodObject,
 ): z.ZodObject<T> {
   let result: z.ZodObject = !context.bigBangEnabled && withoutBigBang ? withoutBigBang : schema;
   const omitted: Record<string, true> = {};
   if (!context.imageFittingEnabled && "imageFit" in result.shape) omitted.imageFit = true;
+  if (!context.engagementPlatforms?.length && "nativeHistory" in result.shape)
+    Object.assign(omitted, NATIVE_HISTORY_FIELDS);
   if (!context.bigBangEnabled) {
     if (!withoutBigBang) for (const name of BIGBANG_POST_FIELD_NAMES) if (name in result.shape) omitted[name] = true;
     if ("firstComment" in result.shape) omitted.firstComment = true;
   }
   if (Object.keys(omitted).length > 0) result = result.omit(omitted as never);
-  return result as z.ZodObject<T>;
+  return mentionOptionsSchema(result as z.ZodObject<T>, context);
 }
 
 function linkUtmSchema<T extends z.ZodRawShape>(schema: z.ZodObject<T>, enabled?: boolean): z.ZodObject<T> {
@@ -974,7 +1015,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       title: mcpText("mcpListAccounts"),
       description: `Use this to list the authenticated user's connected social accounts and obtain the exact accountId values required by posting tools. Also use this when the user asks how to connect a social account. To add a destination, show the requested platform’s connectionLinks URL unchanged, even if accounts already exist. Ask which platform only if unclear; fall back to connectAccountsUrl if platform links are unavailable. After the user returns, call this tool again to verify the connection. It only reads SimplePost data; connecting, disconnecting, or reauthorizing accounts is handled in the SimplePost web app.`,
       inputSchema: listAccountsSchema,
-      outputSchema: listAccountsOutputSchema,
+      outputSchema: context.engagementPlatforms?.length ? advancedListAccountsOutputSchema : listAccountsOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.list_accounts,
       _meta: { ...toolMeta("mcpCheckAccounts", "mcpFoundAccounts"), ui: { visibility: ["model", "app"] } },
     },
@@ -982,7 +1023,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       try {
         requireScope(context, "accounts:read");
         const [accounts, whatsNewUnseen] = await Promise.all([
-          listAccounts(context.userId),
+          listAccounts(context.userId, null, { canEdit: true }),
           hasMcpScope(context.scope, "posts:read") ? agentWhatsNewUnseen(context.userId) : undefined,
         ]);
         // Additive field: lets the agent know news exists without a separate call.
@@ -1007,6 +1048,32 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       }
     },
   );
+
+  if (context.engagementPlatforms?.some((platform) => platform in MENTION_FIELDS))
+    registerMeasuredTool(
+      context,
+      server,
+      "lookup_mention_candidates",
+      {
+        title: MCP_TOOL_ANNOTATIONS.lookup_mention_candidates.title,
+        description:
+          "Find a tag or mention for a connected publishing account. Exact mode resolves an X or Instagram handle or a LinkedIn Page follower’s profile URL. Search mode finds Facebook Pages, LinkedIn Page followers, or X users by name. X charges $0.01 per user returned at standard rates. Use X name search only when explicitly requested, up to five results. Ask which person the user means when matches are ambiguous. Keep the selected X ID, Facebook Page ID and name, LinkedIn URN and exact display name, or Instagram username in the draft. Ask for the LinkedIn display name if missing. A public Instagram username can be tagged even without a match. Facebook personal profiles cannot be searched.",
+        inputSchema: lookupMentionCandidatesSchema,
+        outputSchema: lookupMentionCandidatesOutputSchema,
+        annotations: MCP_TOOL_ANNOTATIONS.lookup_mention_candidates,
+        _meta: { securitySchemes: [{ type: "oauth2", scopes: ["accounts:read"] }] },
+      },
+      async ({ workspaceId, ...input }) => {
+        try {
+          requireScope(context, "accounts:read", workspaceId);
+          const scope = await resolveMcpWorkspace(context, workspaceId);
+          const result = await lookupMentionCandidates({ ...input, ...scope, actorId: context.userId });
+          return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }] };
+        } catch (error) {
+          return errorResult(error, context);
+        }
+      },
+    );
 
   registerMeasuredTool(
     context,
@@ -1186,7 +1253,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     {
       title: mcpText("mcpShowPreview"),
       description: `Use this when the user asks to see a post. It renders a realistic MCP Apps preview with a platform switcher for either a saved postId or supplied unsaved content. It is read-only and also returns a text fallback; use preview_post for a data-only preflight.`,
-      inputSchema: createShowPostPreviewSchema(bigBang),
+      inputSchema: mentionOptionsSchema(createShowPostPreviewSchema(bigBang), context),
       outputSchema: createShowPostPreviewOutputSchema(bigBang),
       annotations: MCP_TOOL_ANNOTATIONS.show_post_preview,
       _meta: widgetToolMeta("buildPreviews", "mcpPreviewsReady", POST_PREVIEW_WIDGET_URI),
@@ -1398,7 +1465,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     },
     async (input) => {
       try {
-        requireScope(context, "posts:read");
+        requireScope(context, "posts:read", input.workspaceId);
         const result = await inspectPosts(context.userId, input, context);
         const statusBreakdown = [
           result.summary.draftCount > 0 ? plural(result.summary.draftCount, "draft") : "",

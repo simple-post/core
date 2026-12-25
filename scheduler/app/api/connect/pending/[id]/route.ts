@@ -12,6 +12,7 @@ import { CONNECTED_ACCOUNT_CREDENTIAL_TRANSACTION_OPTIONS } from "@/lib/oauth/co
 import { OAuthCallbackError } from "@/lib/oauth/errors";
 import { prisma } from "@/lib/prisma";
 import { decryptConnectedAccountSecrets, decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
+import { subscribeStories } from "@/lib/social/story-replies";
 import { handleApiError, BadRequestError, ConflictError, NotFoundError, GoneError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 import { isExternalRestSession, youtubeUnsupported } from "@/lib/youtube/api-access";
@@ -181,7 +182,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const scope = data.scope || null;
-
     await prisma.$transaction(async (tx) => {
       for (const account of selectedAccounts) {
         const displayName = account.name || account.username || account.id;
@@ -225,6 +225,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       await tx.pendingOAuthConnection.delete({ where: { id: pending.id } });
     }, CONNECTED_ACCOUNT_CREDENTIAL_TRANSACTION_OPTIONS);
 
+    if (data.instagramViaFacebook && scope?.split(/[,\s]+/u).includes("instagram_manage_messages"))
+      for (const a of selectedAccounts)
+        await subscribeStories(
+          a.id,
+          decryptConnectedAccountSecrets({ accessToken: a.accessToken, refreshToken: null, tokenMetadata: null })
+            .accessToken,
+          true,
+          owner.userId,
+          scope,
+        );
     await recordFunnelEvent(session.user.id, "social_connection_completed", {
       key: `pending:${pending.id}`,
       properties: { platform: pending.platform, source: data.source },

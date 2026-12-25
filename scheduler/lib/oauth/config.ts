@@ -1,4 +1,5 @@
 import { appSettings } from "@/lib/config/runtime";
+import { linkedinNativeHistoryEnabled } from "@/lib/native-posts/linkedin";
 import { getBlueskyClientId, getBlueskyOAuthIssuer } from "@/lib/oauth/bluesky-client";
 
 const BLUESKY_OAUTH_ISSUER = getBlueskyOAuthIssuer();
@@ -126,6 +127,17 @@ const OAUTH_CONFIGS: Record<string, PlatformOAuthConfig> = {
   },
 };
 
-export function getPlatformOAuthConfig(platform: string): PlatformOAuthConfig | undefined {
-  return OAUTH_CONFIGS[platform];
+export function getPlatformOAuthConfig(platform: string, history = false): PlatformOAuthConfig | undefined {
+  const config = OAUTH_CONFIGS[platform];
+  if (!history) return config;
+  const approved = new Set(appSettings.NATIVE_POST_HISTORY_OAUTH_SCOPES?.split(/[\s,]+/u));
+  const optionalScopes: Record<string, string[]> = {
+    linkedin: linkedinNativeHistoryEnabled() ? ["r_member_social", "r_organization_social"] : [],
+    tiktok: ["video.list"],
+  };
+  const available = optionalScopes[platform] ?? [];
+  const extra = available.filter((scope) => approved.has(scope));
+  if (!config || extra.length === 0) return config;
+  const separator = config.scope.includes(",") ? "," : " ";
+  return { ...config, scope: [...new Set([...config.scope.split(/[\s,]+/u), ...extra])].join(separator) };
 }

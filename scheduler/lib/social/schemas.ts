@@ -14,21 +14,35 @@ export const inboxPlatformSchema = z.enum([
   "youtube",
 ]);
 
+const inboxKinds = ["comment", "reply", "quote"] as const;
+/** Activity that ENGAGEMENT_ADVANCED adds. Public schemas and tool listings leave these out. */
+export const ADVANCED_INBOX_KINDS = ["story_reply", "mention", "tag"] as const;
+const everyInboxKind = z.enum([...inboxKinds, ...ADVANCED_INBOX_KINDS]);
+
 export const inboxQuerySchema = z.object({
   platform: inboxPlatformSchema.optional(),
   platforms: z.array(inboxPlatformSchema).max(11).optional(),
-  kind: z.enum(["comment", "reply", "quote"]).optional(),
+  kind: z.enum(inboxKinds).optional(),
   accountId: z.string().min(1).max(100).optional(),
   needsReply: z.boolean().optional(),
   cursor: z.string().min(1).max(500).optional(),
   limit: z.number().int().min(1).max(100).optional(),
 });
 
+export const advancedInboxQuerySchema = inboxQuerySchema.extend({ kind: everyInboxKind.optional() });
+
 export const inboxRefreshSchema = z.object({
   platform: inboxPlatformSchema.optional(),
   platforms: z.array(inboxPlatformSchema).max(11).optional(),
   reset: z.boolean().optional(),
   automatic: z.boolean().optional(),
+});
+
+export const advancedInboxRefreshSchema = inboxRefreshSchema.extend({
+  mentions: z
+    .boolean()
+    .optional()
+    .describe("Refresh account mentions and media tags, including activity on external posts."),
 });
 
 export const inboxItemIdSchema = z.string().min(1).max(100);
@@ -58,7 +72,7 @@ export const inboxAccountSchema = z.object({
 
 export const inboxItemSchema = z.object({
   id: z.string(),
-  kind: z.enum(["comment", "reply", "quote"]),
+  kind: z.enum(inboxKinds),
   platform: z.string(),
   accountId: z.string(),
   accountName: z.string(),
@@ -103,6 +117,17 @@ export const inboxPageSchema = z.object({
   items: z.array(inboxItemSchema),
   accounts: z.array(inboxAccountSchema),
   nextCursor: z.string().optional(),
+});
+
+export const advancedInboxPageSchema = inboxPageSchema.extend({
+  // Mentions and tags usually sit on posts that SimplePost did not publish.
+  items: z.array(inboxItemSchema.extend({ kind: everyInboxKind, postId: z.string().optional() })),
+  accounts: z.array(
+    inboxAccountSchema.extend({
+      mentionStreams: z.array(z.string()).optional(),
+      needsMentionPermission: z.boolean().optional(),
+    }),
+  ),
 });
 
 export const inboxRefreshResultSchema = z.object({

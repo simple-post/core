@@ -5,6 +5,8 @@ import { type ReactNode, useEffect, useId, useRef } from "react";
 import { PostPreview, type PostPreviewData } from "@simple-post/preview-react";
 
 import { useUiTranslation } from "@/lib/i18n/client";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { attributionPreview } from "@/lib/posts/attribution-preview";
 
 import { PlatformIcon } from "../platform-icon";
 
@@ -55,6 +57,8 @@ export function PreviewSwitcher({
     root.addEventListener("error", recover, true);
     return () => root.removeEventListener("error", recover, true);
   }, [active]);
+  const { copy } = useUiCopy();
+  const attribution = attributionPreview(active?.data?.options, copy);
   let panelContent: ReactNode = <p className="preview-empty">{t("selectDestinations")}</p>;
   if (active?.customPreview) {
     panelContent = <div data-testid={`platform-preview-${active.platform}`}>{active.customPreview}</div>;
@@ -137,6 +141,15 @@ export function PreviewSwitcher({
         role="tabpanel"
         aria-labelledby={active ? `${id}-tab-${activeIndex}` : undefined}>
         {panelContent}
+        {attribution.length > 0 && (
+          <ul aria-label={copy("Tags and mentions")} className="preview-attribution">
+            {attribution.map((line, i) => (
+              <li key={i}>
+                <bdi>{line}</bdi>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </div>
   );

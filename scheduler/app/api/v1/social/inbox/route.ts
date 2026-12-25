@@ -1,9 +1,11 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { engagementPlatforms } from "@/lib/engagement";
 import { requireSocialInbox } from "@/lib/features";
 import { requireReadAuth } from "@/lib/middleware/auth";
 import { getSocialInbox } from "@/lib/social/activity";
-import { inboxQuerySchema } from "@/lib/social/schemas";
+import { canViewLinkedInMentions } from "@/lib/social/permissions";
+import { advancedInboxQuerySchema, inboxQuerySchema } from "@/lib/social/schemas";
 import { handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 import { assertSupportedAccounts, isExternalRestSession, youtubeUnsupported } from "@/lib/youtube/api-access";
@@ -18,7 +20,8 @@ export async function GET(req: NextRequest) {
     );
     const query = req.nextUrl.searchParams;
     const needsReply = query.get("needsReply");
-    const options = inboxQuerySchema.parse({
+    const engaged = await engagementPlatforms(userId, session.user.id);
+    const options = (engaged.length > 0 ? advancedInboxQuerySchema : inboxQuerySchema).parse({
       platforms: query.has("platform") ? query.getAll("platform") : undefined,
       kind: query.get("kind") ?? undefined,
       accountId: query.get("accountId") ?? undefined,
@@ -31,6 +34,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       await getSocialInbox(userId, {
         ...options,
+        hideLinkedInMentions: !canViewLinkedInMentions(session, userId, req),
         excludeYouTube: isExternalRestSession(session),
         workspaceId,
         actorId: session.user.id,

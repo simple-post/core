@@ -279,7 +279,7 @@ export function AccountCustomizeView({
             ) : null}
           </div>
 
-          {account.platform !== "facebook" && (
+          {(account.platform !== "facebook" || account.outboundMentionsEnabled) && (
             <AccountOptionsComponent
               workspaceId={workspaceId ?? undefined}
               storeThumbnail={uploads?.storeThumbnail}

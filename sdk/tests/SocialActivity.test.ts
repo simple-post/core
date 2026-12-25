@@ -3,6 +3,8 @@ import crypto from "node:crypto";
 import axios from "axios";
 
 import {
+  getInstagramAccountMention,
+  listAccountMentions,
   getSocialActivityCapabilities,
   getSocialActivityProvider,
   likeSocialItem,
@@ -33,6 +35,107 @@ describe("social activity adapters", () => {
 
   beforeEach(() => {
     fetchMock = jest.spyOn(globalThis, "fetch");
+  });
+
+  it("uses one bounded X timeline request and resumes from the exclusive high-water ID", async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({ data: [{ id: "501", text: "Hello @owner", author_id: "99" }], meta: { next_token: "more" } }),
+    );
+    const result = await listAccountMentions(account("x", "101"), { cursor: "older", sinceId: "499", limit: 100 });
+    expect(result).toMatchObject({
+      ok: true,
+      data: { data: [{ nativeId: "501", kind: "mention", canReply: true }], nextCursor: "more" },
+    });
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(url.pathname).toBe("/2/users/101/mentions");
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({
+      since_id: "499",
+      pagination_token: "older",
+      max_results: "10",
+    });
+    expect(url.searchParams.has("expansions")).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("isolates Instagram tagged media from Instagram Login and confirms webhook ownership against the Page", async () => {
+    expect(await listAccountMentions(account("instagram", "80"))).toMatchObject({ ok: false });
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock
+      .mockResolvedValueOnce(json({ instagram_business_account: { id: "80" } }))
+      .mockResolvedValueOnce(json({ data: [{ id: "90", caption: "Portrait", username: "photo" }] }))
+      .mockResolvedValueOnce(
+        json({ instagram_business_account: { id: "81", mentioned_comment: { id: "92", text: "private" } } }),
+      );
+    expect(await listAccountMentions(account("facebook", "70"), { instagramTags: true })).toMatchObject({
+      ok: true,
+      data: {
+        managedInstagramId: "80",
+        data: [{ kind: "tag", nativeId: "ig-tag:90", body: "Portrait", canReply: false }],
+      },
+    });
+    expect(await getInstagramAccountMention(account("facebook", "70"), "80", "90", "92")).toEqual({
+      ok: true,
+      data: null,
+    });
+    expect(new URL(String(fetchMock.mock.calls[1][0])).pathname).toBe("/v25.0/80/tags");
+  });
+
+  it("routes an Instagram mention reply through the Page token to the original media and comment", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        json({
+          instagram_business_account: {
+            id: "80",
+            mentioned_comment: { id: "92", text: "@me", media: { permalink: "https://www.instagram.com/p/example/" } },
+          },
+        }),
+      )
+      .mockResolvedValueOnce(json({ id: "93" }));
+    const connection = account("facebook", "70");
+    const mention = await getInstagramAccountMention(connection, "80", "90", "92");
+    if (!mention.ok || !mention.data) throw new Error("Missing mention");
+    const result = await replyToSocialComment({ account: connection, target: mention.data, text: "Thanks!" });
+    expect(result).toMatchObject({ ok: true, data: { nativeId: "93" } });
+    expect(new URL(String(fetchMock.mock.calls[1][0])).pathname).toBe("/v25.0/80/mentions");
+    expect(Object.fromEntries(fetchMock.mock.calls[1][1]?.body as URLSearchParams)).toEqual({
+      comment_id: "92",
+      media_id: "90",
+      message: "Thanks!",
+    });
+  });
+
+  it("only imports LinkedIn share mentions of the connected Page and omits decorated member content", async () => {
+    const org = "urn:li:organization:71";
+    const urn = "urn:li:share:21";
+    expect(await listAccountMentions(account("linkedin", "personal"))).toMatchObject({ ok: false });
+    fetchMock
+      .mockResolvedValueOnce(
+        json({
+          elements: [
+            {
+              action: "SHARE_MENTION",
+              organizationalEntity: org,
+              generatedActivity: urn,
+              decoratedGeneratedActivity: { text: "private" },
+            },
+            { action: "SHARE", organizationalEntity: org, generatedActivity: "urn:li:share:22" },
+            { action: "SHARE_MENTION", organizationalEntity: "another", generatedActivity: "urn:li:share:23" },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(json({ id: "24" }));
+    const pageAccount = account("linkedin", org);
+    const listed = await listAccountMentions(pageAccount);
+    if (!listed.ok) throw new Error("Missing Page mentions");
+    expect(listed.data.data).toHaveLength(1);
+    expect(JSON.stringify(listed)).not.toContain("private");
+    const result = await replyToSocialComment({ account: pageAccount, target: listed.data.data[0], text: "Thank you" });
+    expect(result).toMatchObject({ ok: true });
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({
+      actor: org,
+      object: urn,
+      message: { text: "Thank you" },
+    });
   });
 
   afterEach(() => {

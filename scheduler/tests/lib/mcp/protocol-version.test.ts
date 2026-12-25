@@ -39,7 +39,11 @@ const TOOL_NAMES = [
   "discard_scheduled_post",
 ];
 
-jest.mock("@/lib/features", () => ({ hasFeature: jest.fn(), requireSocialInbox: jest.fn() }));
+jest.mock("@/lib/features", () => ({
+  getUserFeatures: async () => [],
+  hasFeature: jest.fn(),
+  requireSocialInbox: jest.fn(),
+}));
 jest.mock("@/lib/post-analytics/access", () => ({
   ...jest.requireActual("@/lib/post-analytics/access"),
   canRefreshAnalytics: jest.fn(),
@@ -238,6 +242,7 @@ it.each([modernRequest, legacyRequest])(
           feature !== Feature.SOCIAL_INBOX &&
           feature !== Feature.TEAM_WORKSPACES &&
           feature !== Feature.FEED &&
+          feature !== Feature.ENGAGEMENT_ADVANCED &&
           feature !== Feature.BIGBANG,
       );
     const toolResponse = await POST(request("tools/list"));
@@ -362,7 +367,7 @@ it("returns the shared team screen only to the app and respects missing membersh
     );
   jest
     .mocked(readWorkspace)
-    .mockResolvedValueOnce({ name: "Team fixture" } as never)
+    .mockResolvedValueOnce({ name: "Team fixture", creatorId: "owner", accounts: [{ platform: "x" }] } as never)
     .mockRejectedValueOnce(new NotFoundError());
 
   const response = await POST(modernRequest("tools/list"));
@@ -381,7 +386,7 @@ it("returns the shared team screen only to the app and respects missing membersh
   const result = await callTool("get_simplepost_team_workspace", { workspaceId: "team-a" });
   expect(result.structuredContent).toEqual({ ready: true });
   expect(JSON.stringify(result.content)).not.toContain("Team fixture");
-  expect(result._meta).toMatchObject({ name: "Team fixture" });
+  expect(result._meta).toMatchObject({ name: "Team fixture", accounts: [{ platform: "x" }] });
   expect(readWorkspace).toHaveBeenCalledWith(actor, "team-a");
   expect(await callTool("get_simplepost_team_workspace", { workspaceId: "team-b" })).toMatchObject({ isError: true });
 });
@@ -491,6 +496,7 @@ it("reads only the selected workspace's analytics and inbox, and denies non-memb
     await callTool("list_inbox_items", { workspaceId: "team-a", platforms: ["instagram"], needsReply: true }),
   ).toMatchObject({ structuredContent: { canManage: false } });
   expect(getSocialInbox).toHaveBeenCalledWith("owner", {
+    hideLinkedInMentions: true,
     excludeYouTube: true,
     workspaceId: "team-a",
     actorId: actor.id,
@@ -522,11 +528,16 @@ it("uses the authenticated actor for approvals and the scoped owner for Inbox an
   jest.mocked(sendSocialLike).mockResolvedValue({ liked: true, status: "sent" });
   const reply = { itemId: "item", body: "Thanks!", idempotencyKey: "reply-key-123", workspaceId: "team-a" };
   expect(await callTool("reply_to_inbox_item", reply)).toMatchObject({ structuredContent: { status: "sent" } });
-  expect(sendSocialReply).toHaveBeenCalledWith(actor.id, { ...reply, excludeYouTube: true });
+  expect(sendSocialReply).toHaveBeenCalledWith(actor.id, {
+    ...reply,
+    actorId: "signed-in-user",
+    hideLinkedInMentions: true,
+    excludeYouTube: true,
+  });
   expect(await callTool("like_inbox_item", { workspaceId: "team-a", itemId: "item" })).toMatchObject({
     structuredContent: { liked: true },
   });
-  expect(sendSocialLike).toHaveBeenCalledWith(actor.id, "item", "team-a", true);
+  expect(sendSocialLike).toHaveBeenCalledWith(actor.id, "item", "team-a", true, true, "signed-in-user");
 
   jest.mocked(refreshAnalyticsForUser).mockResolvedValue({
     posts: { refreshed: 0, succeeded: 0, failed: 0, skipped: 0 },

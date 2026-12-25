@@ -36,6 +36,7 @@ function globallyEnabledFeatures(): Set<Feature> {
     Feature.VIDEO_EDITOR,
     Feature.BIGBANG,
     Feature.INSTAGRAM_ADVANCED,
+    Feature.ENGAGEMENT_ADVANCED,
   ]);
   const known = new Set<string>(Object.values(Feature).filter((feature) => !privatePilots.has(feature)));
   return new Set([

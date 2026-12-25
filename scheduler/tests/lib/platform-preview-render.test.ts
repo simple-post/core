@@ -144,3 +144,16 @@ describe("split schedule display", () => {
     expect(label).toMatch(/Dec 23.*Dec 25.*Jan 3/);
   });
 });
+
+it("shows only the active account's attribution in a visual preview", () => {
+  const markup = renderToStaticMarkup(
+    createElement(PlatformPostPreview, {
+      message: "Hello",
+      media: [image("root")],
+      selectedAccounts: [account],
+      accountOptions: { "account-1": { taggedUserIds: ["789"] }, another: { collaborators: ["otherperson"] } },
+    }),
+  );
+  expect(markup).toContain("Media tag · 789");
+  expect(markup).not.toContain("otherperson");
+});

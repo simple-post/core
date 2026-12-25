@@ -19,6 +19,8 @@ import {
 
 import type { JsonRecord } from "./shared";
 import type {
+  MentionOptions,
+  MentionPage,
   SocialActivityAccount,
   SocialActivityCapability,
   SocialActivityPage,
@@ -102,8 +104,9 @@ export class MetaProvider implements SocialActivityProvider {
     return new Set(["comments", "replies"]);
   }
 
-  private url(path: string, params: Record<string, string> = {}): URL {
-    const url = new URL(path, this.base);
+  private url(path: string, params: Record<string, string> = {}, account?: SocialActivityAccount): URL {
+    const page = this.kind === "instagram" && account?.credentials?.instagramLogin === "facebook";
+    const url = new URL(path, page ? "https://graph.facebook.com/v25.0/" : this.base);
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
     return url;
   }
@@ -123,6 +126,113 @@ export class MetaProvider implements SocialActivityProvider {
       metaNext(body),
       coverage,
     );
+  }
+
+  async getInstagramMention(
+    account: SocialActivityAccount,
+    igId: string,
+    mediaId: string,
+    commentId?: string,
+  ): Promise<SocialActivityResult<SocialComment | null>> {
+    if (
+      this.kind !== "facebook" ||
+      ![igId, mediaId, ...(commentId ? [commentId] : [])].every((id) => /^\d{1,32}$/u.test(id)) ||
+      !this.validId(account.platformAccountId)
+    )
+      return invalidRequest(this.platform, "the Instagram mention target is invalid.");
+    const field = commentId ? "mentioned_comment" : "mentioned_media";
+    const mentionField = commentId
+      ? "mentioned_comment.comment_id(" + commentId + ")"
+      : "mentioned_media.media_id(" + mediaId + ")";
+    // Resolve through the authenticated Page on every delivery, including after a Page changes IG ownership.
+    const read = (fields: string) =>
+      requestJson(
+        this.platform,
+        this.url(account.platformAccountId, {
+          fields: "instagram_business_account{id," + mentionField + "{" + fields + "}}",
+        }),
+        { headers: bearer(account.accessToken) },
+      );
+    let { result } = await read(
+      commentId ? "id,text,timestamp,username,media{permalink}" : "id,caption,permalink,username,timestamp",
+    );
+    // Restricted mention objects may expose only the identifier and comment text or caption.
+    if (!result.ok && result.error.code === "invalid_request") {
+      ({ result } = await read(commentId ? "id,text" : "id,caption"));
+    }
+    if (!result.ok) return result;
+    const owner = record(result.data.instagram_business_account);
+    const row = record(owner[field]);
+    if (owner.id !== igId || row.id !== (commentId ?? mediaId)) return { ok: true, data: null };
+    return {
+      ok: true,
+      data: {
+        nativeId: "ig-mention:" + (commentId ?? mediaId),
+        nativePostId: mediaId,
+        kind: "mention",
+        body: string(row.text) ?? string(row.caption) ?? "",
+        author: { username: string(row.username) },
+        createdAt: string(row.timestamp),
+        nativeUrl: string(row.permalink) ?? instagramCommentUrl(string(record(row.media).permalink), commentId ?? ""),
+        canReply: true,
+        replyTarget: { instagramMentionAccountId: igId, mediaId, commentId },
+      },
+    };
+  }
+
+  async listAccountMentions(
+    account: SocialActivityAccount,
+    options: MentionOptions,
+  ): Promise<SocialActivityResult<MentionPage>> {
+    if (this.kind === "instagram")
+      return unsupported(this.platform, "tagged media with Instagram Login. Connect its linked Facebook Page");
+    if (!this.validId(account.platformAccountId))
+      return invalidRequest(this.platform, "the connected account ID is invalid.");
+    const cursor = safeCursor(options.cursor);
+    if (options.cursor && !cursor) return invalidRequest(this.platform, "the page cursor is invalid.");
+    let managedInstagramId: string | undefined;
+    if (options.instagramTags) {
+      if (this.kind !== "facebook")
+        return invalidRequest(this.platform, "Instagram tags require the linked Facebook Page.");
+      const { result } = await requestJson(
+        this.platform,
+        this.url(account.platformAccountId, { fields: "instagram_business_account" }),
+        { headers: bearer(account.accessToken) },
+      );
+      if (!result.ok) return result;
+      managedInstagramId = string(record(result.data.instagram_business_account).id);
+      if (!managedInstagramId) return { ok: true, data: page([]) };
+      if (!this.validId(managedInstagramId)) return invalidResponse(this.platform);
+    }
+    let path = account.platformAccountId + "/tagged";
+    let fields = "id,message,from,created_time,permalink_url";
+    if (managedInstagramId) {
+      path = managedInstagramId + "/tags";
+      fields = "id,caption,username,timestamp,permalink";
+    } else if (this.kind === "threads") {
+      path = "me/mentions";
+      fields = "id,text,username,timestamp,permalink";
+    }
+    const { result } = await requestJson(
+      this.platform,
+      this.url(path, { fields, limit: String(pageLimit(options.limit)), ...(cursor ? { after: cursor } : {}) }),
+      { headers: bearer(account.accessToken) },
+    );
+    if (!result.ok) return result;
+    const mapped = this.metaPage<SocialComment>(result.data, (value) => {
+      const row = record(value);
+      const id = string(row.id);
+      if (!id || !this.validId(id)) return null;
+      const item = comment(row, id, this.kind === "threads");
+      if (!item) return null;
+      return {
+        ...item,
+        nativeId: managedInstagramId ? "ig-tag:" + id : id,
+        body: string(row.caption) ?? item.body,
+        kind: this.kind === "threads" ? "mention" : "tag",
+      };
+    });
+    return mapped ? { ok: true, data: { ...mapped, managedInstagramId } } : invalidResponse(this.platform);
   }
 
   async listPostComments(
@@ -146,12 +256,16 @@ export class MetaProvider implements SocialActivityProvider {
     const path = this.kind === "threads" ? `${post.nativePostId}/conversation` : `${post.nativePostId}/comments`;
     const response = await requestJson(
       this.platform,
-      this.url(path, {
-        fields,
-        limit: String(pageLimit(options.limit)),
-        ...(this.kind === "facebook" ? { filter: "stream" } : {}),
-        ...(cursor ? { after: cursor } : {}),
-      }),
+      this.url(
+        path,
+        {
+          fields,
+          limit: String(pageLimit(options.limit)),
+          ...(this.kind === "facebook" ? { filter: "stream" } : {}),
+          ...(cursor ? { after: cursor } : {}),
+        },
+        account,
+      ),
       { headers: bearer(account.accessToken) },
     );
     if (!response.result.ok) return response.result;
@@ -255,6 +369,29 @@ export class MetaProvider implements SocialActivityProvider {
   }
 
   async replyToComment(request: SocialReplyRequest): Promise<SocialActivityResult<SocialReply>> {
+    const igId = string(request.target.replyTarget?.instagramMentionAccountId);
+    if (igId && this.kind === "facebook") {
+      const mediaId = string(request.target.replyTarget?.mediaId);
+      const commentId = string(request.target.replyTarget?.commentId);
+      if (!mediaId || ![igId, mediaId, ...(commentId ? [commentId] : [])].every((id) => /^\d{1,32}$/u.test(id)))
+        return invalidRequest(this.platform, "the Instagram mention target is invalid.");
+      const text = trimmedReply(this.platform, request.text, 2200);
+      if (typeof text !== "string") return text;
+      const { result } = await requestJson(this.platform, this.url(igId + "/mentions"), {
+        method: "POST",
+        headers: bearer(request.account.accessToken),
+        body: new URLSearchParams({
+          message: text,
+          media_id: mediaId,
+          ...(commentId ? { comment_id: commentId } : {}),
+        }),
+      });
+      if (!result.ok) return result;
+      const id = string(result.data.id);
+      return id
+        ? { ok: true, data: { nativeId: id, createdAt: new Date().toISOString() } }
+        : uncertainReply<SocialReply>(this.platform);
+    }
     if (!this.validId(request.target.nativeId)) return invalidRequest(this.platform, "the reply target is invalid.");
     let maximum = 8000;
     if (this.kind === "threads") maximum = 500;
@@ -297,7 +434,7 @@ export class MetaProvider implements SocialActivityProvider {
     const parentId = string(request.target.replyTarget?.instagramParentId) ?? request.target.nativeId;
     if (!this.validId(parentId)) return invalidRequest(this.platform, "the Instagram reply parent is invalid.");
     const path = this.kind === "instagram" ? `${parentId}/replies` : `${request.target.nativeId}/comments`;
-    const response = await requestJson(this.platform, this.url(path), {
+    const response = await requestJson(this.platform, this.url(path, {}, request.account), {
       method: "POST",
       headers: { ...bearer(request.account.accessToken), "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ message: text }),

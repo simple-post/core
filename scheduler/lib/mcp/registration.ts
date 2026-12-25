@@ -32,7 +32,15 @@ import type {
 
 type Result = CallToolResult | InputRequiredResult;
 type Server = Pick<McpServer, "registerTool">;
-type ToolAccess = { userId: string; readOnly?: boolean; teamOnly?: boolean; videoOnly?: boolean };
+type ToolAccess = {
+  userId: string;
+  readOnly?: boolean;
+  teamOnly?: boolean;
+  videoOnly?: boolean;
+  instagramAdvanced?: boolean;
+};
+// Shopping is hidden from tool instructions without access. Saved tags stay readable and are kept on updates.
+const SHOPPING_FIELDS = new Set(["productTags"]);
 const PERSONAL_TRIAL_READS = new Set([
   "open_simplepost_workspace",
   "get_simplepost_workspace",
@@ -99,6 +107,11 @@ export function registerMeasuredTool(
         async () => {
           if (
             context.readOnly &&
+            !(
+              name === "lookup_mention_candidates" &&
+              context.teamOnly &&
+              (input as { workspaceId?: string }).workspaceId
+            ) &&
             !PHOTO_VIDEO_TOOLS.has(name) &&
             (context.teamOnly || context.videoOnly || !PERSONAL_TRIAL_READS.has(name)) &&
             (!SAVED_DATA_TOOLS.has(name) || (name === "show_post_preview" && !(input as { postId?: string }).postId))
@@ -160,6 +173,7 @@ export function registerMeasuredTool(
           ? (config.inputSchema as StandardSchemaWithJSON)
           : z.object((config.inputSchema ?? {}) as z.ZodRawShape),
         copy,
+        context.instagramAdvanced ? undefined : SHOPPING_FIELDS,
       ),
       ...(config.outputSchema
         ? {

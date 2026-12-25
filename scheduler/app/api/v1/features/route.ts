@@ -26,8 +26,15 @@ async function featuresForRequest(req: NextRequest) {
     // Planning is available to the private pilot even without personal publishing access.
     const session = await requireBrowserSession(req);
     if (pricingEnabled()) return getUiFeatures(session.user);
-    if (await hasFeature(session.user.id, "TEAM_WORKSPACES"))
-      return (await hasFeature(session.user.id, "BIGBANG")) ? ["TEAM_WORKSPACES", "BIGBANG"] : ["TEAM_WORKSPACES"];
+    if (await hasFeature(session.user.id, "TEAM_WORKSPACES")) {
+      const bigbang = await hasFeature(session.user.id, "BIGBANG");
+      return [
+        "TEAM_WORKSPACES",
+        ...(bigbang ? ["BIGBANG"] : []),
+        ...((await hasFeature(session.user.id, "ENGAGEMENT_ADVANCED")) ? ["ENGAGEMENT_ADVANCED"] : []),
+        ...(bigbang && (await hasFeature(session.user.id, "INSTAGRAM_ADVANCED")) ? ["INSTAGRAM_ADVANCED"] : []),
+      ];
+    }
     throw error;
   }
 }

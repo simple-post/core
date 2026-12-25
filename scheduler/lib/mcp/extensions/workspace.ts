@@ -80,7 +80,7 @@ export async function loadWorkspace(
       },
       access,
     ),
-    listAccounts(userId),
+    listAccounts(userId, null, { canEdit: true }),
     inspectPosts(
       userId,
       { status: input.status, page: input.page, limit: input.limit ?? 25, categoryId: input.categoryId },
@@ -245,7 +245,7 @@ export async function startEditor(userId: string, postId?: string) {
     (post.status === "scheduled" && !!post.scheduledFor && post.scheduledFor > new Date());
   if (!editable)
     throw new ConflictError(serverMessage("This post cannot be edited. Inspect its results in SimplePost."));
-  const accounts = await listAccounts(userId);
+  const accounts = await listAccounts(userId, null, { canEdit: true });
   const content = editorContentSchema.parse(
     post
       ? {

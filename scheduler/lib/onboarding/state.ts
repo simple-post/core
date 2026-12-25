@@ -10,9 +10,13 @@ export interface OnboardingState {
   hasAiConnection: boolean;
 }
 
+/** Posts imported from a platform were not made with SimplePost, so they do not complete a milestone. */
 export async function hasOnboardingPost(userId: string): Promise<boolean> {
   return (
-    (await prisma.post.count({ where: { userId, status: { in: ["draft", "scheduled", "published"] } }, take: 1 })) > 0
+    (await prisma.post.count({
+      where: { userId, importedNativeAccountId: null, status: { in: ["draft", "scheduled", "published"] } },
+      take: 1,
+    })) > 0
   );
 }
 
@@ -25,7 +29,7 @@ export async function getOnboardingState(userId: string, now: Date = new Date())
   const [connectedAccounts, hasPost, publishedPosts, mcpTokens, cliTokens, apiKeys] = await Promise.all([
     prisma.connectedAccount.count({ where: { userId, workspaceId: null }, take: 1 }),
     hasOnboardingPost(userId),
-    prisma.post.count({ where: { userId, status: "published" }, take: 1 }),
+    prisma.post.count({ where: { userId, importedNativeAccountId: null, status: "published" }, take: 1 }),
     prisma.mcpAccessToken.count({
       where: { userId, revokedAt: null, expiresAt: { gt: now } },
       take: 1,

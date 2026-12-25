@@ -149,6 +149,7 @@ export async function getTrialPlatformUsage(
 ): Promise<Record<string, number>> {
   const posts = await client.post.findMany({
     where: {
+      importedNativeAccountId: null,
       userId,
       createdAt: { gte: trial.startsAt },
       status: { notIn: UNCHARGED_POST_STATUSES },

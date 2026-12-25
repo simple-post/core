@@ -9,7 +9,7 @@ import { prisma } from "@/lib/prisma";
 jest.mock("@/lib/analytics/events", () => ({ recordFunnelEvent: jest.fn(), measurementFailure: () => "test_error" }));
 jest.mock("@/lib/config", () => ({ isSocialPlatformEnabled: () => true }));
 jest.mock("@/lib/middleware/auth", () => ({ requireAuth: async () => ({ user: { id: "user-1" } }) }));
-jest.mock("@/lib/features", () => ({ hasFeature: jest.fn() }));
+jest.mock("@/lib/features", () => ({ getUserFeatures: async () => [], hasFeature: jest.fn() }));
 jest.mock("@/lib/prisma", () => ({
   prisma: {
     connectedAccount: { findFirst: async () => ({ platformAccountId: "123" }) },

@@ -10,6 +10,7 @@ import { THREADS_VALIDATION_RULES, validateThreadsContent } from "./publishers/t
 import { TIKTOK_VALIDATION_RULES, validateTikTokContent } from "./publishers/tiktok/validation";
 import { X_VALIDATION_RULES, validateXContent } from "./publishers/x/validation";
 import { YOUTUBE_VALIDATION_RULES, validateYouTubeContent } from "./publishers/youtube/validation";
+import { attributionError } from "./validation/attribution";
 import {
   describeDisplayMessage,
   displayMessage,
@@ -89,6 +90,11 @@ export function validateContentForPlatform(
     }
   }
   const story = validateStoryPlacement(platform, content, placement, options?.facebook?.publishAt);
+  const message = attributionError(platform, content, options);
+  if (message) {
+    story.errors.push({ platform, severity: "error", field: "options", code: "invalid_attribution", message });
+    story.isValid = false;
+  }
   const publishing =
     platform === "instagram" ? validateInstagramPublishingOptions(content, options?.instagram) : undefined;
   if (placement === "story" && (platform === "instagram" || platform === "facebook")) {

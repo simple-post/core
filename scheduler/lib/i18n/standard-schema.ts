@@ -5,7 +5,7 @@ import { schemaDisplay, schemaErrorMap } from "./schema-display";
 import type { SourceCopy } from "./source-copy";
 import type { StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 
-function displayToolSchema(json: Record<string, unknown>, copy: SourceCopy) {
+function displayToolSchema(json: Record<string, unknown>, copy: SourceCopy, hidden?: ReadonlySet<string>) {
   // Zod can emit a named root schema as a reference. Tool clients still expect
   // a top-level object shape, with definitions available for nested references.
   const { $ref, $defs, ...outer } = json;
@@ -14,21 +14,25 @@ function displayToolSchema(json: Record<string, unknown>, copy: SourceCopy) {
     const key = $ref.slice(prefix.length).replaceAll("~1", "/").replaceAll("~0", "~");
     const definition = Object.hasOwn($defs, key) ? ($defs as Record<string, unknown>)[key] : undefined;
     if (definition && typeof definition === "object") {
-      return schemaDisplay({ ...definition, ...outer, $defs }, copy);
+      return schemaDisplay({ ...definition, ...outer, $defs }, copy, hidden);
     }
   }
-  return schemaDisplay(json, copy);
+  return schemaDisplay(json, copy, hidden);
 }
 
 /** Preserve the original validators and transforms; translate only their human presentation. */
-export function localizeStandardSchema(schema: StandardSchemaWithJSON, copy: SourceCopy): StandardSchemaWithJSON {
+export function localizeStandardSchema(
+  schema: StandardSchemaWithJSON,
+  copy: SourceCopy,
+  hidden?: ReadonlySet<string>,
+): StandardSchemaWithJSON {
   const standard = schema["~standard"];
   return {
     "~standard": {
       ...standard,
       jsonSchema: {
-        input: (options) => displayToolSchema(standard.jsonSchema.input(options), copy),
-        output: (options) => displayToolSchema(standard.jsonSchema.output(options), copy),
+        input: (options) => displayToolSchema(standard.jsonSchema.input(options), copy, hidden),
+        output: (options) => displayToolSchema(standard.jsonSchema.output(options), copy, hidden),
       },
       validate: async (value, options) => {
         // Installed Zod exposes per-parse error maps; do not mutate its global configuration.

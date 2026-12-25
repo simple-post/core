@@ -47,6 +47,14 @@ it("passes the body and path ID of a write", async () => {
   expect(callTool).toHaveBeenCalledWith(app, "update_post_category", { paused: true, categoryId: "c" });
 });
 
+it("looks up people to tag through the gated MCP tool", async () => {
+  jest.mocked(callTool).mockResolvedValue({ candidates: [] });
+  const body = JSON.stringify({ query: "alex", mode: "exact", workspaceId: "team" });
+  await fetch("/api/v1/accounts/a/mention-candidates", { method: "POST", body });
+  const input = { accountId: "a", query: "alex", mode: "exact", workspaceId: "team" };
+  expect(callTool).toHaveBeenCalledWith(app, "lookup_mention_candidates", input);
+});
+
 it("reports a failed tool the way the REST route does", async () => {
   jest.mocked(callTool).mockRejectedValue(new Error("Category not found"));
   const response = await fetch("/api/v1/categories/c", { method: "DELETE" });

@@ -13,6 +13,7 @@ import { Feature } from "@prisma/client";
 import { pricingEnabled } from "@/lib/billing/plans";
 import { isExpiredTrialReadOnly } from "@/lib/billing/read-only";
 import { assertActiveSubscription, type BillingStatus } from "@/lib/billing/subscriptions";
+import { engagementPlatforms } from "@/lib/engagement";
 import { withErrorContext, addErrorContext, requestErrorContext } from "@/lib/error-reporting";
 import { limitedBody } from "@/lib/experiments/body";
 import { hasFeature } from "@/lib/features";
@@ -199,6 +200,8 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
   ]);
   authContext = {
     ...authContext,
+    engagementPlatforms: await engagementPlatforms(authContext.userId),
+    instagramAdvanced: bigBangEnabled && (await hasFeature(authContext.userId, Feature.INSTAGRAM_ADVANCED)),
     imageFittingEnabled,
     linkUtmEnabled: bigBangEnabled,
     bigBangEnabled,

@@ -7,6 +7,16 @@ import { platforms } from "./types.js";
 const gaps: Record<string, string> = {
   "instagram.paidPartnership":
     "Publisher tests verify the Meta request for photos, carousels and Reels, the unlabeled Story leg of Reel and Story, and direct-login rejection. Automated live coverage needs a Facebook Page-linked Instagram test profile and a verifier for the native label.",
+  "x.taggedUserIds":
+    "SDK tests verify the X create-post payload. Live verification needs a taggable test user and readback of the tagged media.",
+  "instagram.instagramTags":
+    "SDK tests verify per-attachment tags. Live verification needs a public test account and a media tag readback.",
+  "facebook.facebookMentions":
+    "SDK tests verify the feed message contains the target Page ID. Live verification needs a second Page and message_tags readback.",
+  "facebook.facebookTags":
+    "SDK tests verify photo IDs and coordinates in the upload. Live verification needs an eligible test user ID and photo tag readback.",
+  "linkedin.linkedinMentions":
+    "SDK tests verify member attributes. Live verification needs an eligible member or organization URN and a rendered mention check.",
   "instagram.placement":
     "Mocked publishing tests cover photo Stories, Reel and Story placement, and retrying only the failed Story. Live verification needs an eligible Instagram Business account and a Story verifier.",
   "instagram.collaborators":

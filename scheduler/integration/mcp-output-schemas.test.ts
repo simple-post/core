@@ -35,6 +35,7 @@ const ITEM = "am-s-item";
 /** Tools with an output schema that cannot run without unmockable external I/O. */
 const SKIPPED: Record<string, string> = {
   get_tiktok_creator_info: "Reads creator info from the TikTok API for a live TikTok connection",
+  lookup_mention_candidates: "Searches profiles and Pages through live platform APIs",
   upload_media: "Downloads the file through the SDK's DNS-pinned downloader and stores it",
   reply_to_post: "Publishes a reply to Threads",
 };

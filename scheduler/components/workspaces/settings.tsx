@@ -19,28 +19,15 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
-import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { WorkspaceColor } from "@/lib/workspaces/colors";
 import { roles } from "@/lib/workspaces/roles";
 
 import { WorkspaceGeneralFields, workspaceLogoInput } from "./appearance";
+import { roleName } from "./role-name";
 
 import type { Member, Run, Workspace } from "./types";
 type Role = (typeof roles)[number];
-function roleName(copy: SourceCopy, role: Role) {
-  switch (role) {
-    case "Admin": {
-      return copy("Admin");
-    }
-    case "Editor": {
-      return copy("Editor");
-    }
-    case "Viewer": {
-      return copy("Viewer");
-    }
-  }
-}
 
 export function TeamSettings({
   workspace: w,

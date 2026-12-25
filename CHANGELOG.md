@@ -18,6 +18,8 @@ the Scheduler, MCP server, and self-hosted HTTP server.
 
 ### Changed
 
+- The workspace switcher shows the full workspace name in the header with its settings button beside it. The menu lists full names and roles, and is only for switching. On phones the settings link is in the menu.
+- Plan pages and the trial-ended dialog use the same columns as the website's pricing, with every limit on its own row. The Subscription page is as wide as the rest of the app.
 - The composer's account picker uses small tiles of one size, so more accounts fit in a row and the last row no longer stretches. The platform shows as the avatar's badge, and hovering a tile shows the platform and full account name.
 - TikTok joins X, Bluesky and Pinterest in the platforms that Analytics covers by default. Accounts with an explicit platform list keep that list, and TikTok accounts connected earlier need to reconnect to share their metrics.
 - Inbox finds activity on older posts sooner. Automatic checks alternate between the newest five posts and earlier posts from the last 30 days, except on X, where reads are billed. A manual check covers up to ten posts per account, or five on X, and reports what it found. X replies are read before quotes. `POST /api/v1/social/inbox/refresh` and `refresh_inbox` return `newItems` for manual checks.

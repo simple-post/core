@@ -39,7 +39,6 @@ interface BillingPlan {
   prices: Record<BillingDisplayCurrency, string>;
   priceMonthly: number;
   description: string;
-  featured?: boolean;
   limits: {
     socialAccounts: number | null;
     postsPerMonth: number;
@@ -304,7 +303,7 @@ export default function BillingPage() {
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
-      <main className="mx-auto max-w-4xl px-[clamp(18px,4vw,48px)] py-6">
+      <main className="mx-auto max-w-6xl px-[clamp(18px,4vw,48px)] py-6">
         <div className="mb-6 animate-reveal">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -375,7 +374,7 @@ export default function BillingPage() {
             </Button>
           </section>
         ) : !billing?.active || !plan ? (
-          <section className="rounded-2xl border border-border bg-card p-6 sm:p-8">
+          <section>
             <PlanSelection
               embedded
               title={trial ? copy("Your free trial has ended") : copy("Choose a plan to use SimplePost")}
@@ -628,9 +627,7 @@ export default function BillingPage() {
             </section>
 
             {isTrial ? (
-              <section
-                id="plans"
-                className="scroll-mt-28 rounded-2xl border border-border bg-card p-6 sm:p-8 animate-reveal animate-reveal-delay-2 lg:scroll-mt-20">
+              <section id="plans" className="scroll-mt-28 pt-8 animate-reveal animate-reveal-delay-2 lg:scroll-mt-20">
                 <PlanSelection
                   embedded
                   title={copy("Choose the plan that fits")}

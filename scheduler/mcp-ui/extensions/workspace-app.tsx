@@ -593,6 +593,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
             editor || showPhotoVideo || chooserOnly ? undefined : teams && app ? (
               <WidgetWorkspaceSwitcher
                 app={app}
+                brandLogo={`${appOrigin}/simplepost-logo.png`}
                 workspaceId={workspaceId}
                 canCollaborate={Boolean(launch.canCollaborate)}
                 onSwitch={switchWorkspace}

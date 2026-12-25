@@ -2,22 +2,21 @@
 
 import { useState } from "react";
 
-import { Check, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { UiCopy } from "@/components/ui-copy";
 import { WorkspaceSwitcher } from "@/components/workspaces/switcher";
 import { startPlanCheckout } from "@/lib/billing/checkout-client";
 import { DEFAULT_BILLING_DISPLAY_CURRENCY, type BillingDisplayCurrency } from "@/lib/billing/display-currency";
-import { pricingEnabled, type Interval, BILLING_PLANS, getBillingPlanPrice, type PlanKey } from "@/lib/billing/plans";
-import { planName, accountAllowance, postAllowance } from "@/lib/i18n/billing-display";
+import type { Interval, PlanKey } from "@/lib/billing/plans";
+import { planName } from "@/lib/i18n/billing-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 import { IntervalChoice } from "./interval";
+import { PLAN_ACTION, PlanGrid } from "./plan-grid";
 
 /**
  * Inert stand-in for the app behind the dialog. Rendering the real dashboard
@@ -75,7 +74,7 @@ export function TrialExpiredDialog({
           showCloseButton={false}
           onEscapeKeyDown={(event) => event.preventDefault()}
           onInteractOutside={(event) => event.preventDefault()}
-          className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+          className="max-h-[90vh] overflow-y-auto sm:max-w-3xl lg:max-w-5xl">
           <DialogHeader>
             <DialogTitle className="text-xl tracking-[-0.025em]">{copy("Your free trial has ended")}</DialogTitle>
             <DialogDescription>
@@ -98,62 +97,28 @@ export function TrialExpiredDialog({
             </p>
           ) : null}
           <IntervalChoice value={interval} onChange={setInterval} />
-          <div className={pricingEnabled() ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-4" : "grid gap-3 sm:grid-cols-3"}>
-            {BILLING_PLANS.map((plan) => (
-              <article
-                key={plan.key}
-                className={`relative flex h-full flex-col rounded-xl border p-4 ${
-                  plan.featured ? "border-primary/50 bg-primary/10" : "border-border bg-background"
-                }`}>
-                {plan.featured ? (
-                  <Badge className="absolute end-3 top-3 bg-primary text-primary-foreground hover:bg-primary">
-                    {copy("Popular")}{" "}
-                  </Badge>
-                ) : null}
-
-                <h3 className="text-base font-semibold text-foreground">{planName(plan.name, copy)}</h3>
-                <p className="mt-3 flex items-baseline gap-1.5">
-                  <span className="text-2xl font-semibold tracking-[-0.04em] text-foreground">
-                    {getBillingPlanPrice(plan, displayCurrency, interval)}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {interval === "yearly" ? copy("/ year") : copy("/ month")}
-                  </span>
-                </p>
-
-                <ul className="my-4 grid gap-1.5 text-xs text-muted-foreground">
-                  <li className="flex items-center gap-1.5">
-                    <Check className="h-3 w-3 shrink-0 text-primary" />
-                    {accountAllowance(plan, copy)}
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <Check className="h-3 w-3 shrink-0 text-primary" />
-                    {postAllowance(plan, copy)}
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <UiCopy
-                      source="<part1></part1>Connect any AI assistant"
-                      components={{ part1: <Check className="h-3 w-3 shrink-0 text-primary" /> }}
-                    />
-                  </li>
-                </ul>
-
+          <PlanGrid
+            interval={interval}
+            displayCurrency={displayCurrency}
+            action={(plan) => {
+              const loading = loadingPlan === plan.key;
+              return (
                 <Button
                   type="button"
-                  size="sm"
+                  variant="outline"
                   onClick={() => choosePlan(plan.key)}
                   disabled={loadingPlan !== null}
-                  className="mt-auto gap-2">
-                  {loadingPlan === plan.key ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                  className={PLAN_ACTION}>
+                  {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                   <span>
-                    {loadingPlan === plan.key
+                    {loading
                       ? copy("Opening Stripe...")
                       : copy("Subscribe to {{plan}}", { plan: planName(plan.name, copy) })}
                   </span>
                 </Button>
-              </article>
-            ))}
-          </div>
+              );
+            }}
+          />
         </DialogContent>
       </Dialog>
     </div>

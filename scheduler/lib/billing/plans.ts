@@ -69,7 +69,6 @@ export interface BillingPlan {
   prices: Record<BillingDisplayCurrency, string>;
   priceMonthly: number;
   description: string;
-  featured?: boolean;
   /** Empty on the trial, which is never sold through Stripe. */
   stripePriceEnv: string;
   limits: BillingPlanLimits;
@@ -152,7 +151,6 @@ const legacy: BillingPlan[] = [
     prices: { usd: "$19", eur: "€19" },
     priceMonthly: 19,
     description: "For creators and small teams publishing regularly.",
-    featured: true,
     stripePriceEnv: "STRIPE_ADVANCED_PRICE_ID",
     limits: {
       socialAccounts: 10,
@@ -220,7 +218,6 @@ function tier(
     prices: { usd: "$" + priceMonthly, eur: "€" + priceMonthly },
     price: "$" + priceMonthly,
     description,
-    featured: key === "creator",
     stripePriceEnv: "STRIPE_" + key.toUpperCase() + "_MONTHLY_PRICE_ID",
     limits: {
       socialAccounts,
@@ -244,10 +241,10 @@ function tier(
   };
   return { plan, allowance: { workspaces, seats, storageGB, analyses, minutes } };
 }
-const starter = tier("starter", 9, 5, 100, 0, 1, 1, 250, 30, "For solo creators posting weekly.");
-const creator = tier("creator", 19, 10, 500, 1, 2, 10, 1000, 90, "For creators and small teams publishing regularly.");
-const studio = tier("studio", 39, 25, 2000, 5, 5, 100, 5000, 180, "For power users, agents, and automated workflows.");
-const agency = tier("agency", 79, 100, 10_000, 25, 20, 500, 20_000, 600, "For agencies managing multiple clients.");
+const starter = tier("starter", 9, 5, 100, 0, 1, 1, 250, 30, "Plan and publish on your own.");
+const creator = tier("creator", 19, 10, 500, 1, 2, 10, 1000, 90, "Work with a partner and get client approvals.");
+const studio = tier("studio", 39, 25, 2000, 5, 5, 100, 5000, 180, "Give each brand its own space.");
+const agency = tier("agency", 79, 100, 10_000, 25, 20, 500, 20_000, 600, "Manage a roster of clients with your team.");
 export const allowances = {
   starter: starter.allowance,
   creator: creator.allowance,

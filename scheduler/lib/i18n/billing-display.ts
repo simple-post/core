@@ -33,6 +33,18 @@ export function planDescription(description: string, copy: SourceCopy): string {
     case "For power users, agents, and automated workflows.": {
       return copy("For power users, agents, and automated workflows.");
     }
+    case "Plan and publish on your own.": {
+      return copy("Plan and publish on your own.");
+    }
+    case "Work with a partner and get client approvals.": {
+      return copy("Work with a partner and get client approvals.");
+    }
+    case "Give each brand its own space.": {
+      return copy("Give each brand its own space.");
+    }
+    case "Manage a roster of clients with your team.": {
+      return copy("Manage a roster of clients with your team.");
+    }
     default: {
       return description;
     }
@@ -49,16 +61,6 @@ export function postLimit(plan: AccessPlan, locale: string, copy: SourceCopy): s
   return plan.limits.postsPerMonth === null
     ? copy("Unlimited")
     : new Intl.NumberFormat(locale).format(plan.limits.postsPerMonth);
-}
-export function accountAllowance(plan: AccessPlan, copy: SourceCopy): string {
-  return plan.limits.socialAccounts === null
-    ? copy("Unlimited social accounts")
-    : copy("{{count, number}} social accounts", { count: plan.limits.socialAccounts });
-}
-export function postAllowance(plan: AccessPlan, copy: SourceCopy): string {
-  return plan.limits.postsPerMonth === null
-    ? copy("Unlimited posts / month")
-    : copy("{{count, number}} posts / month", { count: plan.limits.postsPerMonth });
 }
 
 export function subscriptionStatusLabel(status: string, copy: SourceCopy) {

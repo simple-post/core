@@ -145,18 +145,17 @@ export function Navbar({ actions }: NavbarProps) {
             <>
               {!readOnly && actions}
               {!id && hasFeature("VIDEO_EDITOR") && (
-                <Button asChild size="sm" variant="outline" className="size-11 gap-2 px-0 lg:h-9 xl:w-auto xl:px-3">
+                <Button asChild size="sm" variant="outline" className="size-11 px-0 lg:size-9">
                   <Link href="/schedule?createVideo=1" aria-label={copy("Create video")} title={copy("Create video")}>
                     <Film aria-hidden="true" />
-                    <span className="hidden xl:inline">{copy("Create video")}</span>
                   </Link>
                 </Button>
               )}
               {showCreateCta && (
-                <Button asChild size="sm" className="size-11 gap-2 px-0 lg:h-9 lg:w-auto lg:px-3">
+                <Button asChild size="sm" className="size-11 gap-2 px-0 lg:size-9 min-[72rem]:w-auto min-[72rem]:px-3">
                   <Link href={workspaceHref("/schedule", id)} aria-label={t("createPost")}>
                     <Plus className="h-4 w-4" />
-                    <span className="hidden lg:inline">{t("createPost")}</span>
+                    <span className="hidden min-[72rem]:inline">{t("createPost")}</span>
                   </Link>
                 </Button>
               )}

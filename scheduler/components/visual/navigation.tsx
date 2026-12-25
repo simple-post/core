@@ -30,11 +30,11 @@ export function WorkspaceHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="simplepost-visual mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 gap-y-1 px-3 py-1.5 lg:h-14 lg:flex-nowrap lg:gap-3 lg:px-6 lg:py-0">
+    <div className="simplepost-visual mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 gap-y-1 px-3 py-1.5 lg:h-14 lg:flex-nowrap lg:gap-2 lg:px-6 lg:py-0">
       {brand}
       <div className="min-w-0 flex-1 lg:flex-initial">{switcher}</div>
       <div className="hidden lg:contents">{navigation}</div>
-      <div className="ms-auto flex shrink-0 items-center gap-1.5 lg:gap-3">{actions}</div>
+      <div className="ms-auto flex shrink-0 items-center gap-1.5 lg:gap-2">{actions}</div>
       <div className="contents lg:hidden">{navigation}</div>
     </div>
   );
@@ -72,7 +72,7 @@ export function WorkspaceNavigation({
       className={cn(
         "simplepost-visual",
         mobileBar
-          ? "grid w-full auto-cols-fr grid-flow-col gap-1 lg:ms-3 lg:flex lg:w-auto lg:items-center"
+          ? "grid w-full auto-cols-fr grid-flow-col gap-1 lg:ms-1 lg:flex lg:w-auto lg:items-center"
           : "flex items-center gap-0.5 sm:ms-3 sm:gap-1",
       )}
       aria-label={t("workspaceSections")}>
@@ -91,7 +91,7 @@ export function WorkspaceNavigation({
             className: cn(
               "items-center rounded-lg font-medium transition-colors",
               mobileBar
-                ? "flex min-h-11 w-full flex-col justify-center gap-0.5 px-1.5 text-[11px] lg:inline-flex lg:h-9 lg:min-h-0 lg:w-auto lg:flex-row lg:gap-2 lg:px-3 lg:text-sm"
+                ? "flex min-h-11 w-full flex-col justify-center gap-0.5 px-1.5 text-[11px] lg:inline-flex lg:h-9 lg:min-h-0 lg:w-auto lg:flex-row lg:gap-2 lg:px-2.5 lg:text-sm"
                 : "inline-flex h-9 gap-2 px-1.5 text-sm sm:px-3",
               active === id
                 ? "bg-secondary text-foreground"

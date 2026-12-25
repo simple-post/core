@@ -52,18 +52,12 @@ export function getTrialDaysRemaining(trial: FreeTrial, now: Date = new Date()):
   return Math.ceil(remainingMs / MILLISECONDS_PER_DAY);
 }
 
-/**
- * Give a user their one and only free trial.
- *
- * Safe to call on every request: an existing row (active *or* expired) is left
- * untouched, which is exactly what stops a returning user from restarting the
- * trial.
- *
- * The trial is for genuinely new users. Any prior access grant disqualifies:
- * a Stripe subscription record in *any* state, or a complimentary grant even
- * after it has expired. Otherwise a churned customer would land a free week
- * every time their subscription lapsed.
- */
+// A trial has to have expired before the launch offer opened. Setting a new
+// expiry beyond the deadline also makes every later sign-in a no-op.
+const LAUNCH_OFFER_START = new Date("2026-12-25T23:00:00Z");
+const LAUNCH_OFFER_END = new Date("2027-01-01T00:00:00Z");
+
+/** Called by the signed-in dashboard and connector authorization, never by background jobs. */
 export async function ensureTrialStarted(userId: string, now: Date = new Date()): Promise<FreeTrial | null> {
   if (env.SELF_HOSTED) {
     return null;
@@ -80,7 +74,37 @@ export async function ensureTrialStarted(userId: string, now: Date = new Date())
   });
 
   if (!user) return null;
-  if (user.freeTrial) return user.freeTrial;
+  if (user.freeTrial) {
+    const trial = user.freeTrial;
+    if (
+      now < LAUNCH_OFFER_START ||
+      now >= LAUNCH_OFFER_END ||
+      trial.expiresAt > LAUNCH_OFFER_START ||
+      user.subscription ||
+      user.complimentaryAccess
+    )
+      return trial;
+
+    // Compare and set on the old expiry so simultaneous app and OAuth visits
+    // can't move the window twice. The new start resets the per-platform post count.
+    await prisma.freeTrial.updateMany({
+      where: {
+        id: trial.id,
+        userId,
+        expiresAt: trial.expiresAt,
+        user: {
+          emailVerified: true,
+          subscription: null,
+          complimentaryAccess: null,
+          firstPayment: null,
+          deletionRequest: null,
+        },
+      },
+      data: { startsAt: now, expiresAt: calculateTrialEnd(now, 30) },
+    });
+    return prisma.freeTrial.findUnique({ where: { userId } });
+  }
+  // Any prior subscription or complimentary grant disqualifies a new trial.
   if (user.subscription || user.complimentaryAccess) return null;
 
   try {

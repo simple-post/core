@@ -4,7 +4,9 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { registerTools } from "@/lib/mcp/server";
 import { createPost } from "@/lib/mcp/tools/posts";
 import { tikTokRecovery } from "@/lib/posting/tiktok-recovery";
+import { prisma } from "@/lib/prisma";
 
+jest.mock("@/lib/prisma", () => ({ prisma: { connectedAccount: { findMany: jest.fn(async () => []) } } }));
 jest.mock("@modelcontextprotocol/ext-apps/server", () => ({ registerAppTool: jest.fn() }));
 jest.mock("@/lib/mcp/ui/resources", () => ({ registerMcpUiResources: jest.fn() }));
 jest.mock("@/lib/mcp/tools/posts", () => ({
@@ -161,4 +163,27 @@ it("surfaces warnings that never block, on a scheduled post", async () => {
 
   expect(content[0].text).toContain("Validation: 0 errors, 1 warning.");
   expect(content[0].text).toContain("only the first post will be published there");
+});
+
+it.each(["now", "schedule", "draft"] as const)("skips YouTube and its overrides before %s", async (postingMode) => {
+  jest.mocked(prisma.connectedAccount.findMany).mockResolvedValueOnce([{ id: "chan", platform: "youtube" }] as never);
+  jest.mocked(createPost).mockResolvedValue(result({ status: "draft", postingMode }));
+  const keep = { accountId: "ig-1", scheduledFor: "2099-01-01T10:01:00Z" };
+  const response = await createPostHandler()({
+    ...input,
+    postingMode,
+    accountIds: ["chan", "ig-1"],
+    accountOptions: { chan: { privacyStatus: "private" }, "ig-1": { placement: "story" } },
+    accountOverrides: { chan: { message: "hidden" } },
+    accountSchedules: [keep, { ...keep, accountId: "chan" }],
+  });
+  const [, submitted] = jest.mocked(createPost).mock.calls.at(-1)!;
+  expect(submitted).toMatchObject({
+    accountIds: ["ig-1"],
+    accountSchedules: [keep],
+    accountOverrides: {},
+    accountOptions: { "ig-1": { placement: "story" } },
+  });
+  expect(JSON.stringify(submitted)).not.toContain("chan");
+  expect(response.content.at(-1)?.text).toMatch(/YouTube was skipped.*signed-in web app/);
 });

@@ -195,6 +195,11 @@ export async function requireAuth(
   }
 
   rememberRequestUser(req, session.user);
+  if (req.headers.get("X-SimplePost-WebMCP") === "1") {
+    // WebMCP is cookie authenticated, but must have the same limits as external tools.
+    await assertAccess(session.user.id, "mcp");
+    return { ...session, session: { ...session.session, token: "mcp" } };
+  }
   await assertAccess(session.user.id, "browser");
 
   return session;

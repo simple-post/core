@@ -36,7 +36,7 @@ afterEach(() => {
   expect(sdkPost).not.toHaveBeenCalled();
 });
 
-/** A web post with every field the editor does not show. */
+/** A web post with every advanced setting. */
 async function richWebPost(day: number, early = futureAt(day, 9)) {
   const late = futureAt(day, 11);
   const { post } = await u.web.post<{ post: WebPost }>("/api/v1/posts", {
@@ -123,6 +123,47 @@ describe("committing a web post from the MCP editor", () => {
     });
     const saved = await getWebPost(u.web, post.id);
     expect(saved.accountSchedules?.map((row) => row.scheduledFor)).toEqual([early, late]);
+  });
+
+  it("shows and saves the settings the web composer has", async () => {
+    const { post, early, late } = await richWebPost(9);
+    const started = await u.mcp.call<Editor>("start_post_editor_session", { postId: post.id });
+    expect(started.content).toMatchObject({
+      utm: { source: "web", campaign: "editor" },
+      firstComment: { enabled: true, text: "Read more below", delayMinutes: 20 },
+      categoryId: u.categoryId,
+      repeat: { unit: "weeks", interval: 1, count: null },
+      platformTimes: { x: early.slice(0, 16), linkedin: late.slice(0, 16) },
+    });
+
+    const moved = futureAt(9, 14);
+    const { updated } = await editMessage(post.id, "All settings", {
+      utm: null,
+      firstComment: { enabled: true, text: "Changed", delayMinutes: 0 },
+      categoryId: null,
+      repeat: null,
+      platformTimes: { x: early.slice(0, 16), linkedin: moved.slice(0, 16) },
+    });
+    const { editor } = await u.mcp.call<{ editor: Editor }>("commit_post_editor_session", {
+      sessionId: updated.sessionId,
+      expectedRevision: updated.revision,
+      mode: "schedule",
+      scheduledLocal: early.slice(0, 16),
+      timeZone: "UTC",
+    });
+    expect(editor.content.platformTimes).toMatchObject({ linkedin: moved.slice(0, 16) });
+    expect(await storedPostShape(post.id)).toMatchObject({
+      categoryId: null,
+      repeatRule: null,
+      linkUtm: null,
+      firstCommentText: "Changed",
+      firstCommentDelayMinutes: 0,
+    });
+    const saved = await getWebPost(u.web, post.id);
+    expect(saved.accountSchedules).toEqual([
+      { accountId: u.accounts.x, scheduledFor: early },
+      { accountId: u.accounts.linkedin, scheduledFor: moved },
+    ]);
   });
 
   it("uses a new shared time when the editor explicitly changes the schedule", async () => {

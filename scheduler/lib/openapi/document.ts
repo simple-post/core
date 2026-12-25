@@ -1,5 +1,6 @@
-import { appSettings } from "@/lib/config/runtime";
 import { createDocument } from "zod-openapi";
+
+import { appSettings } from "@/lib/config/runtime";
 
 import { buildPaths } from "./helpers";
 import { schedulerOpenApiRoutes } from "./routes";
@@ -30,7 +31,11 @@ export function createSchedulerOpenApiDocument() {
         { name: "OAuth", description: "OAuth endpoints for MCP clients." },
         { name: "Accounts", description: "Connected social account management." },
         { name: "API Keys", description: "User-managed API keys for direct Scheduler API access." },
-        { name: "Social inbox", description: "Invite-only replies, comments, and quote posts." },
+        {
+          name: "Social inbox",
+          description:
+            "Replies, comments and quotes on posts published through SimplePost. Available actions depend on the network and account permissions.",
+        },
         { name: "Posts", description: "Post listing, creation, publishing, scheduling, and mutation." },
         {
           name: "Analytics",
@@ -77,6 +82,16 @@ export function createSchedulerOpenApiDocument() {
       },
     },
     {
+      // The SDK schema is shared with the web composer. External callers
+      // cannot use YouTube or its video-specific options.
+      override: ({ jsonSchema }) => {
+        if (Array.isArray(jsonSchema.enum)) jsonSchema.enum = jsonSchema.enum.filter((id) => id !== "youtube");
+        const fields = jsonSchema.properties;
+        if (fields && typeof fields === "object" && "selfDeclaredMadeForKids" in fields) {
+          for (const key of ["selfDeclaredMadeForKids", "playlistId", "privacyStatus", "publishAt", "categoryId"])
+            Reflect.deleteProperty(fields, key);
+        }
+      },
       cycles: "ref",
       reused: "ref",
     },

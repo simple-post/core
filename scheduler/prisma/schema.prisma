@@ -11,30 +11,6 @@ datasource db {
 }
 
 enum Feature {
-  INBOUND_MENTIONS_X
-  INBOUND_MENTIONS_LINKEDIN
-  INBOUND_MENTIONS_FACEBOOK
-  INBOUND_MENTIONS_INSTAGRAM
-  INBOUND_MENTIONS_THREADS
-  INBOUND_MENTIONS_BLUESKY
-  INBOUND_MENTIONS_TELEGRAM
-  SOCIAL_MONITOR_THREADS
-  SOCIAL_MONITOR_INSTAGRAM
-  SOCIAL_MONITOR_BLUESKY
-  SOCIAL_MONITOR_YOUTUBE
-  SOCIAL_MONITOR_X
-  SOCIAL_MONITOR_FOREM
-  IMPORT_EXTERNAL_X
-  IMPORT_EXTERNAL_LINKEDIN
-  IMPORT_EXTERNAL_FACEBOOK
-  IMPORT_EXTERNAL_INSTAGRAM
-  IMPORT_EXTERNAL_THREADS
-  IMPORT_EXTERNAL_BLUESKY
-  IMPORT_EXTERNAL_TELEGRAM
-  IMPORT_EXTERNAL_YOUTUBE
-  IMPORT_EXTERNAL_TIKTOK
-  IMPORT_EXTERNAL_PINTEREST
-  IMPORT_EXTERNAL_FOREM
   MEDIA
   IMAGE_FITTING
   PLUGIN_EXTENSIONS
@@ -45,6 +21,7 @@ enum Feature {
   FEED
   BIGBANG
   INSTAGRAM_ADVANCED
+  ENGAGEMENT_ADVANCED
 }
 
 model UserFeature {
@@ -97,6 +74,7 @@ model User {
   analyticsExcluded            Boolean                     @default(false)
   funnelEvents                 FunnelEvent[]
   acquisition                  String?
+  signupSource                 String? // Optional answer to "How did you hear about SimplePost?"; see lib/analytics/signup-source.ts.
   experimentAttribution        String?
   firstPayment                 FirstPayment?
   createdAt                    DateTime                    @default(now())
@@ -467,6 +445,21 @@ model ConnectedAccount {
   @@index([userId])
   @@index([credentialRefreshBlockedAt, credentialRefreshRetryAt, expiresAt], map: "connected_account_refresh_sweep_idx")
   @@map("connected_account")
+}
+
+// Filled by the youtube_disconnect trigger. Rows hold an encrypted Google token
+// only until it is revoked, and never longer than the seven-day deletion limit.
+model YouTubeTokenRevocation {
+  accountId     String   @id
+  userId        String
+  channelId     String
+  token         String
+  attempts      Int      @default(0)
+  createdAt     DateTime @default(now())
+  nextAttemptAt DateTime @default(now())
+
+  @@index([nextAttemptAt])
+  @@map("youtube_token_revocation")
 }
 
 // One durable email per confirmed disconnect episode. Credentials are never stored here.

@@ -13,6 +13,8 @@ import { runBackgroundAnalyticsRefresh } from "@/lib/post-analytics/background";
 import { dispatchDueScheduledPosts } from "@/lib/posting/scheduled-dispatcher";
 import { runBackgroundInboxRefresh } from "@/lib/social/activity";
 import { refreshMonitors } from "@/lib/social/monitors";
+import { purgeRequestedYouTubeData } from "@/lib/youtube/retention";
+import { revokeYouTubeTokens } from "@/lib/youtube/revocation";
 
 const log = createLogger("api:internal:scheduled-dispatch");
 
@@ -62,6 +64,12 @@ export async function POST(req: NextRequest) {
       log.warn({ err: serializeError(error) }, "Background analytics refresh failed; publishing results are preserved");
     }
     after(async () => {
+      await purgeRequestedYouTubeData().catch((error) =>
+        log.error({ err: serializeError(error) }, "YouTube deletion failed and will retry"),
+      );
+      await revokeYouTubeTokens().catch((error) =>
+        log.error({ err: serializeError(error) }, "YouTube token revocation failed and will retry"),
+      );
       try {
         await maintainConnections();
       } catch {

@@ -108,7 +108,23 @@ describe("Create Post WebMCP tools", () => {
   it("rejects account IDs that are not connected", async () => {
     const { tool, fetchMock } = setup();
     await expect(tool("create_post").execute({ ...input, accountIds: ["invented"] })).rejects.toThrow("not connected");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][0]).toBe("/api/webmcp/targets");
+  });
+
+  it("removes a stale YouTube destination and its options before writing", async () => {
+    const { tool, fetchMock } = setup();
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ accounts: connected }))
+      .mockResolvedValueOnce(Response.json({ accountIds: ["account-x"], notice: "YouTube was skipped." }));
+    const result = await tool("create_post").execute({
+      ...input,
+      accountIds: ["account-x", "channel"],
+      accountOptions: { channel: { privacyStatus: "public" } },
+      accountOverrides: { channel: { message: "Private" } },
+    });
+    expect(result).toMatchObject({ notice: "YouTube was skipped." });
+    expect(fetchMock.mock.calls[2][1].body).not.toContain("channel");
   });
 
   it("preserves media, threads and per-account versions in a direct create request", async () => {

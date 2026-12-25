@@ -1270,7 +1270,14 @@ it("lists every Personal platform and schedules duplicate-platform accounts in a
     ),
   );
   const workspace = await readWorkspace(editor, wid);
-  expect(workspace.accounts.map(({ id }) => id).sort()).toEqual(accounts.map(({ id }) => id).sort());
+  expect(workspace.accounts.map(({ id }) => id).sort()).toEqual(
+    accounts
+      .filter((a) => a.platform !== "youtube")
+      .map(({ id }) => id)
+      .sort(),
+  );
+  const web = await readWorkspace(editor, wid, undefined, true);
+  expect(web.accounts.map(({ id }) => id).sort()).toEqual(accounts.map(({ id }) => id).sort());
   const xAccounts = [accounts[0], accounts.at(-1)!];
   const xVariants = xAccounts.map((account, i) => ({
     platform: "x",

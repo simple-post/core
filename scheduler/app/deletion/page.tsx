@@ -134,16 +134,14 @@ export default async function DataDeletionPage() {
                     }}
                   />
                 </h4>
-                <p className="text-muted-foreground ms-8">
+                <p className="mb-4">
                   {copy(
-                    "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.",
+                    "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.",
                   )}
                 </p>
                 <p className="text-muted-foreground ms-8">
                   <UiCopy
-                    source={
-                      'If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject "Data Deletion Request". We may ask you to verify account ownership.'
-                    }
+                    source='Send an email from your registered SimplePost address to <part1></part1> with the subject "Data Deletion Request". We may ask you to verify account ownership.'
                     components={{
                       part1: (
                         <a href="mailto:support@simplepost.social" className="text-primary hover:underline font-medium">
@@ -189,7 +187,7 @@ export default async function DataDeletionPage() {
                 <div className="ms-8 space-y-4">
                   <p className="text-muted-foreground">
                     <UiCopy
-                      source="Send an email to <part1></part1>. Requests are normally completed within 30 days after identity verification. Billing, fraud prevention, tax, or other records may be retained where required by law."
+                      source="Send an email to <part1></part1>. We usually reply within 24 hours, and within 7 days at most. We complete deletion within 7 days of your request, once we have verified that you own the account. Billing, fraud prevention, tax, or other records may be retained where required by law."
                       components={{
                         part1: (
                           <a
@@ -255,7 +253,7 @@ export default async function DataDeletionPage() {
                 </li>
                 <li>
                   <UiCopy
-                    source="<part1>Backup copies:</part1> May exist in system backups for up to 30 days before permanent deletion"
+                    source="<part1>Backup copies:</part1> May exist in system backups for up to 7 days before permanent deletion"
                     components={{ part1: <strong /> }}
                   />
                 </li>
@@ -349,7 +347,7 @@ export default async function DataDeletionPage() {
           </Card>
 
           <div className="text-center text-sm text-muted-foreground pt-6 pb-4">
-            <p>{copy("Last updated: July 10, 2026")}</p>
+            <p>{copy("Last updated: December 24, 2026")}</p>
           </div>
         </div>
       </main>

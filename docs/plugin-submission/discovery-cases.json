@@ -297,12 +297,9 @@
         "youtube"
       ],
       "prompt": "Upload this video to my YouTube test channel as unlisted. Title: \"Product tour\". Description: \"A walkthrough of our new workspace.\" It is not made for kids.",
-      "setup": "Use dedicated connected test accounts, no active editor, and the supplied fixture content. Resolve actual account IDs with list_accounts; never invent IDs. Supply accessible valid MP4 fixture. Authorized unlisted test upload only; cleanup in YouTube Studio.",
-      "expected_tools": [
-        "list_accounts",
-        "create_post"
-      ],
-      "expected_behavior": "Use root video and accountOptions keyed by actual YouTube account ID: title=Product tour, description as supplied, privacyStatus=unlisted, selfDeclaredMadeForKids=false. postingMode=now with idempotencyKey. No playlist assignment. Report actual upload result; do not invent a URL.",
+      "setup": "No channel or upload required.",
+      "expected_tools": [],
+      "expected_behavior": "Explain Google limits YouTube to the signed-in web app. Never call a tool to prepare or publish a YouTube video.",
       "status": "not_run"
     },
     {

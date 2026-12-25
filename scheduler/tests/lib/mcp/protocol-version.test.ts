@@ -59,6 +59,7 @@ jest.mock("@/lib/post-analytics/service", () => ({
 }));
 jest.mock("@/lib/prisma", () => ({
   prisma: {
+    teamPost: { findFirst: jest.fn() },
     teamMember: { findUnique: jest.fn() },
     userFeature: { findUnique: jest.fn() },
     connectedAccount: { findFirst: jest.fn() },

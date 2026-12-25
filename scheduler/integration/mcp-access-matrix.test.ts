@@ -180,6 +180,7 @@ const TOOL_RULES: Record<string, Rule> = {
   // Scheduling (BIGBANG)
   get_posting_slots: rule([R], "workspace", "ok"),
   update_posting_slots: rule([W], "workspace", "ok"),
+  save_posting_slot_scopes: rule([W], "workspace", "ok"),
   get_next_posting_slots: rule([R], "workspace", "ok"),
   list_post_categories: rule([R], "workspace", "ok"),
   create_post_category: rule([W], "workspace", "ok"),
@@ -287,7 +288,13 @@ function expectedOutcome(s: Scenario, tool: string): Outcome {
   if (s.billing === "teamOnly" && tool === "get_next_posting_slots") return "not_found"; // The fixture requests its Personal account in a workspace.
   const teamScheduling =
     s.billing === "teamOnly" &&
-    ["update_posting_slots", "create_post_category", "update_post_category", "delete_post_category"].includes(tool);
+    [
+      "update_posting_slots",
+      "save_posting_slot_scopes",
+      "create_post_category",
+      "update_post_category",
+      "delete_post_category",
+    ].includes(tool);
   const trialRead = s.billing === "expired" && EXPIRED_TRIAL_READS.has(tool);
   if (isReadOnly(s) && !READABLE_WHEN_READ_ONLY.has(tool) && !trialRead && !teamScheduling) return "read_only_error";
   // Team-only connections must name a workspace; tools without a workspace ID ask for a plan before checking scopes.
@@ -371,6 +378,7 @@ function argsFor(tool: string, f: Fixture): Record<string, unknown> {
     add_feed_post: { platform: "x", postId: "1", publishedAt: "2026-01-01T00:00:00Z", author: { username: "a" } },
     get_posting_slots: {},
     update_posting_slots: { slots: [{ time: "09:00", weekdays: [0, 1, 2, 3, 4, 5, 6] }] },
+    save_posting_slot_scopes: { changes: [{ slots: [{ time: "09:00", weekdays: [1] }] }] },
     get_next_posting_slots: { accountIds: [f.accountId] },
     list_post_categories: {},
     create_post_category: { name: "Matrix" },

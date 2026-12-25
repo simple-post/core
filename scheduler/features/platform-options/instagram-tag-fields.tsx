@@ -5,6 +5,7 @@ import { Search } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AppLink } from "@/components/visual/section-link";
 import type { InstagramSearchKind } from "@/lib/accounts/instagram-search";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
@@ -66,7 +67,7 @@ export function TagSearch({
     setConnect("");
     try {
       const params = new URLSearchParams({ kind, q: query.trim() });
-      const response = await fetch("/api/v1/accounts/" + encodeURIComponent(accountId) + "/instagram-search?" + params);
+      const response = await fetch(`/api/v1/accounts/${encodeURIComponent(accountId)}/instagram-search?${params}`);
       const payload = await response.json();
       if (response.ok) {
         setMatches(payload.results);
@@ -124,9 +125,9 @@ export function TagSearch({
         <p role="status" className="text-xs text-muted-foreground">
           {copy("Search unavailable. Enter the numeric ID.")}{" "}
           {connect && (
-            <a href={connect} target="_blank" rel="noopener noreferrer" className="underline">
+            <AppLink href={connect} target="_blank" rel="noopener noreferrer" className="underline">
               {copy("Connect catalog")}
-            </a>
+            </AppLink>
           )}
         </p>
       )}

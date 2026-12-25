@@ -3,8 +3,8 @@ import { type NextRequest, NextResponse } from "next/server";
 import { isPreviewOnlyTokenMetadata } from "@/lib/accounts/account-state";
 import { listConnectionSummaries } from "@/lib/accounts/connection-summaries";
 import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
+import { engagementPlatforms } from "@/lib/engagement";
 import { localeFromRequestHeaders } from "@/lib/i18n/locales";
-import { allowedPlatforms } from "@/lib/import-external";
 import { requireBrowserSession, requireReadAuth } from "@/lib/middleware/auth";
 import { getNativeScanPolicy } from "@/lib/native-posts/policy";
 import { prisma } from "@/lib/prisma";
@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
 
     const locale = localeFromRequestHeaders(req.headers);
     const connections = await listConnectionSummaries(userId, workspaceId, locale, isExternalRestSession(session));
-    const allowed = isExternalRestSession(session) ? [] : await allowedPlatforms(userId, session.user.id);
+    const allowed = isExternalRestSession(session) ? [] : await engagementPlatforms(userId, session.user.id);
     const storedAccounts = connections.filter(({ account }) => allowed.includes(account.platform));
     const states =
       storedAccounts.length > 0

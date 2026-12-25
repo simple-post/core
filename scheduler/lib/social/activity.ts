@@ -14,6 +14,7 @@ import {
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
 import { appSettings } from "@/lib/config/runtime";
+import { engagementPlatforms, hasEngagement } from "@/lib/engagement";
 import {
   hasPlatformFeature,
   intersectPlatforms,
@@ -21,7 +22,6 @@ import {
   scopedFeaturePlatforms,
 } from "@/lib/feature-platforms";
 import { requireSocialInbox, usersWithFeature } from "@/lib/features";
-import { allowsPlatform, allowedPlatforms as mentionGrants } from "@/lib/inbound-mentions";
 import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
 import { reloadAccountSecrets, withAccountLock } from "@/lib/posting/account-lock";
 import { prisma } from "@/lib/prisma";
@@ -39,6 +39,7 @@ import {
   storiesEnabled,
   telegramMentionsEnabled,
 } from "./permissions";
+import { ADVANCED_INBOX_KINDS } from "./schemas";
 import { validateStoryTarget, checkStoryReply, sendStoryReply, storyOpen } from "./story-replies";
 
 import type { SocialActivityAccount, SocialActivityError, SocialComment } from "@simple-post/sdk";
@@ -715,6 +716,22 @@ function accountLabel(account: { displayName: string | null; username: string | 
   return account.displayName || account.username || "Connected account";
 }
 
+/** Activity from ENGAGEMENT_ADVANCED stays out of sight wherever the grant is missing, even if it was stored earlier. */
+function visibleKinds(engaged: string[]) {
+  return {
+    OR: [{ kind: { notIn: [...ADVANCED_INBOX_KINDS] } }, { platform: { in: engaged } }],
+  } satisfies Prisma.SocialActivityItemWhereInput;
+}
+
+function mentionStatus(account: { scope: string | null }, mentionStreams: string[]) {
+  return {
+    mentionStreams,
+    needsMentionPermission:
+      mentionStreams.some((stream) => !hasInboxScopes(account.scope, mentionReadScopes(stream))) ||
+      (mentionStreams.includes("linkedin") && !hasInboxScopes(account.scope, ["w_organization_social_feed"])),
+  };
+}
+
 export async function getSocialInbox(userId: string, options: SocialInboxQuery = {}) {
   const actorId = options.actorId ?? userId;
   await requireSocialInbox(userId);
@@ -728,11 +745,13 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
     options.excludeYouTube ? PlatformSchema.options.filter((platform) => platform !== "youtube") : undefined,
   );
   const platforms = intersectPlatforms(allowedPlatforms, selected);
-  const ownerGrants = await mentionGrants(userId, actorId);
-  const grants = ownerGrants.filter(
-    (s) => (!options.hideLinkedInMentions || s !== "linkedin") && (!allowedPlatforms || allowedPlatforms.includes(s)),
+  const engaged = await engagementPlatforms(userId, actorId);
+  const grants = new Set(
+    engaged.filter(
+      (s) => (!options.hideLinkedInMentions || s !== "linkedin") && (!allowedPlatforms || allowedPlatforms.includes(s)),
+    ),
   );
-  const streams = (p: string, id: string) => enabledMentionStreams(p, id).filter((s) => grants.includes(s));
+  const streams = (p: string, id: string) => enabledMentionStreams(p, id).filter((s) => grants.has(s));
   const limit = Math.max(1, Math.min(options.limit ?? 30, 100));
   const cursor = decodePostCursor(options.cursor);
   if (options.cursor && !cursor) throw new BadRequestError("Invalid inbox cursor");
@@ -744,7 +763,7 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
         isOwnActivity: false,
         kind: options.kind,
         AND: [
-          { OR: [{ kind: { notIn: ["mention", "tag"] } }, { platform: { in: grants } }] },
+          visibleKinds(engaged),
           ...(options.hideLinkedInMentions ? [{ NOT: { platform: "linkedin", kind: "mention" } }] : []),
         ],
         platform: { in: platforms },
@@ -854,23 +873,17 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
         (account) =>
           supportsInbox(account.platform) ||
           streams(account.platform, account.platformAccountId).length > 0 ||
-          (account.platform === "telegram" && grants.includes("telegram") && telegramMentionsEnabled()),
+          (account.platform === "telegram" && grants.has("telegram") && telegramMentionsEnabled()),
       )
       .map((account) => ({
         id: account.id,
         platform: mapPlatformName(account.platform),
         name: accountLabel(account),
         canSync: supportsInbox(account.platform),
-        mentionStreams: streams(account.platform, account.platformAccountId),
         hasMore:
           account.socialActivitySync?.lastErrorCode !== "no_tracked_posts" &&
           hasMoreInboxWork(account.socialActivitySync),
-        needsMentionPermission:
-          streams(account.platform, account.platformAccountId).some(
-            (stream) => !hasInboxScopes(account.scope, mentionReadScopes(stream)),
-          ) ||
-          (streams(account.platform, account.platformAccountId).includes("linkedin") &&
-            !hasInboxScopes(account.scope, ["w_organization_social_feed"])),
+        ...(engaged.length > 0 && mentionStatus(account, streams(account.platform, account.platformAccountId))),
         needsLikePermission:
           mapPlatformName(account.platform) === "x" &&
           enabledInboxScopes("x").includes("like.read") &&
@@ -882,7 +895,7 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
           (account.socialActivitySync?.lastErrorCode === "authentication" ||
             !hasInboxScopes(
               account.scope,
-              enabledCommentScopes(mapPlatformName(account.platform), account.platformAccountId).filter(
+              enabledCommentScopes(mapPlatformName(account.platform), account.platformAccountId, engaged).filter(
                 (scope) => scope !== "like.read",
               ),
             ))
@@ -1051,7 +1064,7 @@ export async function refreshSocialInbox(
     selected ??
       (options.excludeYouTube ? PlatformSchema.options.filter((platform) => platform !== "youtube") : undefined),
   );
-  const ownerGrants = options.mentions ? await mentionGrants(userId, actorId) : [];
+  const ownerGrants = options.mentions ? await engagementPlatforms(userId, actorId) : [];
   const streams = options.mentions
     ? ownerGrants.filter(
         (s) =>
@@ -1159,7 +1172,7 @@ export async function receiveTelegramMention(accountId: string, update: unknown)
   if (
     !account?.username ||
     !(await hasPlatformFeature(account.userId, "SOCIAL_INBOX", "telegram")) ||
-    !(await allowsPlatform(mentionGrants, account.userId, "telegram"))
+    !(await hasEngagement("telegram", account.userId))
   )
     return;
   const message = object(object(update).channel_post ?? object(update).message);
@@ -1213,17 +1226,11 @@ export async function receiveTelegramMention(accountId: string, update: unknown)
 }
 
 const eligibleMentionOwner = () => ({
-  AND: [
-    { user: usersWithFeature(Feature.INBOUND_MENTIONS_INSTAGRAM) },
-    {
-      user: {
-        features: {
-          none: { feature: Feature.SOCIAL_INBOX, restrictPlatforms: true, NOT: { platforms: { has: "instagram" } } },
-        },
-      },
-    },
-  ],
-  user: usersWithFeature(Feature.SOCIAL_INBOX),
+  // The connected account is a Facebook Page, so both grants are checked for Instagram here.
+  AND: [Feature.SOCIAL_INBOX, Feature.ENGAGEMENT_ADVANCED].flatMap((feature) => [
+    { user: usersWithFeature(feature) },
+    { user: { features: { none: { feature, restrictPlatforms: true, NOT: { platforms: { has: "instagram" } } } } } },
+  ]),
   OR: [{ workspaceId: null }, { user: usersWithFeature(Feature.TEAM_WORKSPACES) }],
 });
 
@@ -1740,13 +1747,10 @@ async function ownedItem(
       isOwnActivity: false,
       account: { userId, workspaceId },
       OR: [{ postId: null }, { post: { userId } }],
+      AND: [visibleKinds(await engagementPlatforms(userId, actorId))],
     },
   });
-  if (
-    !item ||
-    (["tag", "mention"].includes(item.kind) && !(await allowsPlatform(mentionGrants, userId, item.platform, actorId)))
-  )
-    throw new NotFoundError("Social inbox item not found");
+  if (!item) throw new NotFoundError("Social inbox item not found");
   return item;
 }
 

@@ -15,7 +15,6 @@ const PLATFORM_LABELS: Record<string, string> = {
   tiktok: 'TikTok',
   twitter: 'X',
   x: 'X',
-  youtube: 'YouTube',
 };
 
 export function accountLabel(account: ConnectedAccount): string {
@@ -91,7 +90,7 @@ export const accountOptionsProperty = () =>
   Property.Json({
     displayName: 'Platform Settings',
     description:
-      'Optional per-account platform settings keyed by account ID, e.g. `{ "<accountId>": { "title": "My video", "privacyStatus": "public" } }` for YouTube or `{ "<accountId>": { "boardId": "123" } }` for Pinterest.',
+      'Optional per-account platform settings keyed by account ID, e.g. `{ "<accountId>": { "boardId": "123" } }` for Pinterest.',
     required: false,
     advanced: true,
   });

@@ -642,6 +642,7 @@
   "X videos must use YUV 4:2:0 (yuv420p). Re-export the video.": "X videoları YUV 4:2:0 (yuv420p) kullanmalıdır. Videoyu yeniden dışa aktar.",
   "X videos require square pixels.": "X videoları kare pikseller gerektirir.",
   "You can register at most {{MAX_ENDPOINTS_PER_USER}} webhook endpoints.": "En fazla {{MAX_ENDPOINTS_PER_USER}} webhook uç noktası kaydedebilirsiniz.",
+  "You can switch to yearly billing when your three-month discount ends.": "Üç aylık indiriminiz sona erdiğinde yıllık faturalandırmaya geçebilirsiniz.",
   "You don't have permission to access this account": "Bu hesaba erişme izniniz yok",
   "You don't have permission to delete this account": "Bu hesabı silme izniniz yok",
   "You don't have permission to modify this API key": "Bu API anahtarını değiştirme izniniz yok",

@@ -77,11 +77,24 @@ export async function POST(req: NextRequest) {
     if (billing.plan?.key !== plan.key) await assertFits(session.user.id, billing, plan);
     const stripe = getStripe();
     const stripeSubscription = await stripe.subscriptions.retrieve(subscriptionId, {
-      expand: ["items.data.price.product"],
+      expand: ["items.data.price.product", "discounts"],
     });
     const subscriptionItem = stripeSubscription.items.data[0];
     if (!subscriptionItem || stripeSubscription.items.data.length !== 1) {
       throw new BadRequestError(serverMessage("Subscription has no billable item"));
+    }
+
+    // Stripe carries active discounts across plan changes, including monthly
+    // to annual switches. Never drop a customer's discount without warning.
+    if (
+      interval === "yearly" &&
+      stripeSubscription.discounts?.some((discount) => {
+        if (typeof discount === "string") return false;
+        const coupon = discount.source.coupon;
+        return (typeof coupon === "string" ? coupon : coupon?.id) === "simplepost_return_50_3m_2026";
+      })
+    ) {
+      throw new BadRequestError(serverMessage("You can switch to yearly billing when your three-month discount ends."));
     }
 
     const updatedSubscription = await stripe.subscriptions.update(subscriptionId, {

@@ -642,6 +642,7 @@
   "X videos must use YUV 4:2:0 (yuv420p). Re-export the video.": "X 视频必须使用 YUV 4:2:0 (yuv420p)。请重新导出视频。",
   "X videos require square pixels.": "X 视频必须使用方形像素。",
   "You can register at most {{MAX_ENDPOINTS_PER_USER}} webhook endpoints.": "最多可以注册 {{MAX_ENDPOINTS_PER_USER}} 个 Webhook 端点。",
+  "You can switch to yearly billing when your three-month discount ends.": "三个月的优惠期结束后，你就可以切换为按年付费。",
   "You don't have permission to access this account": "你无权访问此账号",
   "You don't have permission to delete this account": "你无权删除此账号",
   "You don't have permission to modify this API key": "你无权修改此 API 密钥",

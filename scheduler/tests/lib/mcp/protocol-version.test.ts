@@ -39,7 +39,11 @@ const TOOL_NAMES = [
   "discard_scheduled_post",
 ];
 
-jest.mock("@/lib/features", () => ({ hasFeature: jest.fn(), requireSocialInbox: jest.fn() }));
+jest.mock("@/lib/features", () => ({
+  getUserFeatures: async () => [],
+  hasFeature: jest.fn(),
+  requireSocialInbox: jest.fn(),
+}));
 jest.mock("@/lib/post-analytics/access", () => ({
   ...jest.requireActual("@/lib/post-analytics/access"),
   canRefreshAnalytics: jest.fn(),

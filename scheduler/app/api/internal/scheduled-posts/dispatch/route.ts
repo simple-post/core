@@ -11,6 +11,7 @@ import { runPhotoVideoQueue } from "@/lib/photo-video/service";
 import { runBackgroundAnalyticsRefresh } from "@/lib/post-analytics/background";
 import { dispatchDueScheduledPosts } from "@/lib/posting/scheduled-dispatcher";
 import { runBackgroundInboxRefresh } from "@/lib/social/activity";
+import { refreshMonitors } from "@/lib/social/monitors";
 import { purgeRequestedYouTubeData } from "@/lib/youtube/retention";
 import { revokeYouTubeTokens } from "@/lib/youtube/revocation";
 
@@ -88,6 +89,7 @@ export async function POST(req: NextRequest) {
       } catch (error) {
         log.warn({ err: serializeError(error) }, "Background social inbox refresh failed");
       }
+      await refreshMonitors().catch(() => log.warn("Monitor refresh will retry"));
       await runPhotoVideoQueue().catch(() => log.warn("Photo video queue will retry"));
       const { cleanWorkspaceLibraries } = await import("@/lib/media-library/service");
       await cleanWorkspaceLibraries().catch(() => log.warn("Media cleanup will retry"));

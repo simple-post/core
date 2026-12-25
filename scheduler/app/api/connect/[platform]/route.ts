@@ -176,9 +176,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       throw new BadRequestError("The connection to reconnect is unavailable.");
     const scopeWithAnalytics = analytics ? analyticsScope : config.scope;
     const scope = inbox
-      ? [...new Set([...scopeWithAnalytics.split(/[\s,]+/u), ...inboxScopes])].join(
-          config.scope.includes(",") ? "," : " ",
-        )
+      ? [
+          ...new Set([
+            ...scopeWithAnalytics.split(/[\s,]+/u),
+            ...inboxScopes,
+            ...(platform === "threads" && engaged.includes("threads") ? ["threads_keyword_search"] : []),
+          ]),
+        ].join(config.scope.includes(",") ? "," : " ")
       : scopeWithAnalytics;
     const state = createOAuthState(
       session.user.id,

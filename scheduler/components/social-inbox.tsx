@@ -21,6 +21,8 @@ import type { PlatformSupport } from "@/lib/platform-support";
 import type { SocialInbox as InboxPage, SocialInboxItem } from "@/lib/social/activity";
 import { cn } from "@/lib/utils";
 
+import { InboxMonitors } from "./inbox-monitors";
+
 const base = "/api/v1/social";
 
 async function inboxRequest<T>(path: string, options?: RequestInit): Promise<T> {
@@ -519,6 +521,14 @@ export function SocialInbox({
           </div>
         )}
       </header>
+      {!transport && !embedded && (
+        <InboxMonitors
+          key={workspaceId ?? viewerId}
+          workspaceId={workspaceId}
+          viewerId={viewerId}
+          canManage={canManage}
+        />
+      )}
       {unsupported && platformSupport ? (
         <PlatformSupportPanel feature="inbox" support={platformSupport} workspaceId={workspaceId} />
       ) : (

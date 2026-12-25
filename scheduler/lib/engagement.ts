@@ -1,9 +1,10 @@
-import { Feature } from "@prisma/client";
+import { Feature, type Prisma } from "@prisma/client";
 import { PlatformSchema } from "@simple-post/sdk";
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
-import { featurePlatforms, intersectPlatforms, storedPlatformNames } from "@/lib/feature-platforms";
-import { hasFeature } from "@/lib/features";
+import { featurePlatforms, intersectPlatforms, platformGrantWhere, storedPlatformNames } from "@/lib/feature-platforms";
+import { hasFeature, usersWithFeature } from "@/lib/features";
+import { NotFoundError } from "@/lib/utils/errors";
 
 /**
  * Platforms on which ENGAGEMENT_ADVANCED is open, as stored on connected accounts. Both the connection owner and
@@ -20,4 +21,19 @@ export async function engagementPlatforms(ownerId: string, actorId = ownerId): P
 export async function hasEngagement(platform: string, ownerId: string, actorId = ownerId): Promise<boolean> {
   const open = await engagementPlatforms(ownerId, actorId);
   return open.includes(mapPlatformName(platform));
+}
+
+/** Answers like a route that does not exist, so nobody without the grant learns that it does. */
+export async function requireEngagement(ownerId: string, actorId = ownerId): Promise<string[]> {
+  const open = await engagementPlatforms(ownerId, actorId);
+  if (open.length === 0) throw new NotFoundError();
+  return open;
+}
+
+/** The same grant for background jobs, matched against the owner of each connected account. */
+export function engagementAccountWhere() {
+  return {
+    user: usersWithFeature(Feature.ENGAGEMENT_ADVANCED),
+    OR: platformGrantWhere(Feature.ENGAGEMENT_ADVANCED),
+  } satisfies Prisma.ConnectedAccountWhereInput;
 }

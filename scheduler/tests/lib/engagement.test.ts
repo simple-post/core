@@ -1,4 +1,4 @@
-import { engagementPlatforms, hasEngagement } from "@/lib/engagement";
+import { engagementPlatforms, hasEngagement, requireEngagement } from "@/lib/engagement";
 import { prisma } from "@/lib/prisma";
 
 jest.mock("@/lib/prisma", () => ({ prisma: { userFeature: { findUnique: jest.fn() } } }));
@@ -44,4 +44,13 @@ it("needs both the owner and the person acting", async () => {
   expect(await engagementPlatforms("owner", "member")).toEqual(["threads"]);
   expect(await engagementPlatforms("owner", "outsider")).toEqual([]);
   expect(await engagementPlatforms("outsider", "owner")).toEqual([]);
+});
+
+it("answers like a missing route without the grant", async () => {
+  grant({ owner: everything });
+  await expect(requireEngagement("owner", "outsider")).rejects.toMatchObject({
+    statusCode: 404,
+    message: "Resource not found",
+  });
+  await expect(requireEngagement("owner")).resolves.toContain("threads");
 });

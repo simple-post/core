@@ -147,6 +147,28 @@ describe("post validation", () => {
       expect.objectContaining({ code: "video_too_long", field: "thread[0].media[0]" }),
     );
   });
+  it("checks unique links per resolved Threads post, including account overrides and replies", () => {
+    const account = { ...blueskyAccount, id: "threads-account", platform: "threads" };
+    const five = [1, 2, 3, 4, 5].map((id) => `https://example.com/${id}`).join(" ");
+    const six = `${five} https://example.com/6`;
+    const input = { message: six, media: [], accounts: [account, blueskyAccount] };
+    const validate = (message: string, reply: string) =>
+      validatePostForResolvedAccounts({
+        ...input,
+        accountOverrides: { [account.id]: { message, thread: [{ message: reply }] } },
+      }).summary;
+    expect(validate(five, "https://example.com/6").isValid).toBe(true);
+    for (const [summary, field] of [
+      [validate(six, five), "text"],
+      [validate(five, six), "thread[0]"],
+    ] as const) {
+      expect(summary.isValid).toBe(false);
+      expect(summary.errors).toMatchObject([
+        { code: "too_many_links", field, limit: 5, actual: 6, meta: { accountId: account.id } },
+      ]);
+    }
+  });
+
   it("checks cashtags separately for each X thread segment and account override", () => {
     const account = { ...blueskyAccount, id: "x-account", platform: "x" };
     const input = { message: "$BTC", media: [], accounts: [account], thread: [{ message: "$ETH" }] };

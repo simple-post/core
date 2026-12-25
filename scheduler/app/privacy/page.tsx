@@ -47,7 +47,7 @@ export default async function PrivacyPage() {
           <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
             {copy("Last updated: {{date}}", {
               date: new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(
-                new Date("2026-12-14T12:00:00Z"),
+                new Date("2026-12-24T12:00:00Z"),
               ),
             })}{" "}
           </p>
@@ -112,7 +112,7 @@ export default async function PrivacyPage() {
             </p>
             <p className="text-muted-foreground leading-relaxed mt-4">
               {copy(
-                "We send your video and publishing settings to YouTube to carry out uploads you submit or schedule. Authorized clients can receive channel details and upload results. The hosted API can also retrieve your channel’s playlists and video details.",
+                "Google requires SimplePost to keep YouTube in the signed-in web app. The MCP server, hosted API, CLI and external AI connectors cannot prepare, schedule or publish YouTube videos or access YouTube data.",
               )}
             </p>
             <p className="text-muted-foreground leading-relaxed mt-4">
@@ -121,7 +121,9 @@ export default async function PrivacyPage() {
               )}
             </p>
             <p className="text-muted-foreground leading-relaxed mt-4">
-              {copy("YouTube analytics are available only in the signed-in SimplePost web app.")}
+              {copy(
+                "We send your video and publishing settings to YouTube when you approve an upload or schedule it in the web app.",
+              )}
             </p>
             <p className="text-muted-foreground leading-relaxed mt-4">
               <UiCopy
@@ -256,7 +258,7 @@ export default async function PrivacyPage() {
             </p>
             <p className="text-muted-foreground leading-relaxed mt-4">
               {copy(
-                "For YouTube API Services data, we retain OAuth tokens, scopes, account identifiers, and basic account metadata only while the YouTube account remains connected or while needed to complete posts you create or schedule. We refresh OAuth access as needed before scheduled or requested YouTube upload and account actions, and we update stored YouTube account metadata when you reconnect the account. When you disconnect YouTube, the active connection record and stored tokens are deleted immediately. Account deletion and support deletion requests are processed within 30 days unless retention is required by law or security obligations.",
+                "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.",
               )}{" "}
             </p>
           </section>

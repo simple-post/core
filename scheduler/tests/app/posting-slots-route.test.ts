@@ -82,7 +82,7 @@ describe("GET /api/v1/posting-slots", () => {
     const body = await response.json();
     expect(body.slots).toEqual(slots);
     expect(body.scopes).toHaveLength(2);
-    expect(listPostingSlotScopes).toHaveBeenCalledWith("u1", null);
+    expect(listPostingSlotScopes).toHaveBeenCalledWith("u1", null, false);
   });
 
   it("requires BIGBANG for ?workspace=", async () => {
@@ -95,7 +95,7 @@ describe("GET /api/v1/posting-slots", () => {
     jest.mocked(listPostingSlotScopes).mockResolvedValue([]);
     const allowed = await GET(new NextRequest(url("/api/v1/posting-slots?workspace=w1")));
     expect(await allowed.json()).toEqual({ slots: [], scopes: [] });
-    expect(listPostingSlotScopes).toHaveBeenCalledWith("u1", "w1");
+    expect(listPostingSlotScopes).toHaveBeenCalledWith("u1", "w1", false);
   });
 });
 

@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
+import { engagementPlatforms } from "@/lib/engagement";
 import { env } from "@/lib/env";
 import { hasPlatformFeature } from "@/lib/feature-platforms";
 import { authLogger, serializeError } from "@/lib/logger";
@@ -167,7 +168,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     let inboxIdentity: string | undefined;
-    const inboxScopes = stateData.inboxAccountId ? enabledInboxScopes(platform) : [];
+    const inboxScopes = stateData.inboxAccountId
+      ? enabledInboxScopes(platform, await engagementPlatforms(scope.userId, userId))
+      : [];
     if (stateData.inboxAccountId) {
       const account = await prisma.connectedAccount.findFirst({
         where: { id: stateData.inboxAccountId, userId: scope.userId, platform, workspaceId: workspaceId ?? null },

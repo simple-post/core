@@ -77,6 +77,9 @@ export function Calendar({
                     status: entry.status,
                     platforms: entry.platforms,
                     errorMessage: entry.errorMessage,
+                    categoryColor: entry.category?.color,
+                    categoryName: entry.category?.name,
+                    categoryPaused: entry.category?.paused,
                     threadsSchedule: threadsSchedule && {
                       ...threadsSchedule,
                       open: onOpenLink && (() => onOpenLink(threadsSchedule.url)),

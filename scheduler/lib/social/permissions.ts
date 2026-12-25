@@ -13,10 +13,11 @@ export function storiesEnabled(): boolean {
   return appSettings.INSTAGRAM_STORY_REPLIES === "true" && Boolean(appSettings.INSTAGRAM_WEBHOOK_VERIFY_TOKEN);
 }
 
-export function enabledInboxScopes(platform: string): readonly string[] {
+/** `engaged` lists the platforms with ENGAGEMENT_ADVANCED. Without it nobody is asked for the permissions behind it. */
+export function enabledInboxScopes(platform: string, engaged: readonly string[] = []): readonly string[] {
   const configured = appSettings.SOCIAL_INBOX_OAUTH_PLATFORMS ?? "facebook,instagram,threads,x,youtube";
   const platforms = new Set(configured.toLowerCase().split(/[\s,]+/u));
-  if (platform === "instagram" && platforms.has(platform) && storiesEnabled())
+  if (platform === "instagram" && platforms.has(platform) && storiesEnabled() && engaged.includes(platform))
     return [...permissions.instagram, "instagram_business_manage_messages"];
   return platforms.has(platform) ? (permissions[platform] ?? []) : [];
 }

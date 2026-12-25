@@ -10,7 +10,7 @@ For production traces, metrics, and correlated logs, see [OBSERVABILITY.md](OBSE
 
 ## Account deletion requests
 
-An authenticated user can request deletion from **Account settings** in iOS. An operator with the application administrator role can process a verified request at `/admin/account-deletion`. New requests should be checked regularly and verified requests are normally completed within 30 days. The shared App Review account can exercise the request and cancellation steps without entering the operator queue.
+An authenticated user can request deletion from **Account settings** in iOS. An operator with the application administrator role can process a verified request at `/admin/account-deletion`. Requests are not processed automatically. Each new request alerts the operator Telegram channel, when one is configured, and must be completed within 7 days, as the deletion and privacy pages promise. Stored YouTube data is removed automatically after 24 hours. The shared App Review account can exercise the request and cancellation steps without entering the operator queue.
 
 Completing a request cancels billing, revokes any Sign in with Apple authorization, erases account records, and queues owned uploads for storage cleanup. Workspaces the user still owns close. The user can transfer a shared workspace before deletion to retain its data and membership. Retry a request from the queue after an upstream failure. The row stays available until the user’s completion email has been sent.
 

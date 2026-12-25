@@ -5,7 +5,7 @@ import { refreshSocialInbox } from "@/lib/social/activity";
 import { inboxRefreshSchema } from "@/lib/social/schemas";
 import { BadRequestError, handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
-import { isExternalRestSession } from "@/lib/youtube/api-access";
+import { isExternalRestSession, youtubeUnsupported } from "@/lib/youtube/api-access";
 
 export async function POST(req: NextRequest) {
   try {
@@ -20,6 +20,8 @@ export async function POST(req: NextRequest) {
         throw new BadRequestError("Expected an inbox refresh JSON object.");
       }),
     );
+    if (isExternalRestSession(session) && (body.platform === "youtube" || body.platforms?.includes("youtube")))
+      youtubeUnsupported();
     return NextResponse.json(
       await refreshSocialInbox(userId, {
         ...body,

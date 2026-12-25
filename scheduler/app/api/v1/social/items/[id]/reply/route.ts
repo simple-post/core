@@ -23,7 +23,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }),
     );
     return NextResponse.json(
-      await sendSocialReply(userId, { itemId, ...body, excludeYouTube: isExternalRestSession(session), workspaceId }),
+      await sendSocialReply(userId, {
+        itemId,
+        ...body,
+        actorId: session.user.id,
+        excludeYouTube: isExternalRestSession(session),
+        workspaceId,
+      }),
     );
   } catch (error) {
     return handleApiError(error, req);

@@ -1,9 +1,11 @@
-import { useMemo, useState, type ContextType } from "react";
+import { useEffect, useMemo, useState, type ContextType } from "react";
 
+import { Feature } from "@prisma/client";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 
+import { SchedulingSettings } from "@/components/scheduling/scheduling-settings";
 import { InboxTransport, SocialInbox } from "@/components/social-inbox";
 import { Button } from "@/components/ui/button";
 import { AccountAvatarView } from "@/components/visual/account-avatar";
@@ -16,6 +18,7 @@ import { TeamSettings } from "@/components/workspaces/settings";
 import { WorkspaceSettingsView } from "@/components/workspaces/settings-view";
 import { WorkspaceSwitcherView } from "@/components/workspaces/switcher-view";
 import type { Run, WorkspaceIndex } from "@/components/workspaces/types";
+import { useFeatures } from "@/hooks/use-features";
 import { useUiTranslation } from "@/lib/i18n/client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { listAccounts } from "@/lib/mcp/tools/accounts";
@@ -169,12 +172,15 @@ export function ScopedWorkspaceSettings({
   app,
   workspaceId,
   canCollaborate,
+  anchor,
   onBack,
   onLeave,
 }: {
   app: App;
   workspaceId?: string;
   canCollaborate: boolean;
+  /** Section to scroll to, from a link such as /workspaces/settings#posting-slots. */
+  anchor?: string;
   onBack: () => void;
   onLeave: () => Promise<unknown>;
 }) {
@@ -185,6 +191,12 @@ export function ScopedWorkspaceSettings({
   const query = useTeamWorkspace(app, workspaceId);
   const workspace = workspaceId ? query.data : undefined;
   const personal = workspaceId ? undefined : index.data?.personal;
+  const bigBang = useFeatures().hasFeature(Feature.BIGBANG);
+  const loaded = Boolean(workspace ?? personal);
+  useEffect(() => {
+    // eslint-disable-next-line unicorn/prefer-query-selector -- The anchor is a plain id, not a selector.
+    if (anchor && loaded) document.getElementById(anchor)?.scrollIntoView();
+  }, [anchor, loaded]);
   const readOnly = !canCollaborate || (workspaceId && workspace?.member.role !== "Admin");
   const run: Run = async (command) => {
     setBusy(true);
@@ -230,6 +242,12 @@ export function ScopedWorkspaceSettings({
         { id: "general", label: copy("General") },
         ...(workspace ? [{ id: "members", label: copy("Members") }] : []),
         ...(workspace?.files.length ? [{ id: "files", label: copy("Files") }] : []),
+        ...(bigBang && loaded
+          ? [
+              { id: "posting-slots", label: copy("Posting slots") },
+              { id: "categories", label: copy("Categories") },
+            ]
+          : []),
       ]}>
       {workspace ? (
         <fieldset disabled={Boolean(busy || readOnly)}>
@@ -248,6 +266,12 @@ export function ScopedWorkspaceSettings({
         <p role="status">
           {(workspaceId ? query : index).isError ? copy("Workspace unavailable.") : copy("Loading workspace…")}
         </p>
+      )}
+      {/* Outside the fieldset: members can still open and read these, only admins can edit. */}
+      {bigBang && loaded && (
+        <div className="mt-5 space-y-5">
+          <SchedulingSettings workspaceId={workspaceId ?? null} canEdit={!readOnly} advanced />
+        </div>
       )}
     </WorkspaceSettingsView>
   );

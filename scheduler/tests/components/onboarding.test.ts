@@ -30,6 +30,9 @@ jest.mock("@/components/onboarding/use-onboarding", () => ({
   useOnboardingState: () => ({ data: mockState, isFetchedAfterMount: mockFetched }),
   useOnboardingDismissal: () => ({ dismissed: mockDismissed, ready: true, dismiss: mockDismiss }),
 }));
+jest.mock("@/components/onboarding/signup-source-question", () => ({
+  SignupSourceQuestion: () => createElement("p", null, "Optional signup question"),
+}));
 
 beforeEach(() => {
   mockState = { hasConnectedAccount: false, hasAiConnection: false, hasPost: false };
@@ -73,6 +76,14 @@ it("welcomes the user with their trial and guides them through the three steps",
   );
   expect(within(dialog).queryByRole("button", { name: "Connect an assistant (optional)" })).toBeNull();
   expect(within(dialog).queryByRole("button", { name: /Email me once/ })).toBeNull();
+});
+
+it("shows the optional signup question without blocking or replacing setup", () => {
+  render(createElement(OnboardingModal));
+  expect(screen.getByText("Optional signup question")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Connect an account" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Skip setup" }));
+  expect(mockDismiss).toHaveBeenCalled();
 });
 
 it("marks the assistant step complete for a connector-first signup", () => {

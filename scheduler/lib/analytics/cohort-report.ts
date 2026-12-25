@@ -1,4 +1,6 @@
 import { acquisitionLabels } from "./report";
+import { isSignupSourceAnswer } from "./signup-source";
+
 const DAY = 86_400_000;
 export const COHORT_GROUPS = [
   "source",
@@ -9,6 +11,7 @@ export const COHORT_GROUPS = [
   "signup_week",
   "preview_tool",
   "signup_week_source",
+  "signup_answer",
 ] as const;
 export type CohortGroup = (typeof COHORT_GROUPS)[number];
 type Milestones = {
@@ -25,6 +28,8 @@ type Milestones = {
 export interface CohortAccount {
   createdAt: Date;
   acquisition: unknown;
+  /** Answer to the optional signup question; null when not answered. */
+  signupSource?: string | null;
   activationMilestone: Milestones | null;
   freeTrial: { startsAt: Date; expiresAt: Date } | null;
   firstPayment: { paidAt: Date } | null;
@@ -196,10 +201,12 @@ export function buildCohortReport(
                 ? { trialDays: duration }
                 : groupBy === "preview_tool"
                   ? { previewTool }
-                  : groupBy === "signup_week_source"
-                    ? // Week by source and campaign, so a paid-ad spike can be isolated from normal weeks.
-                      { signupWeek: week.toISOString().slice(0, 10), source: sourceLabel, campaign: source.campaign }
-                    : { signupWeek: week.toISOString().slice(0, 10) };
+                  : groupBy === "signup_answer"
+                    ? { signupAnswer: isSignupSourceAnswer(account.signupSource) ? account.signupSource : "unanswered" }
+                    : groupBy === "signup_week_source"
+                      ? // Week by source and campaign, so a paid-ad spike can be isolated from normal weeks.
+                        { signupWeek: week.toISOString().slice(0, 10), source: sourceLabel, campaign: source.campaign }
+                      : { signupWeek: week.toISOString().slice(0, 10) };
     const key = JSON.stringify(dimensions),
       row = rows.get(key) ?? { dimensions, ...counters() };
     rows.set(key, row);
@@ -269,6 +276,8 @@ export function buildCohortReport(
         "Actual trial expiry plus grace determines eligibility/payment deadline; unpaid stages are measured at expiry. noTrial is all signups without a trial row.",
       attribution:
         "First touch or last identifiable touch frozen at signup; source grouping also separates signup entry. Referrer-only assistant authorization is observed entry traffic, not verified discovery or featuring.",
+      signupAnswer:
+        "Self-reported answer to the optional signup question, separate from first and last touch. unanswered includes accounts created before the question and people who never opened the setup guide; skipped is an explicit skip.",
       history:
         "Historical missing/deleted milestones are not fabricated. Compare matched signup dates; newly captured stages cannot explain pre-rollout history.",
     },

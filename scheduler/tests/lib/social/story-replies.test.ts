@@ -14,6 +14,8 @@ jest.mock("@/lib/oauth/config", () => ({
   getPlatformOAuthConfig: (platform: string) => ({ clientId: platform, clientSecret: platform }),
 }));
 jest.mock("@/lib/feature-platforms", () => ({ hasPlatformFeature: async () => true }));
+let mockEngaged = true;
+jest.mock("@/lib/engagement", () => ({ hasEngagement: async () => mockEngaged }));
 
 const event = {
   sender: { id: "11" },
@@ -89,9 +91,10 @@ describe("enabled Story webhooks", () => {
     expect(response.status).toBe(413);
   });
   it("keeps Story replies off when only the shared webhook is configured", async () => {
-    expect(enabledInboxScopes("instagram")).toContain("instagram_business_manage_messages");
-    delete process.env.INSTAGRAM_STORY_REPLIES;
+    expect(enabledInboxScopes("instagram", ["instagram"])).toContain("instagram_business_manage_messages");
     expect(enabledInboxScopes("instagram")).not.toContain("instagram_business_manage_messages");
+    delete process.env.INSTAGRAM_STORY_REPLIES;
+    expect(enabledInboxScopes("instagram", ["instagram"])).not.toContain("instagram_business_manage_messages");
     const request = jest.spyOn(globalThis, "fetch");
     await subscribeStories("123", "fixture", true, "user", "instagram_manage_messages pages_manage_metadata");
     expect(request).not.toHaveBeenCalled();
@@ -106,5 +109,15 @@ describe("enabled Story webhooks", () => {
     await subscribeStories("123", "fixture", true, "user", "instagram_manage_messages pages_manage_metadata");
     expect(request).toHaveBeenCalledTimes(2);
     expect(String(request.mock.calls[1][1]?.body)).toBe("subscribed_fields=feed%2Cmessages");
+  });
+  it("subscribes nobody without advanced engagement", async () => {
+    mockEngaged = false;
+    try {
+      const request = jest.spyOn(globalThis, "fetch");
+      await subscribeStories("123", "fixture", true, "user", "instagram_manage_messages pages_manage_metadata");
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      mockEngaged = true;
+    }
   });
 });

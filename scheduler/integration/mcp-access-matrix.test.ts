@@ -197,6 +197,7 @@ const TOOL_RULES: Record<string, Rule> = {
   // Posts and accounts
   list_accounts: rule([A], "personal", "ok"),
   get_tiktok_creator_info: rule([A], "personal", "not_found"),
+  lookup_mention_candidates: rule([A], "workspace", "not_found"), // ENGAGEMENT_ADVANCED
   upload_media: rule([W], "personal", "validation_error"),
   validate_post: rule([V], "personal", "ok"),
   preview_post: rule([V], "personal", "ok"),
@@ -290,7 +291,7 @@ function expectedOutcome(s: Scenario, tool: string): Outcome {
   const toolRule = TOOL_RULES[tool];
   if (!toolRule) throw new Error(`No expectation for ${tool}`);
   if (s.billing === "teamOnly" && tool === "get_next_posting_slots") return "not_found"; // The fixture requests its Personal account in a workspace.
-  const teamScheduling =
+  const teamAccess =
     s.billing === "teamOnly" &&
     [
       "update_posting_slots",
@@ -298,9 +299,10 @@ function expectedOutcome(s: Scenario, tool: string): Outcome {
       "create_post_category",
       "update_post_category",
       "delete_post_category",
+      "lookup_mention_candidates",
     ].includes(tool);
   const trialRead = s.billing === "expired" && EXPIRED_TRIAL_READS.has(tool);
-  if (isReadOnly(s) && !READABLE_WHEN_READ_ONLY.has(tool) && !trialRead && !teamScheduling) return "read_only_error";
+  if (isReadOnly(s) && !READABLE_WHEN_READ_ONLY.has(tool) && !trialRead && !teamAccess) return "read_only_error";
   // Team-only connections must name a workspace; tools without a workspace ID ask for a plan before checking scopes.
   const workspaceHistory = tool === "inspect_posts" && s.features.includes("ENGAGEMENT_ADVANCED");
   if (s.billing === "teamOnly" && toolRule.team === "personal" && !workspaceHistory) return "billing_error";
@@ -397,6 +399,7 @@ function argsFor(tool: string, f: Fixture): Record<string, unknown> {
     manage_social_monitor: { action: "list" },
     list_accounts: {},
     get_tiktok_creator_info: { accountId: FAKE },
+    lookup_mention_candidates: { accountId: FAKE, query: "matrix", mode: "exact" },
     // Both sources: rejected after the scope check and before any download.
     upload_media: {
       url: "https://example.invalid/a.png",

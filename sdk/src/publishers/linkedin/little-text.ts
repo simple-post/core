@@ -7,7 +7,7 @@
  */
 export function linkedInLittleText(text: string): string {
   return text.replaceAll(
-    /(?<hashtag>(?<![\p{L}\p{M}\p{N}_&/#])#(?=[\p{N}_]*\p{L}))|[#()*<>@[\\\]_{|}~]/gu,
-    (character, hashtag?: string) => (hashtag ? character : `\\${character}`),
+    /[()*<>@[\\\]_{|}~]|#(?![\p{N}_]*\p{L})|(?<=[\p{L}\p{M}\p{N}_&/#])#/gu,
+    (character) => `\\${character}`,
   );
 }

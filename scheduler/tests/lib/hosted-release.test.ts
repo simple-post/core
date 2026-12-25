@@ -11,7 +11,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it.each(["dev"])("enables the hosted release in %s without grants", async (profile) => {
+it.each(["dev", "prod"])("enables the hosted release in %s without grants", async (profile) => {
   jest.replaceProperty(process, "env", {
     ...process.env,
     APP_ENV: profile,
@@ -40,6 +40,7 @@ it.each(["dev"])("enables the hosted release in %s without grants", async (profi
     }
     for (const key of ["basic", "advanced", "pro"] as const) {
       expect(isOffer(key, "monthly")).toBe(false);
+      expect(isOffer(key, "yearly")).toBe(false);
       expect(resolvePrice(requireStripePriceId(key))).toMatchObject({ plan: { key }, interval: "monthly" });
     }
 

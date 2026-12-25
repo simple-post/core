@@ -41,7 +41,7 @@ const web: PublicProfiles = {
   },
   prod: {
     ...storage.prod,
-    PRICING_V2_ENABLED: "false",
+    PRICING_V2_ENABLED: "true",
     NEXT_PUBLIC_INSTAGRAM_FACEBOOK_LOGIN: "true",
     NEXT_PUBLIC_ENABLED_SOCIAL_PROVIDERS:
       "x,youtube,instagram,facebook,tiktok,bluesky,threads,linkedin,pinterest,telegram",

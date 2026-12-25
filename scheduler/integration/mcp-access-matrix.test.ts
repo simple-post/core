@@ -191,6 +191,9 @@ const TOOL_RULES: Record<string, Rule> = {
   refresh_inbox: rule([W], "personal", "ok"),
   reply_to_inbox_item: rule([W], "personal", "not_found"),
   like_inbox_item: rule([W], "personal", "not_found"),
+  // Social monitors (ENGAGEMENT_ADVANCED)
+  list_social_monitors: rule([R], "personal", "ok"),
+  manage_social_monitor: rule([W], "personal", "ok"),
   // Posts and accounts
   list_accounts: rule([A], "personal", "ok"),
   get_tiktok_creator_info: rule([A], "personal", "not_found"),
@@ -388,6 +391,8 @@ function argsFor(tool: string, f: Fixture): Record<string, unknown> {
     refresh_inbox: { platforms: ["bluesky"] },
     reply_to_inbox_item: { itemId: FAKE, body: "x", idempotencyKey: key },
     like_inbox_item: { itemId: FAKE },
+    list_social_monitors: {},
+    manage_social_monitor: { action: "list" },
     list_accounts: {},
     get_tiktok_creator_info: { accountId: FAKE },
     // Both sources: rejected after the scope check and before any download.

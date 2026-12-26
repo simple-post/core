@@ -46,8 +46,10 @@ it("shows and accepts AM/PM where the rest of the app does", () => {
 
 it("still accepts 24-hour times", () => {
   type("17:45");
-  fireEvent.blur(time());
   expect(saved).toHaveBeenLastCalledWith("2030-01-01T17:45");
+  type("8:15");
+  fireEvent.blur(time());
+  expect(saved).toHaveBeenLastCalledWith("2030-01-01T08:15");
 });
 
 it("offers a round time in an hour", () => {

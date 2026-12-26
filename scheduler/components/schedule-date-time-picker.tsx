@@ -451,9 +451,9 @@ function SchedulePickerContent({
                     setTypedTime(text);
                     setTimeError("");
                     const time = normalizeTypedTime(text);
-                    // "5:30" may still become "5:30 PM", so it waits for the end of typing.
-                    const half = timeText !== scheduledTime && !/m\.?$/i.test(text.trim());
-                    if (time && !half) commitTime(time);
+                    // "5:30" may still become "5:30 PM", so it waits for the end of typing. "17:30" is clear.
+                    const open = timeText !== scheduledTime && /^(0?[1-9]|1[0-2]):?\d{2}$/.test(text.trim());
+                    if (time && !open) commitTime(time);
                   }}
                   onBlur={() => {
                     if (typedTime === null) return;

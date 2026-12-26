@@ -26,6 +26,20 @@ export interface PostingProgressResult {
   }>;
 }
 
+// The stream can complete successfully while the provider outcome is still
+// unknown. A failed placement can also mask another placement's uncertainty.
+export function isUncertainPostingResult(
+  result: Pick<PostingProgressResult, "uncertain" | "error" | "placementResults" | "threadResults">,
+): boolean {
+  const unknown = (entry: { error?: string }) => entry.error === "PUBLISH_OUTCOME_UNKNOWN";
+  return Boolean(
+    result.uncertain ||
+    unknown(result) ||
+    result.placementResults?.some(unknown) ||
+    result.threadResults?.some(unknown),
+  );
+}
+
 // Capture the submitted media before the composer clears on success.
 export function isInstagramPhoto(platform: string, media: readonly { type: string }[]) {
   return platform === "instagram" && media.length > 0 && media.every((item) => item.type === "image");

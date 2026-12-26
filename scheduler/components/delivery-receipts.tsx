@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { getAccountDisplayName, getPlatformName } from "@/components/visual/platforms";
 import { privacyLabel } from "@/lib/i18n/tiktok-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { isUncertainPostingResult } from "@/lib/posting/progress-client";
 import type { TikTokPrivacyLevel } from "@/lib/tiktok/creator-info";
 import type { SocialPost, ConnectedAccount } from "@/types";
 
@@ -81,7 +82,7 @@ export function DeliveryReceipts({
         const outcome =
           status === "FAILED"
             ? copy("Failed")
-            : result.error === "PUBLISH_OUTCOME_UNKNOWN"
+            : isUncertainPostingResult(result)
               ? copy("Check Posts")
               : result.success
                 ? !tiktok || status === "PUBLISH_COMPLETE" || result.postUrl

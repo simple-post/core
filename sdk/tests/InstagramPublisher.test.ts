@@ -687,6 +687,33 @@ describe("InstagramPublisher", () => {
       expect(mockAxiosInstance.post).toHaveBeenCalledTimes(2);
     });
 
+    it.each([
+      [400, 24, 2_207_006, "Instagram could not find the prepared media."],
+      [500, 24, 2_207_006, "Failed to publish post: The requested resource does not exist"],
+      [400, 24, 2_207_008, "Failed to publish post: The requested resource does not exist"],
+      [400, 100, 2_207_006, "Failed to publish post: The requested resource does not exist"],
+    ] as const)(
+      "keeps missing-media outcomes uncertain without replaying %i/%i/%i",
+      async (status, code, subcode, message) => {
+        const error = { code, error_subcode: subcode, message: "The requested resource does not exist" };
+        mockAxiosInstance.post
+          .mockResolvedValueOnce({ data: { id: "container" } })
+          .mockRejectedValueOnce({ response: { status, data: { error } } });
+        mockAxiosInstance.get.mockResolvedValueOnce({ data: { status_code: "FINISHED" } });
+
+        const photo: Content = { media: [{ type: "image", url: "https://cdn.example.com/image.jpg" }] };
+        await expect(publisher.postContent(photo, options)).rejects.toMatchObject({
+          errorType: PostErrorType.API_ERROR,
+          message,
+          details: { phase: "publish", containerId: "container", httpStatus: status, error },
+        });
+        expect(mockAxiosInstance.post).toHaveBeenCalledTimes(2);
+        expect(mockAxiosInstance.post).toHaveBeenLastCalledWith("/test_business_account_id/media_publish", {
+          creation_id: "container",
+        });
+      },
+    );
+
     it("stops retrying if a propagation rejection is followed by an ambiguous failure", async () => {
       jest.useFakeTimers();
       const content: Content = {

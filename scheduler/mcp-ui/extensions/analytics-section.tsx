@@ -31,8 +31,9 @@ export function WorkspaceAnalytics({ app, workspaceId, canManage }: SectionProps
   const transport = useMemo<AnalyticsData>(
     () => ({
       summary: async (input) => {
-        const { summary, platformSupport, accountInsights } = await callTool<{
+        const { summary, platformSupport, accountInsights, accountChoices } = await callTool<{
           summary: AnalyticsSummary;
+          accountChoices?: AnalyticsSummary["accountChoices"];
           accountInsights?: Pick<
             AnalyticsSummary["byAccount"][number],
             "accountId" | "bestTime" | "observedFollowers"
@@ -43,6 +44,7 @@ export function WorkspaceAnalytics({ app, workspaceId, canManage }: SectionProps
         const insights = new Map(accountInsights?.map((row) => [row.accountId, row]));
         return {
           ...summary,
+          accountChoices,
           byAccount: summary.byAccount.map((row) => ({ ...row, ...insights.get(row.accountId) })),
         };
       },

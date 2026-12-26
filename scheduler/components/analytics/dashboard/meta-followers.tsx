@@ -12,7 +12,11 @@ export function MetaFollowers({ filters }: { filters: AnalyticsFilters }) {
   const { copy, locale } = useUiCopy();
   const { workspace, period, from, to, accountId } = filters;
   const params = toSearchParams({ workspace, period, from, to, accountId });
-  const { data, isPending } = useQuery({
+  const {
+    data: report,
+    isPending,
+    isError,
+  } = useQuery({
     queryKey: ["analytics", "followers", params],
     queryFn: () =>
       getAnalyticsJson<MetaFollowerReport>(
@@ -22,6 +26,15 @@ export function MetaFollowers({ filters }: { filters: AnalyticsFilters }) {
     staleTime: 300_000,
     retry: false,
   });
+  const messages = {
+    range: copy("No follower breakdown available. Try up to 30 completed days."),
+    unavailable: copy("Not available"),
+    permission: copy("Permission required"),
+    reconnect: copy("Reconnect this account before trying again."),
+    error: copy("Analytics could not be loaded. Please try again."),
+    empty: copy("No data for this metric in the selected period yet."),
+  };
+  const data = isError ? undefined : report;
   return (
     <section className="space-y-2 rounded-2xl border border-border bg-card p-5">
       <h2 className="text-sm font-semibold">
@@ -30,7 +43,7 @@ export function MetaFollowers({ filters }: { filters: AnalyticsFilters }) {
       </h2>
       {isPending ? (
         <span role="status">{copy("Loading…")}</span>
-      ) : data && (data.gained !== null || data.lost !== null) ? (
+      ) : data?.status === "ok" ? (
         <>
           <dl className="grid grid-cols-2 gap-3">
             <div>
@@ -48,9 +61,7 @@ export function MetaFollowers({ filters }: { filters: AnalyticsFilters }) {
           </p>
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">
-          {copy("No follower breakdown available. Try up to 30 completed days.")}
-        </p>
+        <p className="text-sm text-muted-foreground">{messages[data?.status ?? "error"]}</p>
       )}
     </section>
   );

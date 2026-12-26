@@ -422,7 +422,8 @@ export function useSharedComposer({
           platforms: selectedAccounts
             .filter((account) => !enabledOverrides[account.id])
             .map((account) => account.platform),
-          setReplies: draft.setThread,
+          campaign,
+          setReplies: draft.setSplitReplies,
         },
         onAdd: handleAddThreadSegment,
         onRemove: handleRemoveThreadSegment,

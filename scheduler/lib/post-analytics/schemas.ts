@@ -42,10 +42,30 @@ export const AnalyticsRefreshModeSchema = z
   );
 
 export const publicationFilterShape = {
-  postType: z.enum(POST_TYPES).optional(),
-  metric: z.enum(METRIC_FILTERS).optional(),
-  minimum: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+  postType: z
+    .enum(POST_TYPES)
+    .optional()
+    .describe("Only publications of this type, using each account's delivered content."),
+  metric: z
+    .enum(METRIC_FILTERS)
+    .optional()
+    .describe(
+      "Keep publications with a measured value at or above minimum. Posting times and coverage ignore this threshold.",
+    ),
+  minimum: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(Number.MAX_SAFE_INTEGER)
+    .optional()
+    .describe("Inclusive threshold per publication. Requires metric. Defaults to 1."),
 };
+
+export function validateMetricFilter(value: { metric?: string; minimum?: number }, ctx: z.RefinementCtx) {
+  if (value.minimum !== undefined && !value.metric) {
+    ctx.addIssue({ code: "custom", path: ["minimum"], message: "minimum requires a metric" });
+  }
+}
 
 export const analyticsFilterShape = {
   ...publicationFilterShape,
@@ -62,25 +82,35 @@ export const analyticsFilterShape = {
   mode: AnalyticsModeSchema.optional(),
 };
 
-export const analyticsSummaryQuerySchema = z.object({
-  ...analyticsFilterShape,
-  compare: booleanParam.optional().describe("Compare with the previous period of the same length (default true)."),
-  topLimit: z.coerce.number().int().min(0).max(50).optional().describe("Number of top posts to include (default 10)."),
-  topSortBy: z.enum(SORTABLE_METRICS).optional().describe("Metric used to rank top posts (default engagements)."),
-  refresh: AnalyticsRefreshModeSchema.optional(),
-});
+export const analyticsSummaryQuerySchema = z
+  .object({
+    ...analyticsFilterShape,
+    compare: booleanParam.optional().describe("Compare with the previous period of the same length (default true)."),
+    topLimit: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(50)
+      .optional()
+      .describe("Number of top posts to include (default 10)."),
+    topSortBy: z.enum(SORTABLE_METRICS).optional().describe("Metric used to rank top posts (default engagements)."),
+    refresh: AnalyticsRefreshModeSchema.optional(),
+  })
+  .superRefine(validateMetricFilter);
 
-export const analyticsPostsQuerySchema = z.object({
-  ...analyticsFilterShape,
-  sortBy: z
-    .enum(SORTABLE_METRICS)
-    .optional()
-    .describe("Sort key (default publishedAt, or engagements in activity mode)."),
-  order: z.enum(["asc", "desc"]).optional(),
-  page: z.coerce.number().int().min(1).optional(),
-  limit: z.coerce.number().int().min(1).max(100).optional(),
-  refresh: AnalyticsRefreshModeSchema.optional(),
-});
+export const analyticsPostsQuerySchema = z
+  .object({
+    ...analyticsFilterShape,
+    sortBy: z
+      .enum(SORTABLE_METRICS)
+      .optional()
+      .describe("Sort key (default publishedAt, or engagements in activity mode)."),
+    order: z.enum(["asc", "desc"]).optional(),
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    refresh: AnalyticsRefreshModeSchema.optional(),
+  })
+  .superRefine(validateMetricFilter);
 
 export const analyticsRefreshRequestSchema = z.object({
   accountIds: z.array(z.string().min(1)).min(1).max(50).optional(),

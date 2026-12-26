@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { getAccountAnalytics, getPostAnalytics } from "@simple-post/sdk";
 
 import { GET as getRankedPosts } from "@/app/api/v1/analytics/posts/route";
+import { POST as refreshRoute } from "@/app/api/v1/analytics/refresh/route";
 import { GET as getSummary } from "@/app/api/v1/analytics/summary/route";
 import { GET as getPostAnalyticsRoute } from "@/app/api/v1/posts/[id]/analytics/route";
 import {
@@ -289,6 +290,15 @@ describe("post analytics", () => {
     const webSummary = await getAnalyticsSummary(userId);
     expect(webSummary.totals.metrics.views).toBe(910);
 
+    jest.mocked(requireAuth).mockResolvedValueOnce({ user: { id: userId }, session: { token: "api_key" } } as never);
+    const denied = await refreshRoute(
+      new NextRequest("https://example.com/api/v1/analytics/refresh", {
+        method: "POST",
+        body: JSON.stringify({ accountIds: ["youtube-1"] }),
+      }),
+    );
+    expect(denied.status).toBe(403);
+    expect(await denied.text()).toContain("YOUTUBE_NOT_SUPPORTED");
     const publicResponse = await getSummary(request("/api/v1/analytics/summary?refresh=none"));
     const { summary: publicSummary } = await publicResponse.json();
     expect(publicSummary.totals.metrics.views).toBe(10);
@@ -378,7 +388,20 @@ describe("post analytics", () => {
       hour: time.getUTCHours(),
       averageEngagements: 9,
     });
-    expect(summary.byAccount.find((a) => a.accountId === "bsky1")?.bestTime).toBeNull();
+    expect(summary.byAccount.find((a) => a.accountId === "bsky1")?.bestTime).toMatchObject({
+      posts: 2,
+      averageEngagements: 2,
+    });
+    expect(summary.coverage).toMatchObject({ publications: 4, withData: 4 });
+    expect(summary.bestTimes.bySlot.find((slot) => slot.posts)).toMatchObject({ posts: 2, averageEngagements: 11 });
+    await createPost("pending", time, { x1: { platform: "x", postId: "900" } });
+    await ensureAnalyticsRowsForUser(userId, { postIds: ["pending"] });
+    const pending = await getAnalyticsSummary(userId, filters);
+    expect(pending.coverage).toMatchObject({ pending: 1, publications: 5, withData: 4 });
+    await prisma.postAnalytics.updateMany({ where: { postId: "pending" }, data: { status: "credentials_error" } });
+    const failed = await getAnalyticsSummary(userId, filters);
+    expect(failed.coverage.unavailable).toBe(1);
+    expect(failed.notices.map((notice) => notice.accountId)).toContain("x1");
     const page = await listPostAnalytics(userId, { ...filters, limit: 1 });
     expect(page.pagination.total).toBe(2);
     expect(page.posts[0].platforms).toEqual(["x"]);
@@ -479,6 +502,15 @@ describe("post analytics", () => {
     expect(activity.totals).toEqual(expect.objectContaining({ engagements: 6, metrics: { likes: 6 } }));
     expect(activity.topPosts[0]).toEqual(expect.objectContaining({ postId: "evergreen", engagements: 6 }));
 
+    const filtered = await getAnalyticsSummary(userId, {
+      mode: "activity",
+      period: "custom",
+      from: new Date(now - HOUR / 2).toISOString(),
+      to: new Date(now + HOUR / 2).toISOString(),
+      metric: "likes",
+      minimum: 7,
+    });
+    expect(filtered.previous?.publications).toBe(0);
     const published = await getAnalyticsSummary(userId, { period: "last_24h" });
     expect(published.totals.posts).toBe(0);
   });
@@ -554,6 +586,18 @@ describe("post analytics", () => {
     expect(summary.text).toContain("Views: 900");
     expect(summary.text).toContain("Bluesky: 2 posts");
     expect(summary.text).toContain("[postId m2]");
+    const selected = await getAnalyticsSummaryTool(userId, {
+      period: "last_7d",
+      accountIds: ["x1"],
+      mode: "published",
+      compare: false,
+      topLimit: 5,
+      topSortBy: "engagements",
+      refresh: "none",
+    });
+    expect(selected.result.summary.byAccount.map((row) => row.accountId)).toEqual(["x1"]);
+    expect(selected.app.accountChoices?.map((row) => row.accountId)).toContain("bsky1");
+    expect(selected.app.accountInsights).toMatchObject([{ accountId: "x1" }]);
 
     const ranked = await listPostAnalyticsTool(userId, {
       period: "last_7d",

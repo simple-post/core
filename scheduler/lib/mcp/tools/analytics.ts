@@ -29,6 +29,7 @@ import {
   AnalyticsPeriodSchema,
   AnalyticsSummarySchema,
   publicationFilterShape,
+  validateMetricFilter,
   PostAnalyticsSchema,
   PostSummaryItemSchema,
 } from "@/lib/post-analytics/schemas";
@@ -95,14 +96,16 @@ export const getPostAnalyticsOutputSchema = z.object({
   notFound: z.array(z.string()).describe("Post IDs that do not exist for this user."),
 });
 
-export const getAnalyticsSummarySchema = z.object({
-  ...filterShape,
-  compare: z.boolean().default(true).describe("Include the previous period of equal length and percentage changes."),
-  granularity: z.enum(ANALYTICS_GRANULARITIES).optional().describe("Timeline bucket size (auto by default)."),
-  topLimit: z.number().int().min(0).max(50).default(5).describe("How many top posts to include."),
-  topSortBy: z.enum(SORTABLE_METRICS).default("engagements").describe("Metric used to rank top posts."),
-  refresh: RefreshSchema,
-});
+export const getAnalyticsSummarySchema = z
+  .object({
+    ...filterShape,
+    compare: z.boolean().default(true).describe("Include the previous period of equal length and percentage changes."),
+    granularity: z.enum(ANALYTICS_GRANULARITIES).optional().describe("Timeline bucket size (auto by default)."),
+    topLimit: z.number().int().min(0).max(50).default(5).describe("How many top posts to include."),
+    topSortBy: z.enum(SORTABLE_METRICS).default("engagements").describe("Metric used to rank top posts."),
+    refresh: RefreshSchema,
+  })
+  .superRefine(validateMetricFilter);
 
 export const getAnalyticsSummaryOutputSchema = z.object({
   kind: z.literal("analytics_summary"),
@@ -116,17 +119,19 @@ export const getAnalyticsSummaryOutputSchema = z.object({
   }),
 });
 
-export const listPostAnalyticsSchema = z.object({
-  ...filterShape,
-  sortBy: z
-    .enum(SORTABLE_METRICS)
-    .default("engagements")
-    .describe("Ranking metric: views, likes, comments, shares, engagements, engagementRate, publishedAt, …"),
-  order: z.enum(["desc", "asc"]).default("desc").describe("desc = best first; asc = weakest first."),
-  limit: z.number().int().min(1).max(100).default(10),
-  page: z.number().int().min(1).default(1),
-  refresh: RefreshSchema,
-});
+export const listPostAnalyticsSchema = z
+  .object({
+    ...filterShape,
+    sortBy: z
+      .enum(SORTABLE_METRICS)
+      .default("engagements")
+      .describe("Ranking metric: views, likes, comments, shares, engagements, engagementRate, publishedAt, …"),
+    order: z.enum(["desc", "asc"]).default("desc").describe("desc = best first; asc = weakest first."),
+    limit: z.number().int().min(1).max(100).default(10),
+    page: z.number().int().min(1).default(1),
+    refresh: RefreshSchema,
+  })
+  .superRefine(validateMetricFilter);
 
 export const listPostAnalyticsOutputSchema = z.object({
   kind: z.literal("post_analytics_list"),
@@ -477,7 +482,12 @@ export async function getAnalyticsSummaryTool(
         since,
         platforms: intersectPlatforms(allowedPlatforms, input.platforms?.length ? input.platforms : undefined),
       }));
-  const data = await getAnalyticsSummary(userId, { ...input, workspaceId, allowedPlatforms });
+  const { accountChoices, ...data } = await getAnalyticsSummary(userId, {
+    ...input,
+    workspaceId,
+    allowedPlatforms,
+    includeAccountChoices: true,
+  });
   const summary = {
     ...data,
     notices: data.notices.map((notice) => ({ ...notice, reconnectUrl: reconnectUrl(scope, notice) })),
@@ -507,7 +517,7 @@ export async function getAnalyticsSummaryTool(
       ...notice,
     },
     text,
-    app: { platformSupport, accountInsights },
+    app: { platformSupport, accountChoices, accountInsights },
   };
 }
 
@@ -539,7 +549,9 @@ export async function listPostAnalyticsTool(
   const offset = (list.pagination.page - 1) * list.pagination.limit;
   const text =
     list.posts.length === 0
-      ? "No posts with analytics in this period."
+      ? input.metric || input.postType || input.accountIds?.length || input.platforms?.length
+        ? "No posts match these filters in this period."
+        : "No posts with analytics in this period."
       : [
           `Posts ranked by ${input.sortBy} (${input.order === "desc" ? "highest first" : "lowest first"}), page ${list.pagination.page} of ${list.pagination.totalPages}, ${list.pagination.total} posts:`,
           ...list.posts.map((post, index) => postLine(post, offset + index, list.period.timeZone)),

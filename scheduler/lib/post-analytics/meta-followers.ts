@@ -37,6 +37,7 @@ const insight = z.object({
 const facebookMetrics = ["page_daily_follows_unique", "page_daily_unfollows_unique"];
 export type MetaFollowerReport = {
   platform: "instagram" | "facebook";
+  status: "ok" | "range" | "unavailable" | "permission" | "reconnect" | "error" | "empty";
   start: string;
   end: string;
   gained: number | null;
@@ -86,16 +87,16 @@ export async function metaFollowerReport(
   });
   if (!stored || (stored.platform !== "facebook" && stored.platform !== "instagram")) throw new NotFoundError();
   const platform = stored.platform;
+  const now = new Date();
   let range;
   try {
-    range = resolvePeriod({ ...query, timeZone: zone });
+    range = resolvePeriod({ ...query, timeZone: zone, now });
   } catch {
     throw new BadRequestError("Invalid report dates");
   }
   // Daily insights can lag. For rolling periods request full Pacific days and display those exact dates.
-  const rollingWindow = /^last_(24h|\d+d)$/u.test(range.period);
-  const lastDate = calendarDateFor(new Date(range.end.getTime() - 1), zone);
-  const end = rollingWindow ? addDays(lastDate, -1) : lastDate;
+  const lastBoundary = new Date(Math.min(range.end.getTime(), now.getTime()));
+  const end = addDays(calendarDateFor(lastBoundary, zone), -1);
   const rolling = /^last_(\d+)d$/u.exec(range.period);
   const start = rolling
     ? addDays(end, 1 - Number(rolling[1]))
@@ -104,6 +105,7 @@ export async function metaFollowerReport(
       : calendarDateFor(range.start, zone);
   const report: MetaFollowerReport = {
     platform,
+    status: "range",
     start: formatCalendarDate(start),
     end: formatCalendarDate(end),
     gained: null,
@@ -114,40 +116,62 @@ export async function metaFollowerReport(
     if (dates.length >= 30) return report;
     dates.push(formatCalendarDate(day));
   }
+  if (dates.length === 0) return report;
   const account = decryptConnectedAccountSecrets(stored);
   const access = analyticsAccountReadiness(account);
-  if (
-    isPreviewOnlyConnectedAccount(account) ||
-    !access.ready ||
-    access.missingScopes.length > 0 ||
-    !/^\d+$/u.test(account.platformAccountId)
-  )
-    return report;
+  if (isPreviewOnlyConnectedAccount(account) || !/^\d+$/u.test(account.platformAccountId))
+    return { ...report, status: "unavailable" };
+  if (access.missingScopes.length > 0 || access.status === "missing_permission")
+    return { ...report, status: "permission" };
+  if (!access.ready) return { ...report, status: access.reconnectRecommended ? "reconnect" : "unavailable" };
   const credentials = await refreshConnectedAccountIfNeeded(account, { reason: "manual" });
-  if (credentials.error || !credentials.account.accessToken) return report;
+  if (credentials.error || !credentials.account.accessToken) return { ...report, status: "reconnect" };
   const host =
     platform === "facebook" || usesInstagramFacebookLogin(credentials.account.tokenMetadata)
       ? "graph.facebook.com"
       : "graph.instagram.com";
   const url = new URL(`https://${host}/v25.0/${account.platformAccountId}/insights`);
-  url.search = new URLSearchParams({
-    period: "day",
-    since: String(startOfLocalDay(start, zone).getTime() / 1000),
-    until: String(startOfLocalDay(addDays(end, 1), zone).getTime() / 1000),
-    ...(platform === "facebook"
-      ? { metric: facebookMetrics.join(",") }
-      : { metric: "follows_and_unfollows", metric_type: "total_value", breakdown: "follow_type" }),
-  }).toString();
+  const since = startOfLocalDay(start, zone).getTime() / 1000;
+  const until = startOfLocalDay(addDays(end, 1), zone).getTime() / 1000;
+  // A 30-day Pacific window can exceed 30 x 24 hours at fall-back.
+  // Keep the full set of dates, splitting only on a local midnight.
+  const split = platform === "instagram" && until - since > 30 * 86_400;
+  const boundaries = split
+    ? [since, startOfLocalDay(addDays(start, 15), zone).getTime() / 1000, until]
+    : [since, until];
+  const signal = AbortSignal.timeout(12_000);
+  let gained: number | null = 0;
+  let lost: number | null = 0;
   try {
-    const response = await fetch(url, {
-      headers: { Authorization: `Bearer ${credentials.account.accessToken}` },
-      redirect: "error",
-      cache: "no-store",
-      signal: AbortSignal.timeout(12_000),
-    });
-    if (!response.ok) return report;
-    return { ...report, ...parseFollowerMetrics(platform, await response.json(), dates) };
+    for (let i = 1; i < boundaries.length; i++) {
+      url.search = new URLSearchParams({
+        period: "day",
+        since: String(boundaries[i - 1]),
+        until: String(boundaries[i]),
+        ...(platform === "facebook"
+          ? { metric: facebookMetrics.join(",") }
+          : { metric: "follows_and_unfollows", metric_type: "total_value", breakdown: "follow_type" }),
+      }).toString();
+      const response = await fetch(url.href, {
+        headers: { Authorization: `Bearer ${credentials.account.accessToken}` },
+        redirect: "error",
+        cache: "no-store",
+        signal,
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => null);
+        const code = error?.error?.code;
+        if (response.status === 401 || code === 190) return { ...report, status: "reconnect" };
+        if (response.status === 403 || code === 10 || code === 200) return { ...report, status: "permission" };
+        return { ...report, status: "error" };
+      }
+      const result = parseFollowerMetrics(platform, await response.json(), dates);
+      if (!result) return { ...report, status: "error" };
+      gained = gained === null || result.gained === null ? null : gained + result.gained;
+      lost = lost === null || result.lost === null ? null : lost + result.lost;
+    }
+    return { ...report, status: gained === null && lost === null ? "empty" : "ok", gained, lost };
   } catch {
-    return report;
+    return { ...report, status: "error" };
   }
 }

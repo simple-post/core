@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import type { LinkUtm } from "@/lib/link-utm/schema";
 import type { getMainFieldCharCounterState } from "@/lib/message-length-ui";
 import { splitThread, threadBudget } from "@/lib/posts/split-thread";
 import type { MediaFile, ThreadSegment } from "@/types";
@@ -25,7 +26,7 @@ export interface PostContentEditorProps {
   /** Omit to hide follow-up posts, e.g. for a platform without threads. */
   thread?: {
     segments: ThreadSegment[];
-    split?: { platforms: string[]; setReplies: (replies: ThreadSegment[]) => void };
+    split?: { campaign?: LinkUtm | null; platforms: string[]; setReplies: (replies: ThreadSegment[]) => void };
     onAdd: () => void;
     onRemove: (index: number) => void;
     onMessageChange: (index: number, message: string) => void;
@@ -65,7 +66,7 @@ export function PostContentEditorFields({
 }: PostContentEditorProps & { videoTools?: React.ReactNode }) {
   const { copy } = useUiCopy();
   const split = thread?.segments.length === 0 ? thread.split : undefined;
-  const fits = split && threadBudget(split.platforms, media.length > 0);
+  const fits = split && threadBudget(split.platforms, media.length > 0, split.campaign);
   const mediaUploadRef = useRef<MediaUploadHandle | null>(null);
   const threadMediaRefs = useRef<Array<MediaUploadHandle | null>>([]);
 

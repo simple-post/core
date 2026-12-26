@@ -1,6 +1,6 @@
 import { isThreadCapablePlatform } from "@simple-post/sdk/platform-names";
 
-export const POST_TYPES = ["text", "image", "video", "carousel", "document", "thread"] as const;
+export const POST_TYPES = ["text", "image", "video", "carousel", "thread"] as const;
 export const METRIC_FILTERS = [
   "engagements",
   "views",

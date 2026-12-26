@@ -449,6 +449,7 @@ export interface SummaryFilters extends PublicationFilters {
   mode?: SummaryMode;
   /** Include sparse breakdowns for the web dashboard only. */
   splitTimeline?: boolean;
+  includeAccountChoices?: boolean;
   compare?: boolean;
   topLimit?: number;
   topSortBy?: SortableMetric;
@@ -740,7 +741,7 @@ async function totalsForPeriod(
   return {
     ...accumulator.totals(),
     posts: mode === "published" ? new Set(rows.map((row) => row.postId)).size : posts.size,
-    publications: mode === "published" ? rows.length : values.size,
+    publications: mode === "published" ? rows.length : rows.filter((row) => values.has(row.id)).length,
   };
 }
 
@@ -824,9 +825,10 @@ export async function getAnalyticsSummary(userId: string, filters: SummaryFilter
 
   // Rank real weekday/hour pairs, separately for each delivery account.
   const timings = new Map<string, SummaryRow[]>();
-  const lifetime = mode === "published" ? values : new Map(rows.map((row) => [row.id, rowColumns(row)]));
-  for (const row of included) {
-    if (row.publishedAt < start) continue;
+  // Excluding low performers would inflate the recommended slots' averages.
+  const timed = candidates.filter((row) => row.publishedAt >= start && hasData(row));
+  const lifetime = mode === "published" ? values : new Map(timed.map((row) => [row.id, rowColumns(row)]));
+  for (const row of timed) {
     const series = timings.get(row.accountId) ?? [];
     series.push(row);
     timings.set(row.accountId, series);
@@ -867,7 +869,16 @@ export async function getAnalyticsSummary(userId: string, filters: SummaryFilter
           posts: group.posts.size,
           followers: follower?.current ?? null,
           followersChange: follower?.change ?? null,
-          observedFollowers: follower ? observedFollowerChanges(follower.series, follower.baseline?.followers) : null,
+          observedFollowers: follower
+            ? observedFollowerChanges(
+                follower.series,
+                // A stale pre-period snapshot would count changes from outside the period.
+                follower.baseline &&
+                  Date.parse(follower.baseline.day) === Date.parse(start.toISOString().slice(0, 10)) - 86_400_000
+                  ? follower.baseline.followers
+                  : undefined,
+              )
+            : null,
           bestTime: bestSlot(bestPublishingTimes(timings.get(accountId) ?? [], lifetime, timeZone).bySlot),
         },
       ];
@@ -923,22 +934,18 @@ export async function getAnalyticsSummary(userId: string, filters: SummaryFilter
         });
 
   // Best times (by local publish weekday/hour; always lifetime values of posts published in the period)
-  const bestTimes = bestPublishingTimes(
-    mode === "published" ? included : rows.filter((row) => row.publishedAt >= start && hasData(row)),
-    lifetime,
-    timeZone,
-  );
+  const bestTimes = bestPublishingTimes(timed, lifetime, timeZone);
 
   // Coverage + notices
-  const pending = publishedRows.filter((row) => row.status === "pending").length;
-  const unavailable = publishedRows.filter((row) => !["ok", "pending"].includes(row.status) && !hasData(row)).length;
-  const fetchedTimes = publishedRows.map((row) => row.fetchedAt?.getTime() ?? 0).filter(Boolean);
+  const pending = candidates.filter((row) => row.status === "pending").length;
+  const unavailable = candidates.filter((row) => !["ok", "pending"].includes(row.status) && !hasData(row)).length;
+  const fetchedTimes = candidates.map((row) => row.fetchedAt?.getTime() ?? 0).filter(Boolean);
   const coverage = {
-    publications: publishedRows.length,
-    withData: publishedRows.filter((row) => hasData(row)).length,
+    publications: candidates.length,
+    withData: candidates.filter((row) => hasData(row)).length,
     pending,
     unavailable,
-    stale: publishedRows.filter((row) => row.status !== "unsupported" && isStale(row, row.account, now)).length,
+    stale: candidates.filter((row) => row.status !== "unsupported" && isStale(row, row.account, now)).length,
     lastUpdatedAt: fetchedTimes.length > 0 ? new Date(Math.max(...fetchedTimes)).toISOString() : null,
   };
 
@@ -947,10 +954,11 @@ export async function getAnalyticsSummary(userId: string, filters: SummaryFilter
     if (filters.accountIds?.length && !filters.accountIds.includes(account.accountId)) continue;
     if (filters.platforms?.length && !filters.platforms.map((p) => mapPlatformName(p)).includes(account.platform))
       continue;
-    const failing = publishedRows.find(
+    const failing = candidates.find(
       (row) => row.accountId === account.accountId && ["missing_permission", "credentials_error"].includes(row.status),
     );
-    const { message, reconnectRecommended } = analyticsNotice(account, failing);
+    const { message: detail, reconnectRecommended } = analyticsNotice(account, failing);
+    const message = detail || (failing && reconnectRecommended ? "Reconnect this account to read analytics." : null);
     if (message && (account.reconnectRecommended || failing || !account.postAnalytics))
       notices.push({
         accountId: account.accountId,
@@ -986,7 +994,7 @@ export async function getAnalyticsSummary(userId: string, filters: SummaryFilter
     byAccount,
     timeline,
     topPosts,
-    ...(filters.splitTimeline && {
+    ...((filters.splitTimeline || filters.includeAccountChoices) && {
       accountChoices: [...accounts.values()].map(({ accountId, platform, username, displayName }) => ({
         accountId,
         platform,

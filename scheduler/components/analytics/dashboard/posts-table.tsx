@@ -179,7 +179,9 @@ export function PostsTable({
                 <td colSpan={columns.length + 2} className="py-8 text-center text-muted-foreground">
                   {isError
                     ? copy("Analytics could not be loaded. Please try again.")
-                    : copy("No published posts in this period.")}
+                    : filters.metric || filters.postType || filters.accountId || filters.platform
+                      ? copy("No matching posts yet.")
+                      : copy("No published posts in this period.")}
                 </td>
               </tr>
             ) : null}

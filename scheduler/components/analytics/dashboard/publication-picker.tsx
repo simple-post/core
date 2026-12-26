@@ -23,7 +23,6 @@ export function PublicationPicker({
     text: copy("Text only"),
     image: copy("Image"),
     video: copy("Video"),
-    document: copy("Document"),
     carousel: copy("Carousel"),
     thread: copy("Thread"),
   };

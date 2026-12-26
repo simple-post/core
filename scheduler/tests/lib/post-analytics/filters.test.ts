@@ -1,4 +1,5 @@
 import { bestSlot, observedFollowerChanges, publicationType } from "@/lib/post-analytics/filters";
+import { analyticsPostsQuerySchema, analyticsSummaryQuerySchema } from "@/lib/post-analytics/schemas";
 
 it("ranks pairs by measured engagement, then evidence, without relying on single outliers", () => {
   const a = { weekday: 2, hour: 3, posts: 1, averageEngagements: 99 };
@@ -26,4 +27,12 @@ it("uses the delivered variant, including empty overrides and non-thread platfor
   expect(publicationType(post, "b", "instagram")).toBe("video");
   expect(publicationType(post, "b", "bluesky")).toBe("thread");
   expect(publicationType({ ...post, media: [{ type: "image" }, { type: "video" }] }, "c", "facebook")).toBe("carousel");
+});
+
+it("requires a metric when an explicit threshold is supplied", () => {
+  for (const schema of [analyticsPostsQuerySchema, analyticsSummaryQuerySchema]) {
+    expect(schema.safeParse({ minimum: "0" }).success).toBe(false);
+    expect(schema.parse({ metric: "likes", minimum: "0" })).toMatchObject({ metric: "likes", minimum: 0 });
+    expect(schema.safeParse({ postType: "document" }).success).toBe(false);
+  }
 });

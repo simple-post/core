@@ -135,7 +135,7 @@ export function PostComposer({
           {platformOptions}
           {addons}
 
-          <div className="flex gap-4 pt-4">
+          <div className="flex flex-wrap gap-x-4 gap-y-2 pt-4">
             <Button type="button" variant="outline" onClick={onCancel} disabled={cancelDisabled} className="flex-1">
               {copy("Cancel")}
             </Button>

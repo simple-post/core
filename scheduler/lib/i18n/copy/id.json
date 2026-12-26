@@ -799,7 +799,7 @@
   "Quoting an existing post": "Mengutip postingan yang sudah ada",
   "Read team workspace posts, members, files, analytics, and Inbox activity": "Melihat kiriman, anggota, file, analitik, dan aktivitas kotak masuk di ruang kerja tim",
   "Read a created post": "Baca postingan yang telah dibuat",
-  "Read analytics or previous social media posts": "Membaca analitik atau postingan media sosial sebelumnya",
+  "View analytics for supported accounts and their posts": "Lihat analitik untuk akun yang didukung dan postingannya",
   "Reconnect <part1></part1>": "Hubungkan kembali <part1></part1>",
   "Reconnect account": "Hubungkan kembali akun",
   "Reconnect required": "Perlu dihubungkan kembali",
@@ -2033,5 +2033,13 @@
   "Manage a roster of clients with your team.": "Kelola banyak klien bersama tim Anda.",
   "Every plan includes": "Setiap paket mencakup",
   "Publishing to 10 networks, a media library, post series, photo-to-video conversion and scheduling.": "Publikasi ke 10 jaringan, pustaka media, seri postingan, konversi foto ke video, dan penjadwalan.",
-  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "Gunakan <part1>aplikasi web</part1>, ChatGPT, Claude, <part2>klien MCP lainnya</part2>, atau <part3>CLI</part3>."
+  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "Gunakan <part1>aplikasi web</part1>, ChatGPT, Claude, <part2>klien MCP lainnya</part2>, atau <part3>CLI</part3>.",
+  "{{count, number}} drafts created": "{{count, number}} draf dibuat",
+  "{{count, number}} drafts created_other": "{{count, number}} draf dibuat",
+  "{{completed, number}} of {{count, number}} drafts created": "{{completed, number}} dari {{count, number}} draf dibuat",
+  "{{completed, number}} of {{count, number}} drafts created_other": "{{completed, number}} dari {{count, number}} draf dibuat",
+  "{{count, number}} sent for approval": "{{count, number}} dikirim untuk disetujui",
+  "{{completed, number}} of {{count, number}} sent for approval": "{{completed, number}} dari {{count, number}} dikirim untuk disetujui",
+  "{{count, number}} scheduled": "{{count, number}} dijadwalkan",
+  "{{completed, number}} of {{count, number}} scheduled": "{{completed, number}} dari {{count, number}} dijadwalkan"
 }

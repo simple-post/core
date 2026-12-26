@@ -1,5 +1,5 @@
 import { createConnectionHandoff } from "@/lib/accounts/assistant-handoff";
-import { SOCIAL_PLATFORMS } from "@/lib/config";
+import { MCP_SOCIAL_PLATFORMS } from "@/lib/config";
 import type { createTranslator } from "@/lib/i18n/translate";
 import { getAppBaseUrl } from "@/lib/mcp/config";
 import { McpToolError } from "@/lib/mcp/tool-errors";
@@ -21,7 +21,7 @@ export function getConnectAccountsUrl(): string {
 
 /** Links are computed without writes and bind a browser connection to the requesting MCP user. */
 export function getAccountConnectionLinks(userId: string) {
-  return SOCIAL_PLATFORMS.filter((platform) => platform.id !== "youtube").map((platform) => {
+  return MCP_SOCIAL_PLATFORMS.map((platform) => {
     const query = new URLSearchParams({
       onboarding: "connect",
       platform: platform.id,

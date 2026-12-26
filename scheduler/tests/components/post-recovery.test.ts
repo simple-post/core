@@ -80,3 +80,71 @@ it("still asks users to inspect Posts if the final response is lost after all pl
   expect(screen.getByText(/Final posting status could not be confirmed/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Edit and retry" })).toBeNull();
 });
+
+const unknown = {
+  success: false,
+  error: "PUBLISH_OUTCOME_UNKNOWN",
+  message: "Check the account and reconcile its result before retrying this post.",
+};
+
+it.each<[string, PostingProgressResult]>([
+  ["platform", { accountId: "ig", platform: "instagram", ...unknown }],
+  [
+    "placement",
+    {
+      accountId: "ig",
+      platform: "instagram",
+      success: false,
+      error: "PUBLISH_REJECTED",
+      placementResults: [
+        { placement: "post", success: false, error: "PUBLISH_REJECTED" },
+        { placement: "story", ...unknown },
+      ],
+    },
+  ],
+  [
+    "thread segment",
+    {
+      accountId: "threads",
+      platform: "threads",
+      success: false,
+      threadResults: [
+        { index: 0, success: true },
+        { index: 1, ...unknown },
+      ],
+    },
+  ],
+])("requires inspection for an unresolved %s even alongside a confirmed failure", (_, unresolved) => {
+  render(
+    createElement(PostLinksModal, {
+      open: true,
+      onOpenChange: jest.fn(),
+      postId: "saved-post",
+      results: [...results, unresolved],
+    }),
+  );
+  expect(screen.getByText(unknown.message)).toBeTruthy();
+  expect(screen.getAllByText("Check status")).toHaveLength(unresolved.placementResults ? 2 : 1);
+  expect(screen.getByText("1 unknown")).toBeTruthy();
+  expect(screen.getByText("1 failed")).toBeTruthy();
+  expect(screen.getByText("1 success")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Check Posts" }).getAttribute("href")).toBe("/posts/saved-post");
+  expect(screen.queryByText("Edit and retry")).toBeNull();
+  expect(screen.queryByText("Reconnect account")).toBeNull();
+  expect(screen.queryByText(/lost the connection/i)).toBeNull();
+});
+
+it("allows retrying just the rejected account when no outcome is unknown", () => {
+  const edit = jest.fn();
+  render(
+    createElement(PostLinksModal, {
+      open: true,
+      onOpenChange: jest.fn(),
+      results: [results[0], { accountId: "ig", platform: "instagram", success: false, error: "PUBLISH_REJECTED" }],
+      onEditFailed: edit,
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Edit and retry" }));
+  expect(edit).toHaveBeenCalledWith(["ig"]);
+  expect(screen.queryByRole("link", { name: "Check Posts" })).toBeNull();
+});

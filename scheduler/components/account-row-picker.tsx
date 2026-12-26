@@ -34,6 +34,8 @@ export function AccountRowPicker({
   const { t } = useUiTranslation();
   const heading = title ?? t("postTo");
   const details = description ?? t("choosePostingAccounts");
+  // Keep the dense grid for short names and compact media pickers.
+  const labelSize = compact ? "compact" : items.some((item) => item.label.length > 10) ? "wide" : "regular";
   return (
     <section className="account-row-picker" aria-label={heading}>
       {!compact && (
@@ -45,7 +47,7 @@ export function AccountRowPicker({
           <span>{t("accountsSelected", { count: selectedIds.length })}</span>
         </header>
       )}
-      <div className="account-row-picker-grid">
+      <div className="account-row-picker-grid" data-label-size={labelSize}>
         {items.map((item) => {
           const selected = selectedIds.includes(item.id);
           return (

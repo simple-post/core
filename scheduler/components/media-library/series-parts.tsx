@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 
 import { DateTimeField } from "@/components/schedule-date-time-picker";
 import { Button } from "@/components/ui/button";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { Batch, PlanSummary } from "@/lib/media-series/plan";
 import { localDateTime, scheduledInstant } from "@/lib/posting/local-date-time";
 import { cn } from "@/lib/utils";
@@ -125,6 +126,18 @@ export function Activity({
   busy: boolean;
   open?: (s: PlanSummary) => void;
 }) {
+  const { copy } = useUiCopy();
+  function outcome({ action, count, pending }: PlanSummary) {
+    if (pending?.length) {
+      const progress = { completed: count, count: count + pending.length };
+      if (action === "draft") return copy("{{completed, number}} of {{count, number}} drafts created", progress);
+      if (action === "review") return copy("{{completed, number}} of {{count, number}} sent for approval", progress);
+      return copy("{{completed, number}} of {{count, number}} scheduled", progress);
+    }
+    if (action === "draft") return copy("{{count, number}} drafts created", { count });
+    if (action === "review") return copy("{{count, number}} sent for approval", { count });
+    return copy("{{count, number}} scheduled", { count });
+  }
   return (
     <div className="min-w-0 space-y-3">
       {series.length === 0 && <p>No series yet.</p>}
@@ -145,9 +158,7 @@ export function Activity({
             </p>
             {s.brief && <p className="my-1 max-w-prose break-words text-sm text-muted-foreground">{s.brief}</p>}
             <p className={soft}>
-              {s.count}
-              {s.pending?.length ? " of " + (s.count + s.pending.length) : ""}{" "}
-              {s.action === "draft" ? "drafts created" : s.action === "review" ? "sent for approval" : "scheduled"}
+              {outcome(s)}
               {s.repeat && s.status === "active" ? " · Next check " + shortDate(s.nextAt) : ""}
             </p>
             <Preparation series={s} />

@@ -97,6 +97,8 @@ export interface AccountPlatformOptions {
 }
 
 export interface SocialPost {
+  /** Live checkpoint state included when fetching a single failed post. */
+  needsReconciliation?: boolean;
   workspaceReviewId?: string;
   id: string;
   updatedAt?: Date;

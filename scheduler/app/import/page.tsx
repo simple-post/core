@@ -5,6 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+import { PublicPreviewStatus } from "@/components/public-preview-status";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { trackEvent } from "@/lib/analytics/plausible";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { decodePreview, PREVIEW_KEY, PREVIEW_TTL } from "@/lib/preview/handoff";
@@ -16,7 +19,7 @@ export default function ImportPreviewPage() {
   const router = useRouter();
   const started = useRef(false);
   const [backup, setBackup] = useState("");
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<"invalid" | "storage">();
   useEffect(() => {
     if (started.current) return;
     started.current = true;
@@ -51,34 +54,33 @@ export default function ImportPreviewPage() {
         setBackup(preview.variants.flatMap((v) => [v.message, ...v.thread]).join("\n\n"));
         if (id) recordPreviewStep(id, preview, "failed", 0);
       }
-      setFailed(true);
+      setFailure(preview ? "storage" : "invalid");
     }
   }, [router]);
+  const message =
+    failure === "invalid"
+      ? copy("Preview not found. Reopen it from the preview tool in this browser.")
+      : failure === "storage"
+        ? copy(
+            "We could not save this preview in your browser. Keep the preview tool open, copy your text, and paste it into SimplePost after signing in.",
+          )
+        : copy("Saving your text before sign-in…");
   return (
-    <main className="mx-auto max-w-xl p-8">
-      <h1 className="text-2xl font-semibold">{copy("Bring your preview to SimplePost")}</h1>
-      <p role="status" className="my-4">
-        {failed
-          ? copy(
-              "We could not save this preview in your browser. Keep the preview tool open, copy your text, and paste it into SimplePost after signing in.",
-            )
-          : copy("Saving your text before sign-in…")}
-      </p>
+    <PublicPreviewStatus title={copy("Bring your preview to SimplePost")} message={message}>
       {backup && (
-        <textarea
+        <Textarea
           readOnly
           aria-label={copy("Your preview draft is ready")}
-          className="w-full"
           rows={8}
           onFocus={(e) => e.currentTarget.select()}
           value={backup}
         />
       )}
-      {failed && (
-        <Link className="underline" href="/schedule">
-          {copy("Continue to the composer")}{" "}
-        </Link>
+      {failure && (
+        <Button asChild className="h-auto whitespace-normal">
+          <Link href="/schedule">{copy("Continue to the composer")}</Link>
+        </Button>
       )}
-    </main>
+    </PublicPreviewStatus>
   );
 }

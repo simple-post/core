@@ -89,6 +89,22 @@ beforeEach(() => {
   jest.mocked(hasFeature).mockResolvedValue(false);
 });
 
+it("clears the last reply and overrides in storage when scheduling an edited draft", async () => {
+  repository.getPostById.mockResolvedValue(
+    currentPost({
+      status: "draft",
+      thread: [{ message: "Remove this reply" }],
+      accountOverrides: { a: { message: "Old version" } },
+    }),
+  );
+  await executePostUpdate(
+    "u1",
+    "p1",
+    body({ postingMode: "schedule", scheduledFor: inHours(2).toISOString(), thread: [], accountOverrides: {} }),
+  );
+  expect(savedUpdate()).toMatchObject({ status: "scheduled", thread: [], accountOverrides: {} });
+});
+
 describe("BIGBANG gating of post updates", () => {
   it.each([
     ["categoryId", { categoryId: "c1" }],

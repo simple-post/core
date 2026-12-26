@@ -20,6 +20,11 @@
     color: var(--sp-text);
     min-height: 100vh;
   }
+  /* The host resizes inline frames to their content. A viewport minimum
+     would keep reporting the tallest previous view after the content shrinks. */
+  .sp-workspace[data-display-mode="inline"] {
+    min-height: 0;
+  }
   .sp-workspace button:where(:not(.simplepost-visual *):not([data-slot])),
   .sp-workspace input:where(:not(.simplepost-visual *):not([data-slot])),
   .sp-workspace textarea:where(:not(.simplepost-visual *):not([data-slot])),

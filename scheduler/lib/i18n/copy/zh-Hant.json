@@ -799,7 +799,7 @@
   "Quoting an existing post": "正在引用現有貼文",
   "Read team workspace posts, members, files, analytics, and Inbox activity": "查看團隊工作區的貼文、成員、檔案、數據分析和收件匣活動",
   "Read a created post": "讀取已建立的貼文",
-  "Read analytics or previous social media posts": "讀取分析資料或之前的社群媒體貼文",
+  "View analytics for supported accounts and their posts": "查看支援的帳號及其貼文的分析資料",
   "Reconnect <part1></part1>": "重新連結 <part1></part1>",
   "Reconnect account": "重新連結帳號",
   "Reconnect required": "需要重新連結",
@@ -2033,5 +2033,13 @@
   "Manage a roster of clients with your team.": "與團隊一起管理多位客戶。",
   "Every plan includes": "所有方案皆包含",
   "Publishing to 10 networks, a media library, post series, photo-to-video conversion and scheduling.": "發佈至 10 個社群平台、媒體庫、貼文系列、照片轉影片與排程。",
-  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "可使用<part1>網頁版</part1>、ChatGPT、Claude、<part2>其他 MCP 用戶端</part2>或 <part3>CLI</part3>。"
+  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "可使用<part1>網頁版</part1>、ChatGPT、Claude、<part2>其他 MCP 用戶端</part2>或 <part3>CLI</part3>。",
+  "{{count, number}} drafts created": "已建立 {{count, number}} 份草稿",
+  "{{count, number}} drafts created_other": "已建立 {{count, number}} 份草稿",
+  "{{completed, number}} of {{count, number}} drafts created": "已建立 {{completed, number}} 份草稿，共 {{count, number}} 份",
+  "{{completed, number}} of {{count, number}} drafts created_other": "已建立 {{completed, number}} 份草稿，共 {{count, number}} 份",
+  "{{count, number}} sent for approval": "已送出 {{count, number}} 則供審核",
+  "{{completed, number}} of {{count, number}} sent for approval": "已送出 {{completed, number}} 則供審核，共 {{count, number}} 則",
+  "{{count, number}} scheduled": "已排程 {{count, number}} 則",
+  "{{completed, number}} of {{count, number}} scheduled": "已排程 {{completed, number}} 則，共 {{count, number}} 則"
 }

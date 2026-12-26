@@ -72,6 +72,12 @@ export const listAccountsOutputSchema = z.object({
     .describe(
       "User-bound links valid for one hour. Show the requested platform's URL unchanged. OAuth platforms open provider authorization after SimplePost sign-in; manual platforms open their setup form. Never request provider passwords, tokens or keys in chat. Refresh this tool if a link expires.",
     ),
+  youtube: z
+    .object({ publishing: z.literal("web_app_only"), message: z.string() })
+    .optional()
+    .describe(
+      "YouTube never appears in accounts here, even when a channel is connected. When the user asks for YouTube, give this reason. Do not call it unconnected.",
+    ),
   connectAccountsUrl: z
     .string()
     .optional()

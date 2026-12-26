@@ -65,6 +65,15 @@ export async function resolveSchedulingTimeZone(userId: string, explicit?: strin
 }
 
 /**
+ * For assistants. Slots are wall-clock times in the user's own timezone, so a
+ * saved timezone wins over the one a model guessed from the conversation.
+ */
+export async function resolveAssistantSlotTimeZone(userId: string, suggested?: string | null): Promise<string> {
+  const { timeZone, timeZoneConfirmed } = await readPublishingPreferences(userId);
+  return resolveSchedulingTimeZone(userId, timeZoneConfirmed ? timeZone : suggested);
+}
+
+/**
  * All slot occurrences (instants) of `slots` in `timeZone` strictly after
  * `now + 1 minute` and within the horizon, ascending. DST-safe: wall-clock
  * times that do not exist (spring-forward gap) are skipped, ambiguous ones

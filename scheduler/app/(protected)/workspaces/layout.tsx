@@ -6,6 +6,9 @@ import { notFound } from "next/navigation";
 import { LoginForm } from "@/components/login-form";
 import { auth } from "@/lib/auth/auth";
 import { hasFeature } from "@/lib/features";
+import { pageMetadata } from "@/lib/i18n/page-metadata";
+
+export const generateMetadata = () => pageMetadata((_, copy) => copy("Team workspaces"));
 
 export default async function TeamWorkspaceLayout({ children }: { children: ReactNode }) {
   const session = await auth.api.getSession({ headers: await headers() });

@@ -1,13 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { supportsPostAnalytics } from "@simple-post/sdk/analytics";
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
 import { scopedFeaturePlatforms } from "@/lib/feature-platforms";
 import { hasFeature } from "@/lib/features";
 import { requireBrowserSession } from "@/lib/middleware/auth";
 import { splitPlatformSupport } from "@/lib/platform-support";
-import { PAUSED_ANALYTICS_PLATFORMS } from "@/lib/post-analytics/permissions";
+import { analyticsImplemented } from "@/lib/post-analytics/platform-support";
 import { supportsInbox } from "@/lib/social/activity";
 import { BadRequestError, ForbiddenError, handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
@@ -15,11 +14,7 @@ import { workspaceConnections } from "@/lib/workspaces/connections";
 export const dynamic = "force-dynamic";
 
 const features = {
-  analytics: {
-    feature: "POST_ANALYTICS",
-    implemented: (platform: string) =>
-      supportsPostAnalytics(platform) && !PAUSED_ANALYTICS_PLATFORMS.includes(platform),
-  },
+  analytics: { feature: "POST_ANALYTICS", implemented: analyticsImplemented },
   inbox: { feature: "SOCIAL_INBOX", implemented: supportsInbox },
 } as const;
 

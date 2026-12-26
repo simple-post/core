@@ -716,7 +716,7 @@ export function AccountOptionsView({
 
                 <div>
                   <Label htmlFor={`${account.id}-categoryId`} className="text-sm text-muted-foreground">
-                    {copy("Category ID (optional)")}{" "}
+                    {copy("Category (optional)")}{" "}
                   </Label>
                   <Select
                     value={asString(accountOptions.categoryId) || undefined}

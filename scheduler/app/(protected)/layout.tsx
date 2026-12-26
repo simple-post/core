@@ -17,6 +17,8 @@ import { LoginForm } from "@/components/login-form";
 import { MediaUploads } from "@/components/media-library/uploads";
 import { PartnerUserContext, MediaContext } from "@/components/partner-context";
 import { ScheduleCalendarProvider } from "@/components/schedule-calendar-context";
+import { TimeZoneSync } from "@/components/scheduling/time-zone-sync";
+import { ConfirmProvider } from "@/components/ui/confirm";
 import { SectionLinkComponent } from "@/components/visual/section-link";
 import { useFeatures } from "@/hooks/use-features";
 import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
@@ -25,7 +27,11 @@ import { useUiTranslation } from "@/lib/i18n/client";
 import { SavedUiPreferenceSync } from "@/lib/i18n/saved-preference-sync";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
-import { COMPLIMENTARY_INVITE_STORAGE_KEY } from "@/lib/invites/constants";
+import {
+  COMPLIMENTARY_INVITE_FRESH_MS,
+  COMPLIMENTARY_INVITE_SAVED_AT_KEY,
+  COMPLIMENTARY_INVITE_STORAGE_KEY,
+} from "@/lib/invites/constants";
 
 async function parseApiError(response: Response, copy: SourceCopy): Promise<string> {
   const data = (await response.json().catch(() => ({}))) as { error?: string; message?: string };
@@ -52,6 +58,9 @@ function InviteRedemptionGate({ userId, children }: { userId: string; children: 
         return;
       }
 
+      const savedAt = Number(window.localStorage.getItem(COMPLIMENTARY_INVITE_SAVED_AT_KEY));
+      const justOpened = Date.now() - savedAt < COMPLIMENTARY_INVITE_FRESH_MS;
+      let rejected = false;
       try {
         const response = await fetch("/api/invites/redeem", {
           method: "POST",
@@ -62,6 +71,7 @@ function InviteRedemptionGate({ userId, children }: { userId: string; children: 
         if (!response.ok) {
           const message = await parseApiError(response, copy);
           if (response.status < 500) {
+            rejected = true;
             window.localStorage.removeItem(COMPLIMENTARY_INVITE_STORAGE_KEY);
           }
           throw new Error(message);
@@ -72,7 +82,7 @@ function InviteRedemptionGate({ userId, children }: { userId: string; children: 
           toast.success(copy("Complimentary access activated"));
         }
       } catch (error) {
-        if (!cancelled) {
+        if (!cancelled && (justOpened || !rejected)) {
           toast.error(error instanceof Error ? error.message : copy("Could not activate complimentary access"));
         }
       } finally {
@@ -170,18 +180,21 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
   // Render protected content only after subscription status is known.
   return (
     <InviteRedemptionGate userId={session.user.id}>
-      {/* Outside the subscription gate: milestones still relay after a trial ends. */}
-      <SavedUiPreferenceSync userId={session.user.id} />
-      <ActivationAnalytics />
-      <WebMcpProvider key={session.user.id}>
-        <ScheduleCalendarProvider>
-          <PartnerAccess userId={session.user.id} avatar={session.user.image}>
-            <SubscriptionGate>
-              <SectionLinkComponent.Provider value={Link}>{children}</SectionLinkComponent.Provider>
-            </SubscriptionGate>
-          </PartnerAccess>
-        </ScheduleCalendarProvider>
-      </WebMcpProvider>
+      <ConfirmProvider>
+        {/* Outside the subscription gate: milestones still relay after a trial ends. */}
+        <SavedUiPreferenceSync userId={session.user.id} />
+        <TimeZoneSync />
+        <ActivationAnalytics />
+        <WebMcpProvider key={session.user.id}>
+          <ScheduleCalendarProvider>
+            <PartnerAccess userId={session.user.id} avatar={session.user.image}>
+              <SubscriptionGate>
+                <SectionLinkComponent.Provider value={Link}>{children}</SectionLinkComponent.Provider>
+              </SubscriptionGate>
+            </PartnerAccess>
+          </ScheduleCalendarProvider>
+        </WebMcpProvider>
+      </ConfirmProvider>
     </InviteRedemptionGate>
   );
 }

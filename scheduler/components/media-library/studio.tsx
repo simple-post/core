@@ -7,6 +7,7 @@ import { AccountSelector } from "@/components/account-selector";
 import { MediaContext } from "@/components/partner-context";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import {
   batchPhotos,
   nextSlot,
@@ -17,11 +18,11 @@ import {
   type Config,
   type Setup,
 } from "@/lib/media-series/plan";
-import { fitCut, videoLabel } from "@/lib/media-series/video";
+import { fitCut } from "@/lib/media-series/video";
 
 import { PhotoPicker, sameLibrary } from "./photo-picker";
 import { Amount, Cadence, defaults } from "./series";
-import { api, field, soft, Time, Strip, shortDate } from "./series-parts";
+import { api, field, soft, Time, Strip, shortDate, localVideoLabel, statusName } from "./series-parts";
 import { VideoProgress } from "./video-progress";
 
 import type { Album, Item } from "./client";
@@ -47,6 +48,7 @@ export function Studio({ album, ...props }: Props) {
   return <Editor key={album.id} album={album} {...props} />;
 }
 function Editor({ album, albums, children, ai, refresh, history }: Props & { album: Album }) {
+  const { copy, locale } = useUiCopy();
   const context = useContext(MediaContext);
   const workspaceId = context?.workspaceId ?? null;
   const key = ["media-library", context?.userId, "studio", album.id];
@@ -96,7 +98,7 @@ function Editor({ album, albums, children, ai, refresh, history }: Props & { alb
     try {
       return nextSlot(settings.first, i * settings.days, zone);
     } catch {
-      clockIssue = "A posting time falls during a clock change. Choose another time in Settings.";
+      clockIssue = copy("A posting time falls during a clock change. Choose another time in Settings.");
       return settings.first;
     }
   }
@@ -123,16 +125,16 @@ function Editor({ album, albums, children, ai, refresh, history }: Props & { alb
     (data
       ? data.complete
         ? rows.length > 12
-          ? "Use at most 12 sections."
+          ? copy("Use at most 12 sections.")
           : rows.some((r) => r.assetIds.length === 0 || r.assetIds.length > 10)
-            ? "Each section needs 1–10 photos."
+            ? copy("Each section needs 1–10 photos.")
             : accountIds.length === 0 || destinations.includes(undefined)
-              ? "Choose connected accounts."
+              ? copy("Choose connected accounts.")
               : youtube && rows.some((r) => r.format !== "video")
-                ? "YouTube needs a video for every post."
+                ? copy("YouTube needs a video for every post.")
                 : ""
-        : "Only ready JPEG, PNG and WebP photos can be used."
-      : "Loading sections…");
+        : copy("Only ready JPEG, PNG and WebP photos can be used.")
+      : copy("Loading sections…"));
   const captioned = rows.length > 0 && rows.every((r) => r.caption.trim());
   function snapshot(next = rows): Settings {
     return {
@@ -161,7 +163,7 @@ function Editor({ album, albums, children, ai, refresh, history }: Props & { alb
     try {
       await fn();
     } catch (error_) {
-      fail((error_ as Error).message);
+      fail(copy((error_ as Error).message));
     } finally {
       work(false);
     }
@@ -188,16 +190,16 @@ function Editor({ album, albums, children, ai, refresh, history }: Props & { alb
   }
   function check() {
     if (issue) throw new Error(issue);
-    if (!rowsSchema.safeParse(rows).success) throw new Error("Check each post and video length.");
+    if (!rowsSchema.safeParse(rows).success) throw new Error(copy("Check each post and video length."));
     try {
       validateSlots(rows, plan(), Date.now());
     } catch {
-      throw new Error("Choose future publication times in order.");
+      throw new Error(copy("Choose future publication times in order."));
     }
   }
   async function start() {
     if (review?.version !== album.version)
-      throw new Error("The album changed. Close this review and check the new sections.");
+      throw new Error(copy("The album changed. Close this review and check the new sections."));
     check();
     const result = await api<{ id: string }>("start", {
       workspaceId,
@@ -221,15 +223,21 @@ function Editor({ album, albums, children, ai, refresh, history }: Props & { alb
     const i = sections.findIndex((s) => s.id === id);
     const row = rows[i];
     if (!row) return null;
+    const videoBlocked =
+      row.assetIds.length < 2 || row.assetIds.length > 10
+        ? copy("Choose 2 to {{count, number}} photos to create a video.", { count: 10 })
+        : data?.items.length
+          ? ""
+          : copy("Photos are still loading or unavailable.");
     return (
       <fieldset disabled={busy} className="mb-2 flex min-w-0 flex-wrap items-center gap-2">
         <div className="w-[13.5rem] max-w-full">
           <Time zone={zone} at={row.at} change={(at) => update(i, { at })} />
         </div>
         <textarea
-          aria-label={"Caption for post " + (i + 1)}
+          aria-label={copy("Caption for post {{number, number}}", { number: i + 1 })}
           rows={1}
-          placeholder="Write a caption…"
+          placeholder={copy("Write a caption…")}
           className={
             field + " h-auto! min-h-9 max-h-32 min-w-36 flex-1 max-sm:basis-full field-sizing-content resize-y py-2"
           }
@@ -244,44 +252,52 @@ function Editor({ album, albums, children, ai, refresh, history }: Props & { alb
             disabled={!data?.items.length}
             onClick={() => pick({ index: i, version: album.version })}>
             <Images />
-            Change photos
+            {copy("Change photos")}
           </Button>
         )}
         {row.format === "photos" && setup.data?.fitting && (
           <select
-            aria-label="Photo crop"
+            aria-label={copy("Photo crop")}
             className={field + " w-auto!"}
             value={row.crop}
             onChange={(e) => update(i, { crop: e.target.value as Batch["crop"] })}>
-            <option value="original">Auto fit</option>
-            <option value="square">Square</option>
-            <option value="portrait">Portrait</option>
+            <option value="original">{copy("Auto fit")}</option>
+            <option value="square">{copy("Square")}</option>
+            <option value="portrait">{copy("Portrait")}</option>
           </select>
         )}
         {setup.data?.video && (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={row.assetIds.length < 2 || row.assetIds.length > 10 || !data?.items.length}
-            onClick={() => open(i)}>
-            <Film />
-            {row.format === "video" ? "Edit " + videoLabel(row).toLowerCase() : "Create video"}
-          </Button>
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!!videoBlocked}
+              aria-describedby={videoBlocked ? "video-reason-" + id : undefined}
+              onClick={() => open(i)}>
+              <Film />
+              {row.format === "video" ? localVideoLabel(row, copy, true) : copy("Create video")}
+            </Button>
+            {videoBlocked && (
+              <span id={"video-reason-" + id} className={soft}>
+                {videoBlocked}
+              </span>
+            )}
+          </>
         )}
         {row.format === "video" && (
           <>
             <Button size="sm" variant="ghost" onClick={() => update(i, { format: "photos", cut: undefined })}>
-              Use photos
+              {copy("Use photos")}
             </Button>
             {youtube && (
               <select
-                aria-label="YouTube visibility"
+                aria-label={copy("YouTube visibility")}
                 className={field + " w-auto!"}
                 value={row.privacy}
                 onChange={(e) => update(i, { privacy: e.target.value as Batch["privacy"] })}>
-                <option value="private">Private</option>
-                <option value="unlisted">Unlisted</option>
-                <option value="public">Public</option>
+                <option value="private">{copy("Private")}</option>
+                <option value="unlisted">{copy("Unlisted")}</option>
+                <option value="public">{copy("Public")}</option>
               </select>
             )}
           </>
@@ -289,18 +305,24 @@ function Editor({ album, albums, children, ai, refresh, history }: Props & { alb
       </fieldset>
     );
   }
-  const message = error || query.error?.message || setup.error?.message;
+  const message = error || copy(query.error?.message ?? setup.error?.message ?? "");
   const groups = batchPhotos(ids, size);
   const previous = setup.data?.series.find((s) => s.albumId === album.id);
   const submitLabel =
-    action === "draft" ? "Create drafts" : action === "review" ? "Send for approval" : "Schedule posts";
+    action === "draft"
+      ? copy("Create drafts")
+      : action === "review"
+        ? copy("Send for approval")
+        : copy("Schedule posts");
+  const privacyName = { private: copy("Private"), unlisted: copy("Unlisted"), public: copy("Public") };
+  const cropName = { original: copy("Auto fit"), square: copy("Square"), portrait: copy("Portrait") };
   return (
     <>
       <fieldset disabled={busy || !data} className="mb-4 grid min-w-0 gap-3 border-b pb-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="mr-auto flex items-center gap-2 font-medium">
-            <CalendarDays className="size-4 text-primary" /> {album.sections.length} posts{" "}
-            <span className={soft}>· {zone}</span>
+            <CalendarDays className="size-4 text-primary" />{" "}
+            {copy("{{count, number}} posts", { count: album.sections.length })} <span className={soft}>· {zone}</span>
           </span>
           <Button
             variant="ghost"
@@ -310,14 +332,14 @@ function Editor({ album, albums, children, ai, refresh, history }: Props & { alb
               resize(source?.size ?? 3);
               rebuild(true);
             }}>
-            <Settings2 /> Dates & grouping
+            <Settings2 /> {copy("Dates & grouping")}
           </Button>
           <Button
             variant="outline"
             size="sm"
             disabled={!dirty && revision > 0}
             onClick={() => run(() => save().then(() => {}))}>
-            {busy ? "Working…" : dirty || !revision ? "Save changes" : "Saved"}
+            {busy ? copy("Working…") : dirty || !revision ? copy("Save changes") : copy("Saved")}
           </Button>
           <Button
             size="sm"
@@ -328,13 +350,13 @@ function Editor({ album, albums, children, ai, refresh, history }: Props & { alb
                 show({ key: crypto.randomUUID(), version: album.version });
               })
             }>
-            Review posts
+            {copy("Review posts")}
           </Button>
         </div>
         <div className="min-w-0">
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
-            <span className="text-xs font-medium">Post to</span>
-            <span className={soft}>Photos fit the selected platforms automatically.</span>
+            <span className="text-xs font-medium">{copy("Post to")}</span>
+            <span className={soft}>{copy("Photos fit the selected platforms automatically.")}</span>
           </div>
           <AccountSelector
             layout="row"
@@ -349,9 +371,9 @@ function Editor({ album, albums, children, ai, refresh, history }: Props & { alb
           <input
             maxLength={400}
             className={field + " min-w-40 flex-1"}
-            aria-label="Series brief"
-            title="Guides photo suggestions and captions"
-            placeholder="Describe the photos and story for this series"
+            aria-label={copy("Series brief")}
+            title={copy("Guides photo suggestions and captions")}
+            placeholder={copy("Describe the photos and story for this series")}
             value={settings.brief}
             onChange={(e) => change({ brief: e.target.value })}
           />
@@ -366,13 +388,16 @@ function Editor({ album, albums, children, ai, refresh, history }: Props & { alb
                 })
               }>
               <Sparkles />
-              {captioned ? "Redraft captions" : "Draft captions"}
+              {captioned ? copy("Redraft captions") : copy("Draft captions")}
             </Button>
           )}
         </div>
         {previous && (
           <button className="cursor-pointer text-left text-xs text-primary" onClick={() => history(previous.id)}>
-            Previous run · {previous.status} · Editing here leaves existing posts unchanged ↗
+            {copy("Previous run · {{status}} · Editing here leaves existing posts unchanged", {
+              status: statusName(previous.status, copy),
+            })}{" "}
+            ↗
           </button>
         )}
         {clockIssue && <p role="alert">{clockIssue}</p>}
@@ -384,7 +409,7 @@ function Editor({ album, albums, children, ai, refresh, history }: Props & { alb
       </fieldset>
       {children(controls)}
       {video !== undefined && data && rows[video] && (
-        <Suspense fallback="Loading video editor…">
+        <Suspense fallback={copy("Loading video editor…")}>
           <Video
             index={video}
             items={data.items}
@@ -392,7 +417,7 @@ function Editor({ album, albums, children, ai, refresh, history }: Props & { alb
             close={() => open(undefined)}
             save={async (updated, all) => {
               if (updated[video].assetIds.length !== rows[video].assetIds.length)
-                throw new Error("Remove photos in the album before editing the video.");
+                throw new Error(copy("Remove photos in the album before editing the video."));
               await save(snapshot(updated.map((r, i) => (all || i === video ? r : rows[i]))));
               open(undefined);
             }}
@@ -401,21 +426,25 @@ function Editor({ album, albums, children, ai, refresh, history }: Props & { alb
       )}
       {swap !== undefined && data && rows[swap] && (
         <PhotoPicker
-          title={"Photos for post " + (swap + 1)}
-          note="Tap a photo to swap it. Your caption, date and video settings stay in place."
+          title={copy("Photos for post {{number, number}}", { number: swap + 1 })}
+          note={copy("Tap a photo to swap it. Your caption, date and video settings stay in place.")}
           current={rows[swap].assetIds.flatMap((id) => data.items.find((a) => a.id === id) ?? [])}
           taken={
-            new Map(sections.flatMap((s, i) => (i === swap ? [] : s.ids.map((id) => [id, "post " + (i + 1)] as const))))
+            new Map(
+              sections.flatMap((s, i) =>
+                i === swap ? [] : s.ids.map((id) => [id, copy("post {{number, number}}", { number: i + 1 })] as const),
+              ),
+            )
           }
           albumId={origin}
           albums={choices}
           brief={settings.brief.trim() || source?.query}
           min={rows[swap].format === "video" ? 2 : 1}
-          confirm="Replace photos"
+          confirm={copy("Replace photos")}
           close={() => pick(undefined)}
           save={async (picked) => {
             if (target?.version !== album.version)
-              throw new Error("The album changed. Reopen this post before editing.");
+              throw new Error(copy("The album changed. Reopen this post before editing."));
             const assetIds = picked.map((item) => item.id);
             await api("replace", { ...scope, sectionId: sections[swap].id, assetIds });
             if (rows[swap].format === "video") update(swap, { assetIds });
@@ -427,10 +456,11 @@ function Editor({ album, albums, children, ai, refresh, history }: Props & { alb
       )}
       <Dialog open={regroup} onOpenChange={(v) => !busy && rebuild(v)}>
         <DialogContent>
-          <DialogTitle>Adjust the series</DialogTitle>
+          <DialogTitle>{copy("Adjust the series")}</DialogTitle>
           <DialogDescription>
-            Reset dates in section order or rebuild sections from the current photos. Rebuilding replaces section names,
-            captions and video edits.
+            {copy(
+              "Reset dates in section order or rebuild sections from the current photos. Rebuilding replaces section names, captions and video edits.",
+            )}
           </DialogDescription>
           <Cadence settings={schedule} change={(v) => retime({ ...schedule, ...v })} />
           <Button
@@ -444,9 +474,9 @@ function Editor({ album, albums, children, ai, refresh, history }: Props & { alb
                 rebuild(false);
               })
             }>
-            Reset dates only
+            {copy("Reset dates only")}
           </Button>
-          <Amount label="Photos per post" value={size} max={10} change={resize} />
+          <Amount label={copy("Photos per post")} value={size} max={10} change={resize} />
           <Button
             disabled={busy || !data?.complete || groups.length === 0 || groups.length > 12}
             onClick={() =>
@@ -461,29 +491,29 @@ function Editor({ album, albums, children, ai, refresh, history }: Props & { alb
                 rebuild(false);
               })
             }>
-            Rebuild {groups.length} sections
+            {copy("Rebuild {{count, number}} sections", { count: groups.length })}
           </Button>
           {message && <p role="alert">{message}</p>}
         </DialogContent>
       </Dialog>
       <Dialog open={!!review} onOpenChange={(v) => !busy && !v && show(undefined)}>
         <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
-          <DialogTitle>Review {rows.length} posts</DialogTitle>
+          <DialogTitle>{copy("Review {{count, number}} posts", { count: rows.length })}</DialogTitle>
           <DialogDescription>
             {destinations.map((a) => a?.label + " · " + a?.platform).join(", ")} · {zone}
           </DialogDescription>
           {previous && (
-            <p className="text-sm text-amber-500">This creates another batch. Previous posts will stay in place.</p>
+            <p className="text-sm text-amber-500">
+              {copy("This creates another batch. Previous posts will stay in place.")}
+            </p>
           )}
           {rows.map((row, i) => (
             <div key={i} className="grid min-w-0 gap-2 border-t pt-3">
               <strong className="text-sm">
-                {shortDate(row.at, zone)} ·{" "}
+                {shortDate(row.at, zone, locale)} ·{" "}
                 {row.format === "video"
-                  ? videoLabel(row) + (youtube ? " · " + row.privacy : "")
-                  : row.crop === "original"
-                    ? "Auto fit"
-                    : row.crop}
+                  ? localVideoLabel(row, copy) + (youtube ? " · " + privacyName[row.privacy] : "")
+                  : cropName[row.crop]}
               </strong>
               <Strip row={row} items={data?.items ?? []} />
               <p className="text-sm whitespace-pre-wrap break-words">{row.caption}</p>
@@ -492,13 +522,17 @@ function Editor({ album, albums, children, ai, refresh, history }: Props & { alb
           ))}
           <div className="sticky -bottom-6 flex flex-wrap items-center gap-2 border-t bg-card py-4">
             <select
-              aria-label="Posting mode"
+              aria-label={copy("Posting mode")}
               className={field + " w-auto!"}
               disabled={busy}
               value={action}
               onChange={(e) => change({ action: e.target.value as Settings["action"] })}>
-              <option value="draft">Drafts</option>
-              {workspaceId ? <option value="review">Team approval</option> : <option value="schedule">Schedule</option>}
+              <option value="draft">{copy("Drafts")}</option>
+              {workspaceId ? (
+                <option value="review">{copy("Team approval")}</option>
+              ) : (
+                <option value="schedule">{copy("Schedule")}</option>
+              )}
             </select>
             <Button className="ml-auto" disabled={busy} onClick={() => run(start)}>
               {submitLabel} · {rows.length}
@@ -526,6 +560,7 @@ export function PreviewVideo({
   workspaceId: string | null;
   busy: boolean;
 }) {
+  const { copy } = useUiCopy();
   const [requested, request] = useState(false);
   const ctx = useContext(MediaContext);
   const userId = ctx?.userId;
@@ -546,7 +581,7 @@ export function PreviewVideo({
   if (!requested && stage?.includes("failed"))
     return (
       <span role="alert" className="text-sm text-destructive">
-        Video failed. Change motion or photo order to retry.
+        {copy("Video failed. Change motion or photo order to retry.")}
       </span>
     );
   if (!requested && !render.data?.url && stage && ["importing", "queued", "rendering"].includes(stage))
@@ -556,7 +591,7 @@ export function PreviewVideo({
     <>
       {render.error && (
         <p role="alert" className="text-sm text-destructive">
-          {render.error.message}
+          {copy(render.error.message)}
         </p>
       )}
       {requested && !render.isError && <VideoProgress stage={render.data?.stage ?? stage} />}
@@ -566,7 +601,7 @@ export function PreviewVideo({
           variant="outline"
           onClick={() => (requested ? void render.refetch() : request(true))}>
           <Film />
-          {stage === "ready" ? "Play video" : render.isError ? "Retry preview" : "Preview video"}
+          {stage === "ready" ? copy("Play video") : render.isError ? copy("Retry preview") : copy("Preview video")}
         </Button>
       )}
     </>

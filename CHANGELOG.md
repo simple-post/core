@@ -18,6 +18,13 @@ the Scheduler, MCP server, and self-hosted HTTP server.
 
 ### Changed
 
+- Assistants read posting slots in the saved publishing timezone. A `timeZone` sent by a model no longer moves a slot, and `get_schedule` without one uses the saved timezone instead of UTC. The web app saves the browser's timezone for accounts that have none, and the slot settings name the timezone and offer to align assistants with it.
+- Posts to YouTube without a chosen visibility publish as Private, which is what the composer shows. Posts scheduled before this change stay public. The composer now has the visibility next to the schedule. SDK and CLI behavior is unchanged.
+- The calendar in AI assistants (`get_schedule`, `show_schedule` and the workspace app) shows posts that include YouTube. They open in the web app (`webUrl`), where they are still created and changed.
+- `list_accounts` and the analytics tools say what they leave out: connected YouTube channels and platforms without analytics (`missingPlatforms`).
+- Editing a saved post asks before unsaved changes are lost. A repeating post shows that it repeats, and one delete can remove all its scheduled repeats.
+- On phones, posting slots are cards, and the week calendar starts at today.
+- The Media page is translated into all supported languages.
 - The workspace switcher shows the full workspace name in the header with its settings button beside it. The menu lists full names and roles, and is only for switching. On phones the settings link is in the menu.
 - Plan pages and the trial-ended dialog use the same columns as the website's pricing, with every limit on its own row. The Subscription page is as wide as the rest of the app.
 - The composer's account picker uses small tiles of one size, so more accounts fit in a row and the last row no longer stretches. The platform shows as the avatar's badge, and hovering a tile shows the platform and full account name.
@@ -29,6 +36,11 @@ the Scheduler, MCP server, and self-hosted HTTP server.
 
 ### Fixed
 
+- A video's own preview frame is no longer sent to YouTube as a custom thumbnail, which failed on channels without that permission.
+- The composer names a disconnected account next to the submit button and offers to reconnect or remove it.
+- Failed posts explain the reason in plain words, with the platform's own text under Technical details.
+- Profile pictures of Instagram, Facebook and TikTok accounts load again after their links expire, also in shared previews.
+- The time field accepts AM/PM where the app shows it.
 - LinkedIn PDF posts and quotes escape the characters that LinkedIn’s Posts API reserves, such as parentheses, asterisks and underscores, so the text is sent as you typed it. Hashtags stay clickable.
 - Billing shows that a plan ends with the current period after a customer cancels in the Stripe portal under flexible billing, and the cancellation is counted in the funnel.
 - Telegram text posts without a `parseMode` send a literal `&`, `<` or `>` as typed instead of failing validation and blocking every selected network. Telegram's HTML tags still work, and an explicit `parseMode` is still checked strictly.

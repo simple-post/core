@@ -43,7 +43,11 @@ function renderIssue(message: DisplayMessage, copy: SourceCopy): string {
   const values = Object.fromEntries(
     Object.entries(message.values).map(([key, value]) => [
       key,
-      typeof value === "object" ? renderIssue(value, copy) : value,
+      typeof value === "object"
+        ? renderIssue(value, copy)
+        : key === "platform" && typeof value === "string"
+          ? (getPlatformById(value)?.name ?? value)
+          : value,
     ]),
   );
   return copy(message.source, values);

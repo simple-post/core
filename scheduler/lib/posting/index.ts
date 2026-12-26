@@ -231,7 +231,7 @@ async function postSingleSegment(
         text: message,
         // Keep caption-derived titles implicit so SDK validation and publishing
         // apply the same platform defaults as preflight validation.
-        media: preparedMedia.length > 0 ? preparedMedia : undefined,
+        media: preparedMedia.length > 0 ? platformMedia(platform, preparedMedia) : undefined,
       },
       platforms: [platform],
       options,
@@ -627,6 +627,15 @@ async function postSegmentsToAccount(
     };
   }
   return base;
+}
+
+/**
+ * A video's own thumbnail is the preview frame made at upload. YouTube would treat it as a custom
+ * thumbnail, which many channels cannot use, so only one chosen in the YouTube options is sent.
+ */
+export function platformMedia(platform: string, media: Media[]): Media[] {
+  if (platform !== "youtube") return media;
+  return media.map((item) => (item.type === "video" ? { ...item, thumbnailUrl: undefined } : item));
 }
 
 function mapMediaFilesToSdk(mediaFiles: MediaFile[]): Media[] {

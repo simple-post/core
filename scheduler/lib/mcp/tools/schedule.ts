@@ -1,12 +1,16 @@
 import { z } from "zod";
 
 import { PostsModel } from "@/lib/db";
-import { hasMcpScope } from "@/lib/mcp/config";
+import { getAppBaseUrl, hasMcpScope } from "@/lib/mcp/config";
 import { getConnectAccountsUrl, hasConnectedAccounts } from "@/lib/mcp/connect-guidance";
 import type { McpToolAuthContext } from "@/lib/mcp/server";
 import { mcpWorkspaceId } from "@/lib/mcp/workspace-scope";
 import { localDateTime } from "@/lib/posting/local-date-time";
-import { loadOccupiedMinutes, NEXT_SLOT_HORIZON_DAYS } from "@/lib/posting-slots/next-slot";
+import {
+  loadOccupiedMinutes,
+  NEXT_SLOT_HORIZON_DAYS,
+  resolveAssistantSlotTimeZone,
+} from "@/lib/posting-slots/next-slot";
 import {
   getUserPostingSlots,
   loadWorkspaceSlotScopes,
@@ -30,7 +34,7 @@ import { prisma } from "@/lib/prisma";
 import { requireBigBangScheduling } from "@/lib/scheduling/access";
 import { resolveSchedulingWorkspace } from "@/lib/scheduling/workspace-scope";
 import { listThreadsScheduleMarkers } from "@/lib/threads-schedule-markers";
-import { externalPostListFilter } from "@/lib/youtube/api-access";
+import { youtubePostIds } from "@/lib/youtube/api-access";
 import type { AccountResultsMap } from "@/types";
 
 import { loadTeamCalendar, scheduleWorkspaceChoices } from "./schedule-workspaces";
@@ -52,8 +56,10 @@ export const showScheduleSchema = z.object({
     .describe("Date inside the requested period, in the user's timezone. Defaults to today."),
   timeZone: z
     .string()
-    .default("UTC")
-    .describe("IANA timezone used for calendar boundaries and recurring posting slots, such as Europe/Berlin."),
+    .optional()
+    .describe(
+      "IANA timezone used to display the calendar, such as Europe/Berlin. Defaults to the user's saved publishing timezone. Recurring posting slots always follow the saved timezone.",
+    ),
   categoryId: z
     .string()
     .min(1)
@@ -77,6 +83,12 @@ const scheduleEntrySchema = z.object({
   platforms: z.array(z.string()),
   errorMessage: z.string().nullable(),
   workflowState: z.string().optional(),
+  webUrl: z
+    .string()
+    .optional()
+    .describe(
+      "Present only for a post that includes YouTube. Other tools reject its postId: give the user this link to open or change it in the signed-in web app.",
+    ),
   category: z.object({ name: z.string(), color: z.string(), paused: z.boolean().optional() }).optional(),
 });
 
@@ -220,7 +232,8 @@ async function loadPersonalCalendar(
   rangeEnd: Date,
   options: { bigBang: boolean; category?: string },
 ) {
-  const repository = new PostsModel(userId, await externalPostListFilter(userId));
+  // Posts with YouTube are shown with what the user wrote and planned in SimplePost, nothing read from YouTube.
+  const repository = new PostsModel(userId);
   const [slots, scopes, posts, allPosts, connected, markers] = await Promise.all([
     options.bigBang ? [] : getUserPostingSlots(userId),
     options.bigBang ? loadWorkspaceSlotScopes({ workspaceId: null, ownerId: userId }, true) : undefined,
@@ -234,13 +247,18 @@ async function loadPersonalCalendar(
   ]);
 
   const accountIds = [...new Set([...posts, ...(allPosts ?? [])].flatMap((post) => post.accountIds))];
-  const accounts =
+  const [accounts, youtubeIds] = await Promise.all([
     accountIds.length === 0
       ? []
-      : await prisma.connectedAccount.findMany({
+      : prisma.connectedAccount.findMany({
           where: { userId, workspaceId: null, id: { in: accountIds } },
           select: { id: true, platform: true },
-        });
+        }),
+    youtubePostIds(
+      userId,
+      posts.map((post) => post.id),
+    ),
+  ]);
   const platformByAccount = new Map(accounts.map((account) => [account.id, account.platform]));
   return {
     slots,
@@ -248,7 +266,10 @@ async function loadPersonalCalendar(
     connected,
     markers,
     platformByAccount,
-    posts: posts.map((post) => withPlatforms(post, platformByAccount)),
+    posts: posts.map((post) => ({
+      ...withPlatforms(post, platformByAccount),
+      ...(youtubeIds.has(post.id) && { webUrl: `${getAppBaseUrl()}/posts/${encodeURIComponent(post.id)}` }),
+    })),
     // Every post in range, whatever its category; only used for slot occupancy.
     occupancyPosts: allPosts?.map((post) => withPlatforms(post, platformByAccount)),
   };
@@ -258,11 +279,13 @@ interface CalendarPost {
   id: string;
   message: string | null;
   scheduledFor: Date | null;
+  publishedAt?: Date | null;
   status: string;
   accountIds?: string[];
   platforms: string[];
   errorMessage?: string | null;
   workflowState?: string;
+  webUrl?: string;
   category?: { name: string; color: string; paused?: boolean } | null;
   accountSchedules?: Array<{ accountId: string; scheduledFor: Date }>;
   accountResults?: AccountResultsMap | null;
@@ -278,6 +301,11 @@ interface PostOccurrence {
   platforms: string[];
   status: z.infer<typeof scheduleEntrySchema>["status"];
   errorMessage: string | null;
+}
+
+/** A published post sits at the moment it went out, as in the web calendar. */
+function singleTime(post: CalendarPost): Date | null {
+  return (post.status === "published" && post.publishedAt) || post.scheduledFor;
 }
 
 /** Accounts waiting for an automatic retry; these are not terminal failures. */
@@ -304,7 +332,7 @@ function groupStatus(post: CalendarPost, accountIds: string[], at: Date, now: Da
 /**
  * Splits staggered posts (per-account times) into one occurrence per distinct
  * time, each with only that time's platforms and the same post id. Other posts
- * yield a single occurrence at `scheduledFor`.
+ * yield a single occurrence.
  */
 function postOccurrences(
   posts: CalendarPost[],
@@ -339,12 +367,13 @@ function postOccurrences(
           };
         });
     }
-    if (!post.scheduledFor) return [];
+    const at = singleTime(post);
+    if (!at) return [];
     return [
       {
         entryId: `post:${post.id}`,
         post,
-        at: post.scheduledFor,
+        at,
         accountIds: post.accountIds ?? [],
         platforms: post.platforms,
         status: postStatus(post, now),
@@ -436,7 +465,8 @@ export async function getSchedule(
   const context = { ...access, userId };
   // A missing timezone used to pass Intl (it means "runtime default") and then
   // fail output validation. Always return a real IANA zone.
-  const timeZone = typeof input.timeZone === "string" && input.timeZone.length > 0 ? input.timeZone : "UTC";
+  const slotTimeZone = await resolveAssistantSlotTimeZone(userId, input.timeZone);
+  const timeZone = input.timeZone || slotTimeZone;
   validateTimeZone(timeZone);
   // Advanced scheduling (BIGBANG): scoped slots, categories and per-platform
   // times. Everyone else gets exactly the schedule they always had.
@@ -471,8 +501,7 @@ export async function getSchedule(
       where: input.workspaceId ? { workspaceId: input.workspaceId } : { userId, workspaceId: null },
       select: { id: true, platform: true },
     });
-    for (const account of slotAccounts)
-      if (account.platform !== "youtube") platformByAccount.set(account.id, account.platform);
+    for (const account of slotAccounts) platformByAccount.set(account.id, account.platform);
   }
   const slotSources: SlotSource[] = scopes
     ? scopedSlotSources(scopes, categoryFilter, platformByAccount)
@@ -483,21 +512,22 @@ export async function getSchedule(
 
   const occurrences = bigBang
     ? postOccurrences(posts, personal?.platformByAccount ?? new Map(), now)
-    : posts.flatMap((post) =>
-        post.scheduledFor
+    : posts.flatMap((post) => {
+        const at = singleTime(post);
+        return at
           ? [
               {
                 entryId: `post:${post.id}`,
                 post,
-                at: post.scheduledFor,
+                at,
                 accountIds: post.accountIds ?? [],
                 platforms: post.platforms,
                 status: postStatus(post, now),
                 errorMessage: post.errorMessage ?? null,
               },
             ]
-          : [],
-      );
+          : [];
+      });
   // Occupancy: any post at a minute hides the general slot there; an account
   // slot is hidden only by a post on that account.
   const occupiedMinutes = new Set<string>();
@@ -529,6 +559,22 @@ export async function getSchedule(
   const periodStartKey = formatCalendarDate(period.periodStart);
   const periodEndKey = formatCalendarDate(period.periodEnd);
 
+  // Slots are wall-clock times in the user's own timezone. Place each one on the
+  // day it falls on in the displayed timezone.
+  const slotOccurrences = new Map<string, { source: SlotSource; instant: Date; key: string }[]>();
+  for (const source of slotSources)
+    for (const date of enumerateDays(addCalendarDays(period.fetchStart, -1), addCalendarDays(period.fetchEnd, 1))) {
+      const weekday = calendarDateToUtc(date).getUTCDay();
+      for (const slot of source.slots) {
+        if (!slot.weekdays.includes(weekday)) continue;
+        const instant = zonedDateTimeToInstant(date, slot.time, slotTimeZone);
+        if (localDateTime(instant, slotTimeZone) !== `${formatCalendarDate(date)}T${slot.time}`) continue;
+        const key = localMinuteKey(instant, timeZone);
+        const dateKey = key.slice(0, 10);
+        slotOccurrences.set(dateKey, [...(slotOccurrences.get(dateKey) ?? []), { source, instant, key }]);
+      }
+    }
+
   const days = enumerateDays(period.fetchStart, period.fetchEnd).map((date) => {
     const dateKey = formatCalendarDate(date);
     const entries: z.infer<typeof scheduleEntrySchema>[] = [];
@@ -549,11 +595,13 @@ export async function getSchedule(
         status,
         platforms,
         ...(post.workflowState && { workflowState: post.workflowState }),
+        ...(post.webUrl && { webUrl: post.webUrl }),
         ...(bigBang &&
           post.category && {
             category: { name: post.category.name, color: post.category.color, paused: post.category.paused },
           }),
-        errorMessage,
+        // An error can quote YouTube's response.
+        errorMessage: post.webUrl ? null : errorMessage,
       });
 
       if (dateKey >= periodStartKey && dateKey < periodEndKey) {
@@ -604,33 +652,24 @@ export async function getSchedule(
       }
     }
 
-    for (const source of slotSources) {
-      for (const slot of source.slots) {
-        const weekday = calendarDateToUtc(date).getUTCDay();
-        if (!slot.weekdays.includes(weekday)) continue;
-        const key = `${dateKey}T${slot.time}`;
-        const occupied = source.accountId
-          ? occupiedByAccount.get(source.accountId)?.has(key)
-          : occupiedMinutes.has(key);
-        if (occupied) continue;
-        const instant = zonedDateTimeToInstant(date, slot.time, timeZone);
-        if (localDateTime(instant, timeZone) !== key) continue;
-        const isPast = instant <= now;
-        entries.push({
-          id: source.accountId ? `slot:${key}:${source.accountId}` : `slot:${key}`,
-          kind: "slot",
-          at: instant.toISOString(),
-          localTime: localTimeLabel(instant, timeZone),
-          isPast,
-          postId: null,
-          message: null,
-          status: "open",
-          platforms: source.platform ? [source.platform] : [],
-          errorMessage: null,
-        });
-        if (!isPast && dateKey >= periodStartKey && dateKey < periodEndKey) {
-          summary.openSlotCount += 1;
-        }
+    for (const { source, instant, key } of slotOccurrences.get(dateKey) ?? []) {
+      const occupied = source.accountId ? occupiedByAccount.get(source.accountId)?.has(key) : occupiedMinutes.has(key);
+      if (occupied) continue;
+      const isPast = instant <= now;
+      entries.push({
+        id: source.accountId ? `slot:${key}:${source.accountId}` : `slot:${key}`,
+        kind: "slot",
+        at: instant.toISOString(),
+        localTime: localTimeLabel(instant, timeZone),
+        isPast,
+        postId: null,
+        message: null,
+        status: "open",
+        platforms: source.platform ? [source.platform] : [],
+        errorMessage: null,
+      });
+      if (!isPast && dateKey >= periodStartKey && dateKey < periodEndKey) {
+        summary.openSlotCount += 1;
       }
     }
 

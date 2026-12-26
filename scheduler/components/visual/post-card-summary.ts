@@ -53,7 +53,10 @@ export function postCardDateLabel(
         : (post.publishedAt ?? post.createdAt);
   if (!eventTime) return "";
   const label = formatTimeAgo(new Date(eventTime), locale, copy, timeZone);
-  return post.status === "draft" ? copy("Saved {{date}}", { date: label }) : label;
+  if (post.status !== "draft") return label;
+  const saved = copy("Saved {{date}}", { date: label });
+  if (!post.scheduledFor) return saved;
+  return `${copy("Planned for {{date}}", { date: formatDate(new Date(post.scheduledFor), locale, timeZone) })} · ${saved}`;
 }
 
 export function postCardAccounts(accounts: Array<Parameters<typeof getAccountDisplayName>[0]>) {

@@ -84,6 +84,7 @@ export function Calendar({
                       ...threadsSchedule,
                       open: onOpenLink && (() => onOpenLink(threadsSchedule.url)),
                     },
+                    hint: entry.webUrl && onOpenLink ? copy("Open the web app") : undefined,
                     details: entry.workflowState && (
                       <span className="block truncate text-[10px] text-muted-foreground">{entry.workflowState}</span>
                     ),
@@ -96,7 +97,9 @@ export function Calendar({
   const date = (value: string) => new Date(`${value}T12:00:00`);
   const Action = ({ target, children, className, title }: CalendarActionProps) => {
     const entry = "id" in target ? entries.get(target.id) : undefined;
-    if (entry && !onSelect)
+    // Posts with YouTube can only be opened in the web app.
+    const webUrl = onOpenLink && entry?.webUrl;
+    if (entry && !webUrl && (!onSelect || entry.webUrl))
       return (
         <div className={className} title={title}>
           {children}
@@ -113,9 +116,10 @@ export function Calendar({
           target.kind !== "settings" && "w-full text-start",
           entry && entry.id === selectedId && "ring-2 ring-primary",
         )}
-        aria-pressed={entry ? entry.id === selectedId : undefined}
+        aria-pressed={entry && !webUrl ? entry.id === selectedId : undefined}
         onClick={() => {
-          if (entry) onSelect?.(entry);
+          if (webUrl) onOpenLink(webUrl);
+          else if (entry) onSelect?.(entry);
           else if (target.kind === "settings") onSettings?.();
           else if (target.kind === "create") onCreate?.();
         }}>

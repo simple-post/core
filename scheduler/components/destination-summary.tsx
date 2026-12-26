@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { getAccountDisplayName, getPlatformName } from "@/components/visual/platforms";
+import { youtubeVisibilityLabel } from "@/features/platform-options/youtube-visibility";
 import { privacyLabel } from "@/lib/i18n/tiktok-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { TikTokPrivacyLevel } from "@/lib/tiktok/creator-info";
@@ -48,7 +49,7 @@ export function DestinationSummary({
             platform === "tiktok"
               ? privacyLabel(option?.privacyLevel as TikTokPrivacyLevel, copy)
               : platform === "youtube"
-                ? String(option?.privacyStatus ?? "")
+                ? youtubeVisibilityLabel(option, copy)
                 : null;
           const blocked = result && !result.isValid;
           const attention = account.credentialStatus?.severity === "error";
@@ -71,7 +72,7 @@ export function DestinationSummary({
               {tags.length > 0 && (
                 <span className="text-muted-foreground">
                   {tags.join(" · ")}
-                  {!saved && overrides?.[id] && " · " + copy("Unsaved changes")}
+                  {saved === false && overrides?.[id] && " · " + copy("Unsaved changes")}
                 </span>
               )}
               {attention ? (

@@ -119,7 +119,7 @@ export function PlatformOptionsComponent({ selectedPlatforms, options, onOptions
 
           <div>
             <Label htmlFor="youtube-categoryId" className="text-sm text-muted-foreground">
-              {copy("Category ID (optional)")}{" "}
+              {copy("Category (optional)")}{" "}
             </Label>
             <Select
               value={options.youtube?.categoryId || undefined}

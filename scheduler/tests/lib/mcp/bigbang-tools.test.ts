@@ -44,7 +44,7 @@ jest.mock("@/lib/posting-slots/settings", () => ({
 jest.mock("@/lib/posting-slots/next-slot", () => ({
   computeNextSlotTimes: jest.fn(),
   hasSingleNextSlotTime: jest.requireActual("@/lib/posting-slots/next-slot").hasSingleNextSlotTime,
-  resolveSchedulingTimeZone: jest.fn(async (_user: string, explicit?: string) => explicit ?? "UTC"),
+  resolveAssistantSlotTimeZone: jest.fn(async (_user: string, suggested?: string) => suggested ?? "UTC"),
 }));
 jest.mock("@/lib/scheduling/access", () => ({ requireBigBangScheduling: jest.fn() }));
 jest.mock("@/lib/mcp/tools/schedule", () => ({
@@ -267,6 +267,7 @@ describe("posting slot tools", () => {
     expect(listPostingSlotScopes).toHaveBeenCalledWith("user", undefined, true);
     expect(result.structuredContent).toEqual({
       workspaceId: null,
+      timeZone: "UTC",
       scopes: [
         { accountId: null, categoryId: null, categoryName: null, slots: [] },
         { accountId: "x-1", categoryId: null, categoryName: null, slots: [{ time: "10:00", weekdays: [1, 3] }] },
@@ -279,6 +280,7 @@ describe("posting slot tools", () => {
       ],
     });
     const text = result.content[0].text;
+    expect(text).toContain("Times are in UTC.");
     expect(text).toContain('category "Promos": 08:30 (every day)');
     expect(text).toContain("10:00 (Mon, Wed)");
   });

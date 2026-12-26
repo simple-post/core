@@ -52,6 +52,11 @@ const json = (init?: RequestInit) => JSON.parse(String(init?.body ?? "{}")) as R
 const routes: Record<string, Route> = {
   "GET /api/v1/features": async ({ launch }) => ({ features: launch().features ?? [] }),
 
+  // Slots are read in the saved timezone; the settings say so and can change it.
+  "GET /api/v1/publishing-preferences": async ({ launch }) => launch().preferences,
+  "PATCH /api/v1/publishing-preferences": ({ app }, { init }) =>
+    callTool(app, "update_simplepost_settings", { set: json(init) }),
+
   "GET /api/billing/subscription": async ({ launch }) => {
     const { trial, hostedBilling } = launch();
     return { accessType: trial ? "trial" : null, trial: trial ?? null, selfHosted: !hostedBilling };

@@ -7,7 +7,7 @@ import { useParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
-import { COMPLIMENTARY_INVITE_STORAGE_KEY } from "@/lib/invites/constants";
+import { COMPLIMENTARY_INVITE_SAVED_AT_KEY, COMPLIMENTARY_INVITE_STORAGE_KEY } from "@/lib/invites/constants";
 
 export default function ComplimentaryInvitePage() {
   const { copy } = useUiCopy();
@@ -17,6 +17,7 @@ export default function ComplimentaryInvitePage() {
     const rawCode = Array.isArray(params.code) ? params.code[0] : params.code;
     if (rawCode) {
       window.localStorage.setItem(COMPLIMENTARY_INVITE_STORAGE_KEY, rawCode);
+      window.localStorage.setItem(COMPLIMENTARY_INVITE_SAVED_AT_KEY, String(Date.now()));
     }
     window.location.replace("/");
   }, [params.code]);

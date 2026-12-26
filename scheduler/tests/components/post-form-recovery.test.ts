@@ -337,7 +337,11 @@ it("clears both browser and shared destination preferences on explicit Clear all
   rememberPostAccountIds(["sent", "failed"], "composer-user");
   const view = mountForm(createElement(CreatePostForm));
   await waitFor(() => expect(mockDefaults).toHaveBeenCalled());
+  const confirm = jest.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
   fireEvent.click(view.getByRole("button", { name: "Clear all" }));
+  expect(preferredPostAccountIds(fixtureAccounts, "composer-user")).not.toEqual([]);
+  fireEvent.click(view.getByRole("button", { name: "Clear all" }));
+  confirm.mockRestore();
   await waitFor(() =>
     expect(fetch).toHaveBeenCalledWith(
       "/api/v1/publishing-preferences",

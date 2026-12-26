@@ -15,6 +15,7 @@ jest.mock("@simple-post/sdk", () => ({
 }));
 jest.mock("@/lib/oauth/credential-health", () => ({
   refreshConnectedAccountIfNeeded: async (account: unknown) => ({ account }),
+  getConnectedAccountCredentialStatus: () => ({ state: "active" }),
 }));
 
 const userId = "mcp-inbox-fixture";

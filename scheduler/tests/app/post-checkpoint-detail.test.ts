@@ -28,6 +28,7 @@ jest.mock("next/navigation", () => ({
 jest.mock("@/hooks/use-posts", () => ({ usePost: () => ({ data: mockPost }) }));
 jest.mock("@/hooks/use-workspace-scope", () => ({ useWorkspaceScope: () => ({ id: null }) }));
 jest.mock("@/hooks/use-features", () => ({ useFeatures: () => ({ hasFeature: () => false }) }));
+jest.mock("@/hooks/use-post-series", () => ({ usePostSeries: () => null, useDeletePostSeries: () => ({}) }));
 jest.mock("@/hooks/use-billing", () => ({ useWorkspaceReadOnly: () => false }));
 jest.mock("@/hooks/use-move-to-draft", () => ({ useMoveToDraft: () => null }));
 jest.mock("@/hooks/use-mutations", () => ({ useDeletePost: () => ({}), useSubmitPost: () => ({}) }));
@@ -42,6 +43,9 @@ jest.mock("@/components/visual/post-actions", () => ({ DeletePostAction: () => n
 jest.mock("@/components/workspaces/team-screen", () => ({}));
 jest.mock("@/components/workspaces/use-team-workspace", () => ({}));
 jest.mock("@/components/workspaces/composer-draft", () => ({}));
+jest.mock("@/components/unsaved-changes", () => ({
+  UnsavedPostChanges: ({ children }: { children: ReactNode }) => children,
+}));
 jest.mock("@/components/post-draft-context", () => ({
   PostDraftProvider: ({ children }: { children: ReactNode }) => children,
 }));

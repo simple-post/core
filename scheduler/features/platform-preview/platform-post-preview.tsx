@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { type PostPreviewData, type PreviewMedia } from "@simple-post/preview-react";
+import { isQuoteCapablePlatform } from "@simple-post/sdk/platform-names";
 import { FileText } from "lucide-react";
 
 import { normalizePlatformId, getAccountDisplayName, getPlatformById } from "@/components/visual/platforms";
@@ -11,7 +12,7 @@ import { LinkedInPdfCarouselPreview } from "@/features/platform-preview/linkedin
 import { useUiTranslation } from "@/lib/i18n/client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { normalizePreviewPlatform, type PreviewPlatform } from "@/lib/platform-preview";
-import type { AccountOptionsMap, ConnectedAccount, MediaFile, ThreadSegment } from "@/types";
+import type { AccountOptionsMap, ConnectedAccount, MediaFile, SocialPost, ThreadSegment } from "@/types";
 
 type PreviewAccount = Pick<
   ConnectedAccount,
@@ -35,6 +36,8 @@ interface PlatformPostPreviewProps {
   thread?: ThreadSegment[];
   /** When the post goes out, shown as the post's timestamp. Defaults to now. */
   previewDate?: Date | null;
+  /** The post this one quotes, with the accounts it may have gone out on. */
+  quote?: { post: SocialPost | null | undefined; accounts: PreviewAccount[] };
   accountSchedules?: { accountId: string; scheduledFor: Date | string }[];
   platformTimes?: Record<string, string>;
   /** Whether the user has the BIGBANG feature for LinkedIn PDF carousel previews. */
@@ -82,6 +85,17 @@ export function usePreviewPhoto(account?: PreviewAccount, platform?: string) {
     (account?.displayName || account?.username || platform || "").match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? "S";
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="32" fill="#354868"/><text x="32" y="43" text-anchor="middle" fill="white" font-family="system-ui,sans-serif" font-weight="600" font-size="32">${initial}</text></svg>`;
   return "data:image/svg+xml," + encodeURIComponent(svg);
+}
+
+function firstLinkHost(text: string): string | undefined {
+  const link = /https?:\/\/[^\s<>"]+/i.exec(text)?.[0];
+  return link && URL.canParse(link) ? new URL(link).hostname.replace(/^www\./, "") : undefined;
+}
+
+/** What the quoted post says on this account. */
+function quotedContent(post: SocialPost, accountId: string) {
+  const custom = post.accountOverrides?.[accountId];
+  return { message: custom?.message ?? post.message, media: toPreviewMedia(custom?.media ?? post.media) };
 }
 
 function toPreviewMedia(media: MediaFile[]): PreviewMedia[] {
@@ -175,6 +189,7 @@ export function PlatformPostPreview({
   accountOverrides = {},
   thread = [],
   previewDate: publishDate,
+  quote,
   accountSchedules,
   platformTimes,
   pdfPreviewEnabled = false,
@@ -215,6 +230,16 @@ export function PlatformPostPreview({
     return date && Number.isFinite(date.getTime()) ? date : (publishDate ?? now);
   }, [scheduled, publishDate, now]);
   const profilePicture = usePreviewPhoto(activeAccount, platform);
+  const quotedPost = quote?.post;
+  // A quote points at the source post on the same platform, preferably from the same account.
+  const quotedAccounts =
+    quotedPost && platform && isQuoteCapablePlatform(platform)
+      ? (quote?.accounts ?? []).filter(
+          (account) => quotedPost.accountIds.includes(account.id) && normalizePlatformId(account.platform) === platform,
+        )
+      : [];
+  const quotedAccount = quotedAccounts.find((account) => account.id === activeAccount?.id) ?? quotedAccounts[0];
+  const quotedPicture = usePreviewPhoto(quotedAccount, platform);
   const platformConfig = platform ? getPlatformById(platform) : undefined;
 
   const override = activeAccount ? accountOverrides[activeAccount.id] : undefined;
@@ -250,6 +275,20 @@ export function PlatformPostPreview({
       })),
       threadLayout: "expand",
       previewDate,
+      ...(quotedPost &&
+        quotedAccount && {
+          quote: {
+            account: {
+              id: quotedAccount.id,
+              platform,
+              displayName: quotedAccount.displayName || getAccountDisplayName(quotedAccount),
+              username: quotedAccount.username,
+              profilePicture: quotedPicture,
+            },
+            ...quotedContent(quotedPost, quotedAccount.id),
+            publishedAt: quotedPost.publishedAt ?? quotedPost.scheduledFor ?? undefined,
+          },
+        }),
     };
   }, [
     activeAccount,
@@ -260,7 +299,12 @@ export function PlatformPostPreview({
     platform,
     previewDate,
     profilePicture,
+    quotedAccount,
+    quotedPicture,
+    quotedPost,
   ]);
+  const cardHost =
+    platform === "bluesky" && effectiveMedia.length === 0 && !quotedPost ? firstLinkHost(effectiveMessage) : undefined;
 
   if (!active && showSavedContentWithoutPreview) {
     return (
@@ -343,6 +387,11 @@ export function PlatformPostPreview({
           onPlatformChange?.(platform);
         }}
       />
+      {cardHost && (
+        <p className="text-xs text-muted-foreground">
+          {copy("Bluesky adds a link card for {{host}} when the page allows it.", { host: cardHost })}
+        </p>
+      )}
     </section>
   );
 }

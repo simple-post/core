@@ -721,7 +721,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
             : dragActive
               ? copy("Drop files here")
               : mediaEnabled
-                ? "Upload from device"
+                ? copy("Upload from device")
                 : copy("Click to upload or drag and drop")}
         </p>
         <p className="text-xs text-muted-foreground">
@@ -763,7 +763,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
         ref={fileInputRef}
       />
       {mediaEnabled && !isUploading && !canUploadPdf ? (
-        <span className="text-xs">Upload from device</span>
+        <span className="text-xs">{copy("Upload from device")}</span>
       ) : (
         <MediaAddStripLabel uploading={isUploading} allowPdf={canUploadPdf} />
       )}
@@ -772,7 +772,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
 
   const partnerButton = mediaEnabled ? (
     <Button type="button" size="sm" variant="outline" disabled={!canAddMore} onClick={() => setLibraryOpen(true)}>
-      Choose from Media
+      {copy("Choose from Media")}
     </Button>
   ) : !storeFile && userId ? (
     <PartnerLibraryButton disabled={!canAddMore} open={() => setLibraryOpen(true)} />
@@ -814,7 +814,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
       {mediaEnabled && (
         <label className="flex items-center gap-2 text-xs">
           <input type="checkbox" checked={saveUploads} onChange={(e) => save(e.target.checked)} />
-          Save device uploads to Media
+          {copy("Save device uploads to Media")}
         </label>
       )}
       {/* Show upload area when no media and nothing uploading */}

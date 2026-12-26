@@ -18,16 +18,19 @@ import {
 } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { UiCopy } from "@/components/ui-copy";
+import { youtubeVisibilityLabel } from "@/features/platform-options/youtube-visibility";
 import { useAccounts } from "@/hooks/use-accounts";
 import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 import { getPlatformById } from "@/lib/config";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { isUncertainPostingResult, type PostingProgressResult } from "@/lib/posting/progress-client";
-import type { SocialPost } from "@/types";
+import type { AccountOptionsMap, SocialPost } from "@/types";
 
 import { PlatformIcon } from "./platform-icons";
 
 interface PostLinksModalProps {
+  /** The submitted options, to say who can watch a YouTube video. */
+  accountOptions?: AccountOptionsMap;
   receipt?: SocialPost;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -52,6 +55,7 @@ function getPrimaryPostUrl(result: PostingProgressResult): string | undefined {
 }
 
 export function PostLinksModal({
+  accountOptions,
   receipt,
   open,
   onOpenChange,
@@ -261,6 +265,11 @@ export function PostLinksModal({
                       ))}
                     </ul>
                   ) : null}
+                  {result.platform === "youtube" && result.success && !uncertain && accountOptions && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {copy("YouTube visibility")} · {youtubeVisibilityLabel(accountOptions[result.accountId], copy)}
+                    </p>
+                  )}
                   {result.success && !uncertain && result.message && (
                     <p className="mt-1 text-xs text-muted-foreground">{result.message}</p>
                   )}
@@ -280,6 +289,7 @@ export function PostLinksModal({
                           {needsReconnect && (
                             <Button asChild size="sm">
                               <Link
+                                data-keeps-draft=""
                                 href={reconnectHref(result.accountId, editHref)}
                                 onClick={(event) => {
                                   if (

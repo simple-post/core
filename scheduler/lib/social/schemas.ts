@@ -61,6 +61,7 @@ export const inboxAccountSchema = z.object({
   canSync: z.boolean(),
   hasMore: z.boolean(),
   needsLikePermission: z.boolean().optional(),
+  needsReconnect: z.boolean().optional().describe("The saved connection no longer works. Reconnect the account."),
   noTrackedPosts: z.boolean().optional(),
   lastCheckedAt: z.string().optional(),
   permissionUrl: z.string().optional(),

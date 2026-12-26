@@ -148,6 +148,14 @@ export function ChangePlanSelection({
         <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground sm:text-3xl">
           {copy("Change your SimplePost plan")}{" "}
         </h1>
+        {currentPlan && (
+          // Older plans are no longer in the list below, so name the current one here.
+          <p className="mt-3 text-sm font-medium text-foreground">
+            {copy("Current plan")} · {planName(currentPlan.name, copy)} ·{" "}
+            {getBillingPlanPrice(currentPlan, displayCurrency, currentInterval)}{" "}
+            {currentInterval === "yearly" ? copy("/ year") : copy("/ month")}
+          </p>
+        )}
         <p className="mt-3 text-sm leading-6 text-muted-foreground">
           {copy(
             "Choose a plan. Changing billing frequency may charge you immediately. Upgrades and downgrades are applied in Stripe and reflected here immediately.",
@@ -160,7 +168,7 @@ export function ChangePlanSelection({
       <PlanGrid
         interval={interval}
         displayCurrency={displayCurrency}
-        badge={(plan) => (isCurrent(plan.key) ? <Badge variant="outline">{copy("Current")}</Badge> : null)}
+        badge={(plan) => (plan.key === selectedPlanKey ? <Badge variant="outline">{copy("Current")}</Badge> : null)}
         action={(plan) => {
           const loading = loadingPlan === plan.key;
           const actionVerb = getActionVerb(plan.key);

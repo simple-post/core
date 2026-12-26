@@ -31,6 +31,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { UiCopy } from "@/components/ui-copy";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { cn } from "@/lib/utils";
 
 import { useMediaRequest, type Album, type Shelf } from "./client";
@@ -49,6 +51,7 @@ export type Prompt = {
   save: (value: string) => Promise<void>;
 };
 export function Confirm({ prompt, close }: { prompt: Prompt; close: () => void }) {
+  const { copy } = useUiCopy();
   const [value, setValue] = useState(prompt.value ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -62,7 +65,7 @@ export function Confirm({ prompt, close }: { prompt: Prompt; close: () => void }
       <DialogContent showCloseButton={!busy} className="sm:max-w-sm">
         <DialogTitle>{prompt.title}</DialogTitle>
         <DialogDescription className={editing ? "sr-only" : ""}>
-          {prompt.description || "Enter a name."}
+          {prompt.description || copy("Enter a name.")}
         </DialogDescription>
         <form
           className="space-y-4"
@@ -74,7 +77,7 @@ export function Confirm({ prompt, close }: { prompt: Prompt; close: () => void }
               await prompt.save(value.trim());
               close();
             } catch (error_) {
-              setError((error_ as Error).message);
+              setError(copy((error_ as Error).message));
             } finally {
               setBusy(false);
             }
@@ -95,7 +98,7 @@ export function Confirm({ prompt, close }: { prompt: Prompt; close: () => void }
           )}
           <div className="flex justify-end gap-2">
             <Button type="button" disabled={busy} variant="ghost" onClick={close}>
-              Cancel
+              {copy("Cancel")}
             </Button>
             <Button
               type="submit"
@@ -119,25 +122,26 @@ export function AlbumRail({
   history,
   attention,
 }: React.PropsWithChildren<ComponentProps<typeof Albums> & { history: () => void; attention?: boolean }>) {
+  const { copy } = useUiCopy();
   const row =
     "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground [&_svg]:size-4 [&_svg]:shrink-0 aria-[current=page]:bg-muted aria-[current=page]:text-foreground";
   return (
     <nav
-      aria-label="Albums"
+      aria-label={copy("Albums")}
       className="sticky top-20 hidden max-h-[calc(100dvh-8.25rem)] overflow-y-auto rounded-2xl border bg-card p-2 lg:block">
       <button type="button" className={row} aria-current={album ? undefined : "page"} onClick={() => navigate("")}>
-        <Images /> All media
+        <Images /> {copy("All media")}
       </button>
       <div className="mx-2 mt-2 mb-1 flex items-center justify-between border-t pt-2 text-xs font-medium text-muted-foreground">
-        Albums
+        {copy("Albums")}
         <button
           type="button"
           className={cn(
             "cursor-pointer rounded p-1.5 hover:bg-muted hover:text-foreground",
             attention && "text-amber-600",
           )}
-          aria-label="Series history"
-          title="Series history"
+          aria-label={copy("Series history")}
+          title={copy("Series history")}
           onClick={history}>
           <History className="size-3.5" />
         </button>
@@ -156,7 +160,7 @@ export function AlbumRail({
             {a.name}
             {a.connected && <span className="block text-left text-[10px] text-muted-foreground">Simple Photo</span>}
             {a.imported && (
-              <span className="block text-left text-[10px] text-muted-foreground">Simple Photo · copy</span>
+              <span className="block text-left text-[10px] text-muted-foreground">{copy("Simple Photo · copy")}</span>
             )}
           </span>
           <span className="ml-auto font-mono text-xs text-muted-foreground">
@@ -165,7 +169,7 @@ export function AlbumRail({
         </button>
       ))}
       <button type="button" className={row} onClick={create}>
-        <FolderPlus /> New album
+        <FolderPlus /> {copy("New album")}
       </button>
     </nav>
   );
@@ -181,19 +185,20 @@ export function Albums({
   navigate: (id: string) => void;
   create?: () => void;
 }) {
+  const { copy } = useUiCopy();
   // The composer picker already owns a modal focus trap. Keep the album
   // switcher inside it, including on mobile where the OS handles the list.
   if (!create)
     return (
       <select
-        aria-label="Choose album"
+        aria-label={copy("Choose album")}
         className="min-w-0 max-w-full truncate bg-card py-1 text-lg font-semibold tracking-tight"
         value={album?.id ?? ""}
         onChange={(event) => {
           const id = event.target.value;
           navigate(id);
         }}>
-        <option value="">All media</option>
+        <option value="">{copy("All media")}</option>
         {albums.map((a) => (
           <option key={a.id} value={a.id}>
             {a.name}
@@ -208,7 +213,7 @@ export function Albums({
         <button
           type="button"
           className="flex min-w-0 items-center gap-2 rounded-lg py-1 text-lg font-semibold tracking-tight hover:text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring sm:text-xl">
-          <span className="truncate">{album?.name ?? "All media"}</span>
+          <span className="truncate">{album?.name ?? copy("All media")}</span>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
@@ -218,7 +223,8 @@ export function Albums({
         className="max-h-[70dvh] w-60 overflow-y-auto">
         <DropdownMenuItem onSelect={() => navigate("")}>
           <Images />
-          All media{!album && <Check className="ml-auto" />}
+          {copy("All media")}
+          {!album && <Check className="ml-auto" />}
         </DropdownMenuItem>
         {albums.map((a) => (
           <DropdownMenuItem key={a.id} onSelect={() => navigate(a.id)}>
@@ -227,7 +233,7 @@ export function Albums({
               {a.name}
               {a.connected && <span className="block text-left text-[10px] text-muted-foreground">Simple Photo</span>}
               {a.imported && (
-                <span className="block text-left text-[10px] text-muted-foreground">Simple Photo · copy</span>
+                <span className="block text-left text-[10px] text-muted-foreground">{copy("Simple Photo · copy")}</span>
               )}
             </span>
             {a.id === album?.id && <Check className="ml-auto" />}
@@ -236,7 +242,7 @@ export function Albums({
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={create}>
           <FolderPlus />
-          New album
+          {copy("New album")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -254,28 +260,29 @@ export function Options({
   rename: () => void;
   remove: () => void;
 }) {
+  const { copy } = useUiCopy();
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="icon" className="size-9" aria-label="Media options">
+        <Button type="button" variant="ghost" size="icon" className="size-9" aria-label={copy("Media options")}>
           <Ellipsis />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent onCloseAutoFocus={keepDialogFocus} align="end">
         <DropdownMenuItem onSelect={settings}>
           <Settings2 />
-          Media settings
+          {copy("Media settings")}
         </DropdownMenuItem>
         {album && !album.unsorted && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={rename}>
               <Pencil />
-              Rename album
+              {copy("Rename album")}
             </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onSelect={remove}>
               <Trash2 />
-              Delete album
+              {copy("Delete album")}
             </DropdownMenuItem>
           </>
         )}
@@ -284,7 +291,16 @@ export function Options({
   );
 }
 
+// Storage limits are binary. Show them with the unit people expect.
+function formatSize(bytes: number, locale: string) {
+  const mib = bytes / 1_048_576;
+  const [value, unit] =
+    mib >= 1024 ? [mib / 1024, "gigabyte"] : mib >= 1 || !bytes ? [mib, "megabyte"] : [bytes / 1024, "kilobyte"];
+  return new Intl.NumberFormat(locale, { style: "unit", unit, maximumFractionDigits: 1 }).format(value);
+}
+
 export function Settings({ data, close, refresh }: { data: Shelf; close: () => void; refresh: () => Promise<void> }) {
+  const { copy, locale } = useUiCopy();
   const mediaRequest = useMediaRequest();
   const connection = usePartnerStatus().status.data;
   const team = useContext(MediaContext)?.workspaceId;
@@ -303,7 +319,7 @@ export function Settings({ data, close, refresh }: { data: Shelf; close: () => v
       await mediaRequest({ action, enabled, connectionId });
       await (action === "share" ? sharing.refetch() : refresh());
     } catch (error_) {
-      setError((error_ as Error).message);
+      setError(copy((error_ as Error).message));
     } finally {
       setSaving(false);
     }
@@ -315,36 +331,43 @@ export function Settings({ data, close, refresh }: { data: Shelf; close: () => v
         if (!open) close();
       }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto text-sm">
-        <DialogTitle>Media settings</DialogTitle>
-        <DialogDescription className="sr-only">Manage analysis, storage and sharing.</DialogDescription>
+        <DialogTitle>{copy("Media settings")}</DialogTitle>
+        <DialogDescription className="sr-only">{copy("Manage analysis, storage and sharing.")}</DialogDescription>
         <label className="flex items-center justify-between gap-5">
           <span>
-            <strong>Analyze uploads with AI</strong>
+            <strong>{copy("Analyze uploads with AI")}</strong>
             <span className="mt-1 block text-muted-foreground">
-              Allow AI providers to analyze photos and sampled video frames for descriptions and sorting.
+              {copy("Allow AI providers to analyze photos and sampled video frames for descriptions and sorting.")}
             </span>
           </span>
           <Switch disabled={saving} checked={!!data.consent} onCheckedChange={(v) => save("consent", v)} />
         </label>
         <div className="space-y-1 border-t pt-4">
-          <h3 className="font-semibold">Usage</h3>
+          <h3 className="font-semibold">{copy("Usage")}</h3>
           <p>
-            {Math.ceil(data.storageBytes / 1_048_576)} of {data.storageMiB} MiB used · 100 MiB per file
+            {copy("{{used}} of {{limit}} used · {{perFile}} per file", {
+              used: formatSize(data.storageBytes, locale),
+              limit: formatSize(data.storageMiB * 1_048_576, locale),
+              perFile: formatSize(100 * 1_048_576, locale),
+            })}
           </p>
           <p>
-            {data.ai.monthlyRemaining} of {data.ai.monthlyLimit} analyses left this month
+            {copy("{{remaining, number}} of {{limit, number}} analyses left this month", {
+              remaining: data.ai.monthlyRemaining,
+              limit: data.ai.monthlyLimit,
+            })}
           </p>
         </div>
         {!team && <PartnerSettingsLink />}
         {connectionId && sharing.data && (
           <label className="flex items-center justify-between gap-4">
-            Allow Simple Photo to browse and copy my SimplePost media
+            {copy("Allow Simple Photo to browse and copy my SimplePost media")}
             <Switch disabled={saving} checked={sharing.data.enabled} onCheckedChange={(v) => save("share", v)} />
           </label>
         )}
         {(error || sharing.error) && (
           <p role="alert" className="text-destructive">
-            {error || sharing.error?.message}
+            {error || copy(sharing.error?.message ?? "")}
           </p>
         )}
       </DialogContent>
@@ -370,6 +393,7 @@ type SelectionProps = {
 };
 export function Selection(props: SelectionProps) {
   const { picker, album, albums, count, busy, max } = props;
+  const { copy } = useUiCopy();
   const [filing, setFiling] = useState(false);
   const [error, setError] = useState("");
   const [destination, setDestination] = useState("");
@@ -379,7 +403,7 @@ export function Selection(props: SelectionProps) {
       await props.file(destination, move);
       setFiling(false);
     } catch (error_) {
-      setError((error_ as Error).message);
+      setError(copy((error_ as Error).message));
     }
   }
   return (
@@ -390,7 +414,7 @@ export function Selection(props: SelectionProps) {
       )}>
       <div className="pointer-events-auto flex max-w-full items-center gap-1 whitespace-nowrap rounded-full border border-foreground/20 bg-card py-1.5 pr-2 pl-3 shadow-xl motion-safe:animate-in motion-safe:slide-in-from-bottom-2 sm:gap-2 sm:pl-5">
         <span className="text-xs tabular-nums sm:text-sm" role="status">
-          {count} selected
+          {copy("{{count, number}} selected", { count })}
         </span>
         {!picker && (
           <>
@@ -400,10 +424,10 @@ export function Selection(props: SelectionProps) {
               variant="ghost"
               size="sm"
               className="rounded-full px-2"
-              aria-label="Organize selection"
+              aria-label={copy("Organize selection")}
               onClick={() => setFiling(true)}>
               <FolderInput />
-              <span className="hidden sm:inline">Organize</span>
+              <span className="hidden sm:inline">{copy("Organize")}</span>
             </Button>
             <Button
               type="button"
@@ -412,7 +436,7 @@ export function Selection(props: SelectionProps) {
               size="sm"
               disabled={busy}
               onClick={props.series}>
-              Create Post Series
+              {copy("Create Post Series")}
             </Button>
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
@@ -422,24 +446,24 @@ export function Selection(props: SelectionProps) {
                   variant="ghost"
                   size="icon"
                   className="size-8 rounded-full"
-                  aria-label="More selection actions">
+                  aria-label={copy("More selection actions")}>
                   <Ellipsis />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent onCloseAutoFocus={keepDialogFocus}>
                 <DropdownMenuItem className="sm:hidden" onSelect={props.series}>
-                  Create Post Series
+                  {copy("Create Post Series")}
                 </DropdownMenuItem>
                 {album && !album.unsorted && (
                   <DropdownMenuItem onSelect={props.remove}>
                     <MinusCircle />
-                    Remove from album
+                    {copy("Remove from album")}
                   </DropdownMenuItem>
                 )}
                 {!album?.connected && (
                   <DropdownMenuItem variant="destructive" onSelect={props.erase}>
                     <Trash2 />
-                    Delete files
+                    {copy("Delete files")}
                   </DropdownMenuItem>
                 )}
               </DropdownMenuContent>
@@ -453,7 +477,13 @@ export function Selection(props: SelectionProps) {
             className="rounded-full px-3 text-xs sm:text-sm"
             disabled={busy || !props.ready || count > max}
             onClick={props.submit}>
-            {count > 1000 ? "Max 1,000" : count > max ? "Max " + max : picker ? "Attach" : "Use in post"}
+            {count > 1000
+              ? copy("Max {{limit, number}}", { limit: 1000 })
+              : count > max
+                ? copy("Max {{limit, number}}", { limit: max })
+                : picker
+                  ? copy("Attach")
+                  : copy("Use in post")}
           </Button>
         )}
         <Button
@@ -461,20 +491,23 @@ export function Selection(props: SelectionProps) {
           size="sm"
           variant="ghost"
           className="rounded-full px-2 text-xs"
-          aria-label="Clear selection"
+          aria-label={copy("Clear selection")}
           onClick={props.clear}>
           <X className="hidden sm:block" />
-          Clear<span className="hidden sm:inline"> selection</span>
+          <UiCopy
+            source="Clear<part1> selection</part1>"
+            components={{ part1: <span className="hidden sm:inline" /> }}
+          />
         </Button>
       </div>
       {filing && (
         <Dialog open onOpenChange={setFiling}>
           <DialogContent className="text-sm sm:max-w-sm">
-            <DialogTitle>Organize selection</DialogTitle>
+            <DialogTitle>{copy("Organize selection")}</DialogTitle>
             <DialogDescription>
               {album && !album.unsorted
-                ? "Move these files or keep them in both albums."
-                : "Choose an album and section for the selected files."}
+                ? copy("Move these files or keep them in both albums.")
+                : copy("Choose an album and section for the selected files.")}
             </DialogDescription>
             <Button
               className="justify-start"
@@ -484,16 +517,16 @@ export function Selection(props: SelectionProps) {
                 props.create();
               }}>
               <FolderPlus />
-              New album
+              {copy("New album")}
             </Button>
             {albums.some((a) => !a.unsorted || a.id === album?.id) && (
               <>
                 <select
-                  aria-label="Destination"
+                  aria-label={copy("Destination")}
                   className="w-full min-w-0 rounded-lg border bg-background p-2"
                   value={destination}
                   onChange={(e) => setDestination(e.target.value)}>
-                  <option value="">Choose destination</option>
+                  <option value="">{copy("Choose destination")}</option>
                   {albums
                     .filter((a) => !a.unsorted || a.id === album?.id)
                     .map((a) => (
@@ -501,7 +534,7 @@ export function Selection(props: SelectionProps) {
                         {a.sections.map((s) => (
                           <option key={s.id} value={s.id}>
                             {a.name}
-                            {s.title ? " / " + s.title : a.sections.length > 1 ? " / Main" : ""}
+                            {s.title ? " / " + s.title : a.sections.length > 1 ? " / " + copy("Main") : ""}
                           </option>
                         ))}
                       </optgroup>
@@ -514,12 +547,12 @@ export function Selection(props: SelectionProps) {
                       disabled={!destination || busy}
                       variant={album ? "outline" : "default"}
                       onClick={() => file(false)}>
-                      Add to album
+                      {copy("Add to album")}
                     </Button>
                   )}
                   {album && (
                     <Button disabled={!destination || busy} onClick={() => file(true)}>
-                      Move
+                      {copy("Move")}
                     </Button>
                   )}
                 </div>

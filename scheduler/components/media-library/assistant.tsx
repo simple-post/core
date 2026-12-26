@@ -12,10 +12,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetTitle, SheetContent, SheetDescription } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { sourceCopy, type SourceCopy } from "@/lib/i18n/source-copy";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 import { AssistantAnalysis } from "./analysis";
 import { ChatMessage, PendingReply } from "./chat-message";
 import { useMediaRequest, type Album, type Shelf } from "./client";
+import { ReplyText } from "./reply-text";
 
 import type { AssistantFilter } from "./discovery";
 
@@ -35,37 +38,45 @@ type Conversation = {
 };
 
 const suggestions = [
-  { title: "Group by place", icon: MapPin, prompt: "Group photos by place and give each section a short name." },
-  { title: "Sort by date", icon: CalendarDays, prompt: "Sort the photos chronologically and group them by day." },
   {
-    title: "Find photos",
+    title: sourceCopy("Group by place"),
+    icon: MapPin,
+    prompt: "Group photos by place and give each section a short name.",
+  },
+  {
+    title: sourceCopy("Sort by date"),
+    icon: CalendarDays,
+    prompt: "Sort the photos chronologically and group them by day.",
+  },
+  {
+    title: sourceCopy("Find photos"),
     icon: ScanSearch,
     prompt: "Show me photos with similar scenery and explain what they have in common.",
   },
   {
-    title: "Tell a story",
+    title: sourceCopy("Tell a story"),
     icon: Images,
     prompt: "Arrange this album as a story. Open with a strong image and group related scenes.",
   },
 ];
-function statusText(proposal?: Proposal) {
+function statusText(copy: SourceCopy, proposal?: Proposal) {
   if (proposal?.summary) return proposal.summary;
   switch (proposal?.status) {
     case "conflict": {
-      return "The album changed. Ask for a new arrangement.";
+      return copy("The album changed. Ask for a new arrangement.");
     }
     case "cancelled": {
-      return "The request was cancelled.";
+      return copy("The request was cancelled.");
     }
     case "failed":
     case "completed_with_errors": {
-      return "I couldn’t finish that request. Try again.";
+      return copy("I couldn’t finish that request. Try again.");
     }
     case "applied": {
-      return "Changes applied.";
+      return copy("Changes applied.");
     }
     default: {
-      return "Looking through your album…";
+      return copy("Looking through your album…");
     }
   }
 }
@@ -84,6 +95,7 @@ type Props = {
 
 export function Assistant(props: Props) {
   const { data, album, close } = props;
+  const { copy } = useUiCopy();
   const [target, setTarget] = useState(
     () =>
       props.activeFilter?.albumId ??
@@ -103,14 +115,14 @@ export function Assistant(props: Props) {
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex items-center gap-2 border-b px-4 py-3">
         <div className="min-w-0 flex-1">
-          <h2 className="font-semibold tracking-tight">Media assistant</h2>
+          <h2 className="font-semibold tracking-tight">{copy("Media assistant")}</h2>
           {album ? (
             <p className="truncate text-xs text-muted-foreground">{album.name}</p>
           ) : (
             <label className="flex items-center gap-1 text-xs text-muted-foreground">
-              Album
+              {copy("Album")}
               <select
-                aria-label="Assistant album"
+                aria-label={copy("Assistant album")}
                 value={current?.id}
                 onChange={(e) => {
                   if (props.activeFilter) props.onFilter();
@@ -127,7 +139,7 @@ export function Assistant(props: Props) {
           )}
         </div>
         {wide ? (
-          <Button type="button" size="icon" variant="ghost" aria-label="Close assistant" onClick={close}>
+          <Button type="button" size="icon" variant="ghost" aria-label={copy("Close assistant")} onClick={close}>
             <PanelRightClose />
           </Button>
         ) : (
@@ -169,7 +181,7 @@ export function Assistant(props: Props) {
   );
   return wide ? (
     <aside
-      aria-label="Media assistant"
+      aria-label={copy("Media assistant")}
       className="sticky top-20 h-[calc(100dvh-8.25rem)] min-h-0 overflow-hidden rounded-2xl border bg-card shadow-sm motion-safe:animate-in motion-safe:slide-in-from-right-2">
       {panel}
     </aside>
@@ -180,8 +192,8 @@ export function Assistant(props: Props) {
         if (!open) close();
       }}>
       <SheetContent className="w-full gap-0 bg-card p-0 text-sm sm:max-w-sm">
-        <SheetTitle className="sr-only">Media assistant</SheetTitle>
-        <SheetDescription className="sr-only">Ask questions or organize an album</SheetDescription>
+        <SheetTitle className="sr-only">{copy("Media assistant")}</SheetTitle>
+        <SheetDescription className="sr-only">{copy("Ask questions or organize an album")}</SheetDescription>
         {panel}
       </SheetContent>
     </Sheet>
@@ -189,6 +201,7 @@ export function Assistant(props: Props) {
 }
 
 function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, onDraft }: Props & { album: Album }) {
+  const { copy } = useUiCopy();
   const mediaRequest = useMediaRequest();
   const client = useQueryClient();
   function planFromBrief() {
@@ -220,12 +233,12 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
       try {
         await onDraft?.(album, groups, job);
       } catch (error_) {
-        setError((error_ as Error).message);
+        setError(copy((error_ as Error).message));
       } finally {
         setSending("");
       }
     },
-    [album, onDraft],
+    [album, onDraft, copy],
   );
   const submitted = useRef<string | null>(null);
   const scroll = useRef<HTMLDivElement>(null);
@@ -292,19 +305,24 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
         ...(action === "consent" ? { enabled: true } : {}),
         ...(action === "analyze" ? { missingOnly: true } : {}),
       });
-      if (result.status === "conflict") throw new Error("The album changed. Ask for a new arrangement.");
+      if (result.status === "conflict") throw new Error(copy("The album changed. Ask for a new arrangement."));
       if (action === "sort") {
         submitted.current = result.jobId ?? null;
       }
       if (action === "analyze")
-        setNotice(result.total ? "Analysis queued for " + result.total + " files." : "No new files to analyze.");
-      if (action === "undo") setNotice(result.summary ?? "Previous layout restored.");
-      if (action === "apply" && result.status !== "applied") setNotice(result.summary ?? "Ask for a new arrangement.");
+        setNotice(
+          result.total
+            ? copy("Analysis queued for {{count, number}} files.", { count: result.total })
+            : copy("No new files to analyze."),
+        );
+      if (action === "undo") setNotice(result.summary ?? copy("Previous layout restored."));
+      if (action === "apply" && result.status !== "applied")
+        setNotice(result.summary ?? copy("Ask for a new arrangement."));
       if (action !== "consent") await thread.refetch();
       if (action !== "sort") refresh();
     } catch (error_) {
       if (typed) setDraft((text) => text || prompt);
-      setError((error_ as Error).message);
+      setError(copy((error_ as Error).message));
     } finally {
       setOutgoing("");
       setSending("");
@@ -316,17 +334,20 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
     </p>
   );
   if (!data.consent && album.connected)
-    return <p className="p-3 text-sm text-muted-foreground">Enable AI in Simple Photo to organize this gallery.</p>;
+    return (
+      <p className="p-3 text-sm text-muted-foreground">{copy("Enable AI in Simple Photo to organize this gallery.")}</p>
+    );
   if (!data.consent)
     return (
       <div className="space-y-3 p-5">
-        <h3 className="font-medium">Organize photos with AI</h3>
+        <h3 className="font-medium">{copy("Organize photos with AI")}</h3>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Allow AI providers to analyze photos and sampled video frames for descriptions and sorting. You can change
-          this in Media settings.
+          {copy(
+            "Allow AI providers to analyze photos and sampled video frames for descriptions and sorting. You can change this in Media settings.",
+          )}
         </p>
         <Button disabled={busy} onClick={() => run("consent")}>
-          Enable AI
+          {copy("Enable AI")}
         </Button>
         {alert}
       </div>
@@ -336,37 +357,39 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
     <>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4" ref={scroll}>
         {thread.isPending ? (
-          <p role="status">Opening conversation…</p>
+          <p role="status">{copy("Opening conversation…")}</p>
         ) : thread.isError ? (
           <Button variant="outline" onClick={() => thread.refetch()}>
-            Retry loading chat
+            {copy("Retry loading chat")}
           </Button>
         ) : data.ai.configured ? (
           empty ? (
-            <p className="text-muted-foreground">Upload photos or choose an album with files to start.</p>
+            <p className="text-muted-foreground">{copy("Upload photos or choose an album with files to start.")}</p>
           ) : (
             messages.length === 0 &&
             !outgoing &&
             !jobId && (
               <div className="pt-4">
-                <h3 className="text-xl font-medium tracking-tight">What would you like to do?</h3>
+                <h3 className="text-xl font-medium tracking-tight">{copy("What would you like to do?")}</h3>
                 <p className="mt-2 text-xs leading-5 text-muted-foreground">
                   {album.series
-                    ? "Each section is one post. Tell me how to group your photos, then review the arrangement before applying it."
-                    : "Ask me to find photos for a post series or organize this album."}
+                    ? copy(
+                        "Each section is one post. Tell me how to group your photos, then review the arrangement before applying it.",
+                      )
+                    : copy("Ask me to find photos for a post series or organize this album.")}
                 </p>
                 <div className="mt-5 grid grid-cols-2 gap-2">
                   {(album.series
                     ? [
                         {
                           ...suggestions[0],
-                          title: "Three per post",
+                          title: sourceCopy("Three per post"),
                           prompt:
                             "Create one section per post with three photos each. Keep related photos together and name each post.",
                         },
                         {
                           ...suggestions[1],
-                          title: "Plan from brief",
+                          title: sourceCopy("Plan from brief"),
                           prompt: planFromBrief,
                         },
                         ...suggestions.slice(0, 2),
@@ -380,7 +403,7 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
                       disabled={!canSend}
                       onClick={() => (typeof prompt === "function" ? prompt() : run("sort", prompt))}>
                       <Icon className="size-4 text-muted-foreground" />
-                      {title}
+                      {copy(title)}
                     </button>
                   ))}
                 </div>
@@ -388,16 +411,16 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
             )
           )
         ) : (
-          <p>AI is unavailable right now.</p>
+          <p>{copy("AI is unavailable right now.")}</p>
         )}
         <ol className="space-y-4" aria-live="polite">
           {messages.map((m) => (
             <ChatMessage key={m.id} user={m.role === "user"}>
-              {m.content}
+              {m.role === "user" ? m.content : <ReplyText text={m.content} />}
               {m.matches && activeFilter?.messageId === m.id && onSeries && (
                 <Button type="button" className="mt-2 flex" size="sm" variant="outline" onClick={onSeries}>
                   <Images className="size-4" />
-                  Use in post series
+                  {copy("Use in post series")}
                 </Button>
               )}
               {m.matches?.groups && m.matches.jobId && onDraft && (
@@ -408,7 +431,7 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
                   size="sm"
                   variant="outline"
                   onClick={() => openDraft(m.matches!.groups!, m.matches!.jobId!)}>
-                  Open series
+                  {copy("Open series")}
                 </Button>
               )}
               {m.matches && !m.matches.groups && (
@@ -419,7 +442,7 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
                     onFilter(activeFilter?.messageId === m.id ? undefined : { albumId: album.id, messageId: m.id })
                   }>
                   <ScanSearch className="size-3.5" />
-                  {activeFilter?.messageId === m.id ? "Restore previous view" : "Show matches"}
+                  {activeFilter?.messageId === m.id ? copy("Restore previous view") : copy("Show matches")}
                 </button>
               )}
             </ChatMessage>
@@ -431,11 +454,11 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
           <div className="space-y-3">
             {preview.isError ? (
               <Button variant="outline" onClick={() => preview.refetch()}>
-                Retry response
+                {copy("Retry response")}
               </Button>
             ) : (
               <p role="status" className="leading-relaxed">
-                {statusText(preview.data)}
+                {statusText(copy, preview.data)}
               </p>
             )}
             {preview.data?.status === "ready" && (
@@ -443,7 +466,7 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
                 {preview.data.sections?.map((s, i) => (
                   <div key={i}>
                     <p className="mb-1 text-xs font-medium">
-                      {s.title || "Main"} · {s.items.length}
+                      {s.title || copy("Main")} · {s.items.length}
                     </p>
                     <div className="flex gap-1 overflow-x-auto">
                       {s.items.map((item) =>
@@ -463,10 +486,10 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
                   </div>
                 ))}
                 <Button size="sm" disabled={busy} onClick={() => run("apply")}>
-                  Apply changes
+                  {copy("Apply changes")}
                 </Button>
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDismissed(jobId)}>
-                  Dismiss
+                  {copy("Dismiss")}
                 </Button>
               </>
             )}
@@ -484,8 +507,8 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
         <div className="rounded-xl border bg-background p-1 focus-within:border-foreground/40">
           <Textarea
             value={draft}
-            aria-label="Message the assistant"
-            placeholder="Find photos or organize this album…"
+            aria-label={copy("Message the assistant")}
+            placeholder={copy("Find photos or organize this album…")}
             maxLength={2000}
             maxAutoHeight={160}
             rows={2}
@@ -501,18 +524,23 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
           <div className="flex justify-between">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button type="button" size="icon" variant="ghost" className="size-8" aria-label="Assistant actions">
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-8"
+                  aria-label={copy("Assistant actions")}>
                   <Ellipsis />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent>
                 <DropdownMenuItem className="cursor-pointer" disabled={busy || empty} onSelect={() => run("analyze")}>
                   <ScanSearch />
-                  Analyze missing files
+                  {copy("Analyze missing files")}
                 </DropdownMenuItem>
                 <DropdownMenuItem disabled={busy} onSelect={() => run("undo")}>
                   <Undo2 />
-                  Undo last sort
+                  {copy("Undo last sort")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -521,7 +549,7 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
               className="size-8"
               size="icon"
               disabled={!canSend || !draft.trim()}
-              aria-label="Send message">
+              aria-label={copy("Send message")}>
               <ArrowUp />
             </Button>
           </div>

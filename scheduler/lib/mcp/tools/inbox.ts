@@ -165,7 +165,11 @@ export function registerInboxTools(
           accounts: inbox.accounts.map((account) => ({
             ...account,
             permissionUrl:
-              canManage && (account.permissionUrl || account.needsLikePermission || account.needsMentionPermission)
+              canManage &&
+              (account.permissionUrl ||
+                account.needsReconnect ||
+                account.needsLikePermission ||
+                account.needsMentionPermission)
                 ? mcpReconnectUrl(account.id, "/inbox", workspaceId)
                 : undefined,
           })),

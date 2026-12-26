@@ -2,11 +2,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { useConfirm } from "@/components/ui/confirm";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { SocialPost } from "@/types";
 
 export function useMoveToDraft(post?: SocialPost | null) {
   const { copy } = useUiCopy();
+  const confirm = useConfirm();
   const client = useQueryClient();
   const mutation = useMutation({
     mutationFn: async ({ id, updatedAt }: { id: string; updatedAt: Date }) => {
@@ -19,7 +21,7 @@ export function useMoveToDraft(post?: SocialPost | null) {
       if (!response.ok || result.status !== "draft") throw new Error("Withdrawal not confirmed");
     },
     onSuccess: () => {
-      toast.success(copy("Moved to drafts. Pending deliveries were removed."));
+      toast.success(copy("Moved to drafts. It will not be published until you schedule it again."));
     },
     onError: () => {
       toast.error(copy("Could not confirm withdrawal. Refresh to check the schedule."));
@@ -36,10 +38,14 @@ export function useMoveToDraft(post?: SocialPost | null) {
       .map((result) => result.platform);
     const confirmation = [
       delivered.length > 0 && copy("Published") + " · " + delivered.join(", "),
-      copy("Move this post to drafts and stop all pending deliveries?"),
+      copy("Move this post to drafts? It will not be published until you schedule it again."),
     ]
       .filter(Boolean)
       .join("\n");
-    if (!mutation.isPending && window.confirm(confirmation)) mutation.mutate({ id, updatedAt });
+    if (!mutation.isPending)
+      confirm(confirmation, () => mutation.mutate({ id, updatedAt }), {
+        title: copy("Move to draft"),
+        action: copy("Move to draft"),
+      });
   };
 }

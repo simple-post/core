@@ -18,7 +18,7 @@ export default defineRoute({
       tags: ["Accounts"],
       summary: "Fetch a connected account avatar",
       description:
-        "Proxies an allowlisted X, Threads, or LinkedIn profile image for the authenticated account owner and refreshes expired provider URLs when supported.",
+        "Proxies an allowlisted X, Threads, LinkedIn, Instagram, Facebook or TikTok profile image for the authenticated account owner and refreshes expired provider URLs when supported.",
       security: userAuthSecurity,
       requestParams: {
         path: z.object({

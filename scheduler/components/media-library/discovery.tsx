@@ -5,6 +5,7 @@ import { Search, Sparkles, X } from "lucide-react";
 
 import { MediaContext } from "@/components/partner-context";
 import { Button } from "@/components/ui/button";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { Counts, UsageEntry } from "@/lib/media-library/usage";
 
 import { useMediaRequest, type Shelf, type Item } from "./client";
@@ -28,7 +29,8 @@ export function useDiscovery(
   const key = ["media-library", userId, useContext(MediaContext)?.workspaceId, albumId];
   const usage = useQuery({
     queryKey: [...key, "usage"],
-    queryFn: () => mediaRequest<{ counts: Record<string, Counts> }>({ action: "usage" }),
+    queryFn: () =>
+      mediaRequest<{ counts: Record<string, Counts>; drafts?: Record<string, number> }>({ action: "usage" }),
     retry: false,
   });
   const selection = useQuery({
@@ -56,8 +58,9 @@ export function useDiscovery(
   const ids = assistant ? selection.data?.ids.filter((id) => !allowed || allowed.has(id)) : baseIds;
   const requiresUsage = filter === "published" || filter === "scheduled" || filter === "unused";
   const counts = usage.data?.counts;
+  const drafts = usage.data?.drafts;
   const ranked = requiresUsage
-    ? ids?.filter((id) => (filter === "unused" ? !counts?.[id] : !!counts?.[id]?.[filter]))
+    ? ids?.filter((id) => (filter === "unused" ? !counts?.[id] && !drafts?.[id] : !!counts?.[id]?.[filter]))
     : ids;
   // Page the ranked selection, not the gallery. Never send a draft or make a
   // new embedding request for each thumbnail page or processing poll.
@@ -84,6 +87,7 @@ export function useDiscovery(
   return {
     active,
     counts,
+    drafts,
     pages,
     groups,
     items: pages.data?.pages.flat() ?? [],
@@ -105,6 +109,7 @@ export function DiscoverBar({
   postText?: string;
   consent: boolean | null;
 }) {
+  const { copy } = useUiCopy();
   const [text, setText] = useState(view.suggest ? "" : (view.query ?? ""));
   const draft = postText?.trim().slice(0, 1000);
   return (
@@ -118,8 +123,8 @@ export function DiscoverBar({
           change({ query: text.trim() || undefined, filter: view.filter === "duplicates" ? "all" : view.filter });
         }}>
         <input
-          aria-label="Search all media"
-          placeholder={consent ? "Search all media…" : "Search filenames…"}
+          aria-label={copy("Search all media")}
+          placeholder={consent ? copy("Search all media…") : copy("Search filenames…")}
           maxLength={1000}
           value={text}
           onChange={(event) => setText(event.target.value)}
@@ -129,7 +134,7 @@ export function DiscoverBar({
           <button
             type="button"
             className="p-2 text-muted-foreground"
-            aria-label="Clear search"
+            aria-label={copy("Clear search")}
             onClick={() => {
               setText("");
               change({ filter: view.filter, assistant: view.assistant });
@@ -137,12 +142,12 @@ export function DiscoverBar({
             <X className="size-4" />
           </button>
         )}
-        <button type="submit" className="p-2" aria-label="Search">
+        <button type="submit" className="p-2" aria-label={copy("Search")}>
           <Search className="size-4" />
         </button>
       </form>
       <select
-        aria-label="Filter all media"
+        aria-label={copy("Filter all media")}
         value={view.filter}
         className="h-9 max-w-full rounded-lg border bg-card px-2 text-sm"
         onChange={(e) => {
@@ -152,48 +157,58 @@ export function DiscoverBar({
             change({ filter });
           } else change({ ...view, filter });
         }}>
-        <option value="all">All files</option>
-        <option value="published">Published</option>
-        <option value="scheduled">Scheduled</option>
-        <option value="unused">Unused</option>
-        <option value="duplicates">Duplicates</option>
+        <option value="all">{copy("All files")}</option>
+        <option value="published">{copy("Published")}</option>
+        <option value="scheduled">{copy("Scheduled")}</option>
+        <option value="unused">{copy("Unused")}</option>
+        <option value="duplicates">{copy("Duplicates")}</option>
       </select>
       {draft && consent && !view.suggest && (
         <Button
           type="button"
           variant="outline"
           size="sm"
-          title="Use up to 1,000 characters of this post for AI search"
+          title={copy("Use up to 1,000 characters of this post for AI search")}
           onClick={() => {
             setText("");
             change({ filter: "all", query: draft, suggest: true });
           }}>
           <Sparkles />
-          Suggest for this post
+          {copy("Suggest for this post")}
         </Button>
       )}
     </div>
   );
 }
 
-export function UsageBadge({ usage }: { usage: Counts }) {
+export function UsageBadge({ usage }: { usage: Counts & { drafts?: number } }) {
+  const { copy, locale } = useUiCopy();
+  const times = (count: number) => (count > 1 ? " ×" + new Intl.NumberFormat(locale).format(count) : "");
   const pill =
     "flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold leading-4 shadow-sm ring-1 ring-black/15 sm:text-[11px]";
   return (
     <span className="pointer-events-none absolute right-1.5 bottom-1.5 flex flex-col items-end gap-1">
       {!!usage.published && (
         <span className={pill + " bg-emerald-200 text-emerald-950"}>
-          Published{usage.published > 1 && " ×" + usage.published}
+          {copy("Published")}
+          {times(usage.published)}
         </span>
       )}
       {!!usage.scheduled && (
         <span className={pill + " bg-sky-200 text-sky-950"}>
-          Scheduled{usage.scheduled > 1 && " ×" + usage.scheduled}
+          {copy("Scheduled")}
+          {times(usage.scheduled)}
         </span>
       )}
-      {!usage.published && !usage.scheduled && (
+      {!!usage.drafts && (
+        <span className={pill + " bg-amber-200 text-amber-950"}>
+          {copy("In drafts")}
+          {times(usage.drafts)}
+        </span>
+      )}
+      {!usage.published && !usage.scheduled && !usage.drafts && (
         <span className="rounded-full bg-black/45 px-1.5 py-px text-[10px] font-medium leading-[14px] text-white/90">
-          Unused
+          {copy("Unused")}
         </span>
       )}
     </span>
@@ -201,6 +216,7 @@ export function UsageBadge({ usage }: { usage: Counts }) {
 }
 
 export function History({ item }: { item: Item }) {
+  const { copy, locale } = useUiCopy();
   const mediaRequest = useMediaRequest();
   const context = useContext(MediaContext);
   const userId = context?.userId;
@@ -219,12 +235,13 @@ export function History({ item }: { item: Item }) {
         aria-expanded={open}
         onClick={() => setOpen(!open)}
         className="rounded-full bg-white/10 px-3 py-1.5 text-xs hover:bg-white/20">
-        Post history{item.usage && " · " + (count || "Unused")}
+        {copy("Post history")}
+        {item.usage && " · " + (count || (item.usage.drafts ? copy("In drafts") : copy("Unused")))}
       </button>
       {open && (
         <div className="absolute top-full -right-10 z-10 mt-2 max-h-[60dvh] w-[min(22rem,90vw)] overflow-auto rounded-xl border border-white/20 bg-zinc-950 p-3 text-sm shadow-xl">
           {result.isPending
-            ? "Loading history…"
+            ? copy("Loading history…")
             : (result.error?.message ??
               (result.data?.history.length
                 ? result.data.history.map((post) => (
@@ -239,14 +256,14 @@ export function History({ item }: { item: Item }) {
                       rel="noopener noreferrer"
                       className="block rounded-lg px-2 py-3 hover:bg-white/10">
                       <div className="text-xs text-white/70">
-                        {post.status === "published" ? "Published" : "Scheduled"} ·{" "}
-                        {new Date(post.date).toLocaleString()}
+                        {post.status === "published" ? copy("Published") : copy("Scheduled")} ·{" "}
+                        {new Date(post.date).toLocaleString(locale)}
                       </div>
-                      <div className="my-1 line-clamp-2 break-words">{post.message || "View post"}</div>
+                      <div className="my-1 line-clamp-2 break-words">{post.message || copy("View post")}</div>
                       <div className="text-xs capitalize text-white/70">{post.platforms.join(" · ")}</div>
                     </a>
                   ))
-                : "No published or scheduled posts."))}
+                : copy("No published or scheduled posts.")))}
         </div>
       )}
     </div>

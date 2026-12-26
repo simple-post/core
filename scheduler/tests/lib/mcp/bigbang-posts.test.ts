@@ -63,6 +63,7 @@ jest.mock("@/lib/scheduling/workspace-scope", () => ({ resolveAccountsWorkspace:
 jest.mock("@/lib/posting-slots/next-slot", () => ({
   computeNextSlotTimes: jest.fn(),
   resolveSchedulingTimeZone: jest.fn(async (_userId: string, explicit?: string) => explicit ?? "Europe/Berlin"),
+  resolveAssistantSlotTimeZone: jest.fn(async () => "Europe/Berlin"),
 }));
 
 const savePost = jest.fn();

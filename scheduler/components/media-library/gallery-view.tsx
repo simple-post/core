@@ -22,13 +22,14 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { cn } from "@/lib/utils";
 
 import { AnalysisBadge } from "./analysis";
 import { keepDialogFocus } from "./controls";
 import { Description } from "./description";
 import { History, UsageBadge } from "./discovery";
-import { insertionAnchor, type gallerySections } from "./gallery";
+import { insertionAnchor, statusLabel, type gallerySections } from "./gallery";
 import { Thumbnail } from "./thumbnail";
 import { tileStyle, UploadTile, type UploadTask, type useUploads } from "./uploads";
 
@@ -39,6 +40,7 @@ export function Lightbox({ items, id, show }: { items: Item[]; id: string; show:
   const index = items.findIndex((i) => i.id === id);
   const item = items[index];
   const start = useRef(0);
+  const { copy } = useUiCopy();
   if (!item) return null;
   function step(by: number) {
     show(items[(index + by + items.length) % items.length].id);
@@ -64,7 +66,7 @@ export function Lightbox({ items, id, show }: { items: Item[]; id: string; show:
             {index + 1} / {items.length}
           </span>
           <History key={item.id} item={item} />
-          <DialogClose aria-label="Close preview" className="rounded-full p-2 hover:bg-white/15">
+          <DialogClose aria-label={copy("Close preview")} className="rounded-full p-2 hover:bg-white/15">
             <X />
           </DialogClose>
         </header>
@@ -96,7 +98,7 @@ export function Lightbox({ items, id, show }: { items: Item[]; id: string; show:
               }}
             />
           ) : (
-            item.status
+            statusLabel(item.status, copy)
           )}
           {items.length > 1 &&
             [-1, 1].map((n) => (
@@ -107,7 +109,7 @@ export function Lightbox({ items, id, show }: { items: Item[]; id: string; show:
                   n < 0 ? "left-1" : "right-1",
                 )}
                 key={n}
-                aria-label={n < 0 ? "Previous file" : "Next file"}
+                aria-label={n < 0 ? copy("Previous file") : copy("Next file")}
                 onClick={() => step(n)}>
                 {n < 0 ? <ChevronLeft /> : <ChevronRight />}
               </button>
@@ -118,10 +120,10 @@ export function Lightbox({ items, id, show }: { items: Item[]; id: string; show:
             {item.description ||
               item.analysis?.description ||
               (item.pending
-                ? "Analyzing…"
+                ? copy("Analyzing…")
                 : item.width && item.height
                   ? item.width + " × " + item.height
-                  : item.status)}
+                  : statusLabel(item.status, copy))}
           </DialogDescription>
           {item.mimeType?.startsWith("image/") && item.status === "ready" && <Description key={item.id} item={item} />}
         </footer>
@@ -154,6 +156,7 @@ type Props = {
 
 function SectionMenu({ section, index, props }: { section: Section; index: number; props: Props }) {
   const action = (name: string) => props.onSection(name, section, index);
+  const { copy } = useUiCopy();
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -162,32 +165,32 @@ function SectionMenu({ section, index, props }: { section: Section; index: numbe
           size="icon"
           variant="ghost"
           className="size-8 text-muted-foreground"
-          aria-label={"Section options for " + (section.title || "Main")}>
+          aria-label={copy("Section options for {{section}}", { section: section.title || copy("Main") })}>
           <Ellipsis />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent onCloseAutoFocus={keepDialogFocus} align="start">
         <DropdownMenuItem onSelect={() => props.onChoose(section.id)}>
           <Upload />
-          Upload to section
+          {copy("Upload to section")}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => action("renameSection")}>
           <Pencil />
-          Rename section
+          {copy("Rename section")}
         </DropdownMenuItem>
         {props.sections.length > 1 && (
           <>
             <DropdownMenuItem disabled={index === 0} onSelect={() => action("up")}>
               <ArrowUp />
-              Move up
+              {copy("Move up")}
             </DropdownMenuItem>
             <DropdownMenuItem disabled={index === props.sections.length - 1} onSelect={() => action("down")}>
               <ArrowDown />
-              Move down
+              {copy("Move down")}
             </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onSelect={() => action("deleteSection")}>
               <Trash2 />
-              Remove section
+              {copy("Remove section")}
             </DropdownMenuItem>
           </>
         )}
@@ -203,6 +206,7 @@ function bounds(a: Point, b: Point) {
 
 export function GalleryView(props: Props) {
   const { picker, sections, selected, pending, uploads } = props;
+  const { copy } = useUiCopy();
   const [drop, setDrop] = useState<{ section: string; index?: number }>();
   const moving = useRef<string[]>([]);
   const origin = useRef<Point | undefined>(undefined);
@@ -262,7 +266,7 @@ export function GalleryView(props: Props) {
     <div
       className="select-none"
       role="group"
-      aria-label="Gallery"
+      aria-label={copy("Gallery")}
       onPointerDown={start}
       onPointerMove={move}
       onPointerUp={end}
@@ -283,7 +287,7 @@ export function GalleryView(props: Props) {
         return (
           <section
             key={s.id || s.title}
-            aria-label={s.title || "Media files"}
+            aria-label={s.title || copy("Media files")}
             className={cn(
               "relative min-h-20",
               si > 0 && "mt-8",
@@ -318,7 +322,7 @@ export function GalleryView(props: Props) {
             }}>
             {(s.title || (s.id && sections.length > 1)) && (
               <div className="mb-2 flex items-center gap-2">
-                <h2 className="truncate text-base font-semibold tracking-tight">{s.title || "Main"}</h2>
+                <h2 className="truncate text-base font-semibold tracking-tight">{s.title || copy("Main")}</h2>
                 {s.id && !picker && <SectionMenu section={s} index={si} props={props} />}
               </div>
             )}
@@ -356,7 +360,15 @@ export function GalleryView(props: Props) {
                       type="button"
                       disabled={disabled}
                       data-asset={item.id}
-                      aria-label={mark ? item.name + ", Day " + (mark.day + 1) + ", photo " + mark.position : item.name}
+                      aria-label={
+                        mark
+                          ? copy("{{name}}, Day {{day, number}}, photo {{position, number}}", {
+                              name: item.name,
+                              day: mark.day + 1,
+                              position: mark.position,
+                            })
+                          : item.name
+                      }
                       aria-pressed={!!number || !!mark}
                       draggable={!picker && !!s.id && !disabled}
                       onDragStart={(e) => {
@@ -374,7 +386,7 @@ export function GalleryView(props: Props) {
                       {item.thumbnailUrl ? (
                         <Thumbnail key={item.id} item={item} />
                       ) : (
-                        <span className="text-xs">{item.status}</span>
+                        <span className="text-xs">{statusLabel(item.status, copy)}</span>
                       )}
                       <span
                         className={cn(
@@ -396,7 +408,10 @@ export function GalleryView(props: Props) {
                           <span
                             className="absolute top-1 left-1 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] sm:top-2 sm:left-2 sm:text-[11px] font-semibold text-black"
                             style={{ background: mark.color }}>
-                            Day {mark.day + 1} · {mark.position}
+                            {copy("Day {{day, number}} · {{position, number}}", {
+                              day: mark.day + 1,
+                              position: mark.position,
+                            })}
                           </span>
                         </span>
                       )}
@@ -408,7 +423,7 @@ export function GalleryView(props: Props) {
                     </button>
                     <button
                       type="button"
-                      aria-label={"Preview " + item.name}
+                      aria-label={copy("Preview {{name}}", { name: item.name })}
                       onClick={() => props.show(item.id)}
                       className="absolute top-1 right-1 rounded-full bg-black/60 p-2 text-white hover:bg-black focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100">
                       <Expand className="size-4" />
@@ -423,16 +438,16 @@ export function GalleryView(props: Props) {
               local.length === 0 &&
               (props.waitingSections?.has(s.id) ? (
                 <div className="flex min-h-24 items-center justify-center rounded-lg bg-muted/40 text-muted-foreground">
-                  {props.loadFailed ? "Some photos could not load." : "Loading photos…"}
+                  {props.loadFailed ? copy("Some photos could not load.") : copy("Loading photos…")}
                 </div>
               ) : (
                 <div className="flex min-h-36 items-center justify-center rounded-lg border border-dashed text-muted-foreground">
                   {picker ? (
-                    "No files here yet."
+                    copy("No files here yet.")
                   ) : (
                     <Button type="button" variant="ghost" onClick={() => props.onChoose(s.id)}>
                       <Upload />
-                      Drop photos or videos here, or browse
+                      {copy("Drop photos or videos here, or browse")}
                     </Button>
                   )}
                 </div>

@@ -8,6 +8,8 @@ interface AccountAvatarProps {
   size?: "sm" | "md" | "lg";
 }
 
+const PROXIED_PLATFORMS = new Set(["linkedin", "x", "instagram", "facebook", "tiktok"]);
+
 function normalizePlatform(platform: string): string {
   return platform.toLowerCase() === "twitter" ? "x" : platform.toLowerCase();
 }
@@ -31,7 +33,8 @@ function getProfilePictureSrc({
   const normalized = normalizeProfilePictureForDisplay(profilePicture, platform);
   const platformId = normalizePlatform(platform);
 
-  if (accountId && (platformId === "threads" || ((platformId === "linkedin" || platformId === "x") && normalized))) {
+  // These platforms' picture links expire. The proxy renews them, so the photo shows before the first post.
+  if (accountId && (platformId === "threads" || (PROXIED_PLATFORMS.has(platformId) && normalized))) {
     const version = avatarVersion ? `?v=${encodeURIComponent(String(avatarVersion))}` : "";
     return `/api/v1/accounts/${encodeURIComponent(accountId)}/avatar${version}`;
   }

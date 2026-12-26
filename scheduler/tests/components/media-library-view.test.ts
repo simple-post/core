@@ -620,3 +620,58 @@ it("removes whole days from Preview and allows undo without touching the album",
   expect(screen.getByRole("button", { name: "a.jpg, Day 1, photo 1" })).toBeTruthy();
   expect(actions()).not.toContain("remove");
 });
+
+function override(action: string, body: object) {
+  const fetcher = globalThis.fetch;
+  globalThis.fetch = async (url, options) =>
+    options?.body && JSON.parse(String(options.body)).action === action
+      ? ({ ok: true, json: async () => body } as Response)
+      : fetcher(url, options);
+}
+
+it("keeps chosen files when the first-upload question is dismissed, until the upload is cancelled", async () => {
+  const { view, actions } = mount(null);
+  await screen.findByRole("navigation", { name: "Albums" });
+  const input = view.container.querySelector("input[type=file]")!;
+  fireEvent.change(input, { target: { files: [new File(["photo"], "new.jpg", { type: "image/jpeg" })] } });
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  fireEvent.pointerDown(document.body);
+  fireEvent.click(document.body);
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  expect(view.container.querySelector("img[src='blob:photo']")).toBeTruthy();
+  expect(view.container.textContent).toContain("Waiting for your choice");
+  expect(view.container.textContent).not.toContain("Uploading");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel upload" }));
+  expect(view.container.querySelector("img[src='blob:photo']")).toBeNull();
+  expect(actions()).not.toContain("consent");
+  expect(actions()).not.toContain("prepare");
+});
+
+it("counts photos in saved drafts as used", async () => {
+  const { client } = mount();
+  await waitFor(() => expect(screen.getByRole("button", { name: "a.jpg" }).textContent).toContain("Published"));
+  override("usage", { counts: { a: { published: 1, scheduled: 0 } }, drafts: { b: 1 } });
+  await client.invalidateQueries();
+  const tile = (name: string) => screen.getByRole("button", { name }).closest("[data-asset]")!;
+  await waitFor(() => expect(tile("b.jpg").textContent).toContain("In drafts"));
+  expect(tile("b.jpg").textContent).not.toContain("Unused");
+  fireEvent.change(screen.getByLabelText("Filter all media"), { target: { value: "unused" } });
+  await waitFor(() => expect(screen.queryByRole("button", { name: "b.jpg" })).toBeNull());
+  await screen.findByRole("button", { name: "c.jpg" });
+});
+
+it("says why a series video cannot be created yet", async () => {
+  mount();
+  override("setup", { video: true, fitting: false, spaces: [], series: [] });
+  fireEvent.click(await screen.findByRole("button", { name: /Autumn/ }));
+  await waitFor(() => expect(screen.queryByLabelText("Assistant album")).toBeNull());
+  fireEvent.click(screen.getAllByRole("button", { name: "Create Post Series" })[0]);
+  fireEvent.click(await screen.findByRole("button", { name: "Choose photos" }));
+  await screen.findByRole("button", { name: /Day 1/ });
+  fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+  const [button] = await screen.findAllByRole("button", { name: "Create video" });
+  expect((button as HTMLButtonElement).disabled).toBe(true);
+  const reason = document.querySelector(`[id="${button.getAttribute("aria-describedby")}"]`)!;
+  expect(reason.textContent).toBe("Choose 2 to 12 photos to create a video.");
+});

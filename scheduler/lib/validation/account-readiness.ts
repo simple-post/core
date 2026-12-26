@@ -39,7 +39,8 @@ export async function validateAccountReadiness(
               url: file.url,
               size: file.size,
               durationSec: file.durationSec,
-              thumbnailUrl: file.thumbnailUrl,
+              // The generated preview frame is not sent to YouTube as a custom thumbnail.
+              thumbnailUrl: result.platform === "youtube" ? undefined : file.thumbnailUrl,
             },
       ),
     };

@@ -9,6 +9,7 @@ import { useRepeatSchedule } from "@/components/repeat-picker";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useFeatures } from "@/hooks/use-features";
 import { useSubmitPost } from "@/hooks/use-mutations";
+import { usePostSeries } from "@/hooks/use-post-series";
 import { usePost } from "@/hooks/use-posts";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
@@ -34,6 +35,9 @@ export function SchedulePostDialog({ post, open, onOpenChange, onScheduled }: Sc
   const submitPostMutation = useSubmitPost();
   const queryClient = useQueryClient();
   const repeat = useRepeatSchedule(post.repeatRule);
+  const series = usePostSeries(open ? post : null);
+  // A separate copy has no rule of its own, so "Does not repeat" would be misleading.
+  const repeats = series && series.others > 0 && !post.repeatRule;
   const isRescheduling = post.status === "scheduled";
   // Advanced scheduling (BIGBANG): a staggered post is rescheduled per platform; its category stays as is.
   const scheduling = useSchedulingState({ post, active: open });
@@ -56,7 +60,15 @@ export function SchedulePostDialog({ post, open, onOpenChange, onScheduled }: Sc
             after={source?.status === "scheduled" ? source.scheduledFor : null}
             advanced={{ accounts: postAccounts, scheduling }}
           />
-          {repeat.picker(props.scheduledDate, props.scheduledTime)}
+          {repeats ? (
+            <p className="text-sm text-muted-foreground">
+              {copy("This is one of {{count, number}} scheduled repeats. The others keep their times.", {
+                count: series.total,
+              })}
+            </p>
+          ) : (
+            repeat.picker(props.scheduledDate, props.scheduledTime)
+          )}
         </>
       )}
       warning={(date) => <TrialExpiryScheduleWarningNotice scheduledFor={date} />}

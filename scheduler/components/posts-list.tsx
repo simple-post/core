@@ -10,20 +10,14 @@ import { toast } from "sonner";
 import { PostMetricsInline } from "@/components/analytics/post-metrics-inline";
 import { SchedulePostDialog } from "@/components/schedule-post-dialog";
 import { PostCategoryBadge } from "@/components/scheduling/post-category-badge";
+import { RepeatBadge } from "@/components/scheduling/repeat-badge";
 import { TikTokRecoveryNotice } from "@/components/tiktok-recovery-notice";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { useConfirm } from "@/components/ui/confirm";
+import { DeletePostDialog } from "@/components/visual/post-actions";
 import { PostCardView } from "@/components/visual/post-card";
 import { PostCardActions } from "@/components/visual/post-card-actions";
 import { postCardAccounts, postCardDateLabel } from "@/components/visual/post-card-summary";
+import { getPlatformName } from "@/components/visual/platforms";
 import { EmptyPosts } from "@/components/visual/posts-dashboard";
 import { PostListFooter } from "@/components/visual/posts-pagination";
 import { useAccounts } from "@/hooks/use-accounts";
@@ -31,9 +25,11 @@ import { useWorkspaceReadOnly } from "@/hooks/use-billing";
 import { useFeatures } from "@/hooks/use-features";
 import { useMoveToDraft } from "@/hooks/use-move-to-draft";
 import { useDeletePost, useSubmitPost } from "@/hooks/use-mutations";
+import { useDeletePostSeries, usePostSeries } from "@/hooks/use-post-series";
 import { usePaginatedPosts, type PostsListType } from "@/hooks/use-posts";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
+import { postNowQuestion } from "@/lib/posting/post-now-question";
 import { disconnectedPublications } from "@/lib/posting/published-links";
 import { getTikTokPostRecovery } from "@/lib/posting/tiktok-recovery";
 import { webAccountOptions } from "@/lib/scheduling/web-options";
@@ -123,8 +119,11 @@ function PostCard({
   const router = useRouter();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showScheduleDialog, setShowScheduleDialog] = useState(false);
+  const confirm = useConfirm();
   const moveToDraft = useMoveToDraft(post);
   const deletePostMutation = useDeletePost();
+  const deleteSeriesMutation = useDeletePostSeries();
+  const series = usePostSeries(post);
   const submitPostMutation = useSubmitPost();
 
   // Get accounts for this post
@@ -153,6 +152,15 @@ function PostCard({
       toast.error(copy("Failed to delete post. Please try again."));
     }
   };
+
+  const deleteSeries = () =>
+    deleteSeriesMutation.mutate(post.id, {
+      onSuccess: ({ deleted }) => {
+        toast.success(copy("{{count, number}} scheduled posts deleted", { count: deleted }));
+        onDeleted?.();
+      },
+      onError: (error) => toast.error(error.message),
+    });
 
   const handlePostNow = async () => {
     const toastId = toast.loading(copy("Posting draft..."));
@@ -214,6 +222,7 @@ function PostCard({
           {...summary}
           metrics={
             <>
+              {series && <RepeatBadge {...series} className="mt-2 flex" />}
               {showCategory && post.category ? <PostCategoryBadge category={post.category} className="mt-2" /> : null}
               {post.status === "scheduled" &&
                 postAccounts
@@ -222,7 +231,7 @@ function PostCard({
                     <p key={account.id} className="text-sm text-destructive wrap-anywhere">
                       {copy("Check connection")} · {copy("Personal Workspace")} ·{" "}
                       <bdi>
-                        {account.platform} · {account.username || account.displayName}
+                        {getPlatformName(account.platform)} · {account.username || account.displayName}
                       </bdi>
                     </p>
                   ))}
@@ -238,7 +247,12 @@ function PostCard({
               <PostCardActions
                 onMoveToDraft={moveToDraft}
                 status={post.status}
-                onPublish={() => void handlePostNow()}
+                onPublish={() =>
+                  confirm(postNowQuestion(postAccounts, copy, locale), () => void handlePostNow(), {
+                    title: copy("Publish this draft now?"),
+                    action: copy("Post Now"),
+                  })
+                }
                 onSchedule={post.workspaceReviewId ? undefined : () => setShowScheduleDialog(true)}
                 onEdit={post.workspaceReviewId ? undefined : () => router.push(`/posts/${post.id}/edit`)}
                 onQuote={() => router.push(`/schedule?quotePostId=${encodeURIComponent(post.id)}`)}
@@ -252,35 +266,15 @@ function PostCard({
 
       <TikTokRecoveryNotice posts={[post]} />
 
-      <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{copy("Delete Post?")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {isDraft
-                ? hasMedia
-                  ? copy(
-                      "This will permanently delete this draft and all associated media files. This action cannot be undone.",
-                    )
-                  : copy("This will permanently delete this draft. This action cannot be undone.")
-                : hasMedia
-                  ? copy(
-                      "This will permanently delete this post and all associated media files. This action cannot be undone.",
-                    )
-                  : copy("This will permanently delete this post. This action cannot be undone.")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deletePostMutation.isPending}>{copy("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDelete}
-              disabled={deletePostMutation.isPending}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-              {deletePostMutation.isPending ? copy("Deleting...") : copy("Delete")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeletePostDialog
+        open={showDeleteDialog}
+        onOpenChange={setShowDeleteDialog}
+        isDraft={isDraft}
+        hasMedia={hasMedia}
+        busy={deletePostMutation.isPending || deleteSeriesMutation.isPending}
+        onDelete={() => void handleDelete()}
+        series={series && series.others > 0 ? { total: series.total, onDeleteAll: deleteSeries } : undefined}
+      />
 
       {!post.workspaceReviewId && (isScheduled || isDraft) && (
         <SchedulePostDialog post={post} open={showScheduleDialog} onOpenChange={setShowScheduleDialog} />

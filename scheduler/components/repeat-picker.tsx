@@ -41,6 +41,7 @@ export function useRepeatRule({
   const { copy } = useUiCopy();
   const firstDay = (date: string, time: string) => (parseLocalScheduledDateTime(date, time, timeZone) ? date : null);
   return {
+    edited: enabled && JSON.stringify(rule) !== JSON.stringify(previous ?? null),
     invalid: (date: string, time: string) => enabled && invalidRule(rule, firstDay(date, time)),
     picker: (date: string, time: string) =>
       enabled ? <RepeatPicker first={firstDay(date, time)} rule={rule} change={setRule} /> : null,

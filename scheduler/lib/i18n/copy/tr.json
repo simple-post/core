@@ -2074,7 +2074,6 @@
   "{{count, number}} photos": "{{count, number}} fotoğraf",
   "{{count, number}} photos selected": "{{count, number}} fotoğraf seçildi",
   "{{count, number}} posts": "{{count, number}} gönderi",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app.": "Bu takvimdeki {{count, number}} gönderi YouTube içeriyor ve yalnızca web uygulamasında gösteriliyor.",
   "{{count, number}} removed": "{{count, number}} kaldırıldı",
   "{{count, number}} scheduled posts deleted": "{{count, number}} planlanmış gönderi silindi",
   "{{count, number}} unused photos in this album.": "Bu albümde kullanılmamış {{count, number}} fotoğraf var.",
@@ -2591,7 +2590,5 @@
   "{{count, number}} scheduled posts deleted_one": "{{count, number}} planlanmış gönderi silindi",
   "{{count, number}} scheduled posts deleted_other": "{{count, number}} planlanmış gönderi silindi",
   "This is one of {{count, number}} scheduled repeats. The others keep their times._one": "Bu, planlanmış {{count, number}} tekrardan biridir. Diğerlerinin saatleri değişmez.",
-  "This is one of {{count, number}} scheduled repeats. The others keep their times._other": "Bu, planlanmış {{count, number}} tekrardan biridir. Diğerlerinin saatleri değişmez.",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._one": "Bu takvimdeki {{count, number}} gönderi YouTube içeriyor ve yalnızca web uygulamasında gösteriliyor.",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._other": "Bu takvimdeki {{count, number}} gönderi YouTube içeriyor ve yalnızca web uygulamasında gösteriliyor."
+  "This is one of {{count, number}} scheduled repeats. The others keep their times._other": "Bu, planlanmış {{count, number}} tekrardan biridir. Diğerlerinin saatleri değişmez."
 }

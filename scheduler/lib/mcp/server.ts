@@ -163,6 +163,9 @@ export const BIGBANG_SCHEDULING_INSTRUCTIONS = `# Advanced scheduling
 const BIGBANG_POST_TOOL_GUIDANCE =
   ' Advanced scheduling: postingMode "next_slot" schedules each account into its next free posting slot (per-account times keep ONE post id), accountSchedules sets explicit per-account times, and categoryId assigns a post category. The result lists each account\'s time and the category.';
 
+const YOUTUBE_SCHEDULE_GUIDANCE =
+  " Posts that include YouTube have a webUrl: they can be opened and changed only in the web app.";
+
 const BIGBANG_SCHEDULE_GUIDANCE =
   " Pass categoryId (a category ID, or \"none\") to filter by category. A post with different times per account appears once per distinct time, listing only that time's platforms with the same post ID. Open slots are labelled with their platform when they belong to one account; with categoryId they are that category's effective slots.";
 
@@ -1512,7 +1515,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "get_schedule",
     {
       title: mcpText("mcpGetSchedule"),
-      description: `Use this when the user wants a text or structured-data view of a day, week, or month of SimplePost posting slots and activity. It includes scheduled, pending, published, failed, and past posts without rendering UI. Omit workspaceId for Personal and its recurring slots. To schedule a Personal post, use create_post with postingMode "schedule". Workspace permissions apply only to team workflows. Pass an exact workspaceId for a team calendar with planned posts and workflow states. Use for questions like "What social posts are scheduled next week?", not meeting calendars, reminders, or engagement analytics.${context.bigBangEnabled ? BIGBANG_SCHEDULE_GUIDANCE : ""}`,
+      description: `Use this when the user wants a text or structured-data view of a day, week, or month of SimplePost posting slots and activity. It includes scheduled, pending, published, failed, and past posts without rendering UI. Omit workspaceId for Personal and its recurring slots. To schedule a Personal post, use create_post with postingMode "schedule". Workspace permissions apply only to team workflows. Pass an exact workspaceId for a team calendar with planned posts and workflow states. Use for questions like "What social posts are scheduled next week?", not meeting calendars, reminders, or engagement analytics.${YOUTUBE_SCHEDULE_GUIDANCE}${context.bigBangEnabled ? BIGBANG_SCHEDULE_GUIDANCE : ""}`,
       inputSchema: postToolSchema(showScheduleSchema, context, showScheduleSchema.omit({ categoryId: true })),
       outputSchema: showScheduleOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.get_schedule,
@@ -1668,7 +1671,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "show_schedule",
     {
       title: mcpText("mcpShowSchedule"),
-      description: `Use this when the user asks to show or open a day, week, or month SimplePost schedule. It renders an interactive calendar with a workspace picker when available. Pass workspaceId to open a team calendar directly. To schedule a Personal post, use create_post with postingMode "schedule". Workspace permissions apply only to team workflows. It also returns a text fallback. Use get_schedule for the same period as data without UI.${context.bigBangEnabled ? BIGBANG_SCHEDULE_GUIDANCE : ""}`,
+      description: `Use this when the user asks to show or open a day, week, or month SimplePost schedule. It renders an interactive calendar with a workspace picker when available. Pass workspaceId to open a team calendar directly. To schedule a Personal post, use create_post with postingMode "schedule". Workspace permissions apply only to team workflows. It also returns a text fallback. Use get_schedule for the same period as data without UI.${YOUTUBE_SCHEDULE_GUIDANCE}${context.bigBangEnabled ? BIGBANG_SCHEDULE_GUIDANCE : ""}`,
       inputSchema: postToolSchema(showScheduleSchema, context, showScheduleSchema.omit({ categoryId: true })),
       outputSchema: showScheduleOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.show_schedule,

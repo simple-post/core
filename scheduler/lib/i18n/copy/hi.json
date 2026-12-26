@@ -2074,7 +2074,6 @@
   "{{count, number}} photos": "{{count, number}} फ़ोटो",
   "{{count, number}} photos selected": "{{count, number}} फ़ोटो चुनी गईं",
   "{{count, number}} posts": "{{count, number}} पोस्ट",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app.": "इस कैलेंडर की {{count, number}} पोस्ट में YouTube शामिल है और वे सिर्फ़ वेब ऐप में दिखती हैं।",
   "{{count, number}} removed": "{{count, number}} हटाई गईं",
   "{{count, number}} scheduled posts deleted": "{{count, number}} शेड्यूल की गई पोस्ट हटाई गईं",
   "{{count, number}} unused photos in this album.": "इस एल्बम में {{count, number}} फ़ोटो इस्तेमाल नहीं हुई हैं।",
@@ -2591,7 +2590,5 @@
   "{{count, number}} scheduled posts deleted_one": "{{count, number}} शेड्यूल की गई पोस्ट हटाई गई",
   "{{count, number}} scheduled posts deleted_other": "{{count, number}} शेड्यूल की गई पोस्ट हटाई गईं",
   "This is one of {{count, number}} scheduled repeats. The others keep their times._one": "यह {{count, number}} शेड्यूल किए गए दोहराव में से एक है। बाकी अपने समय पर रहेंगे।",
-  "This is one of {{count, number}} scheduled repeats. The others keep their times._other": "यह {{count, number}} शेड्यूल किए गए दोहरावों में से एक है। बाकी अपने समय पर रहेंगे।",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._one": "इस कैलेंडर की {{count, number}} पोस्ट में YouTube शामिल है और वह सिर्फ़ वेब ऐप में दिखती है।",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._other": "इस कैलेंडर की {{count, number}} पोस्ट में YouTube शामिल है और वे सिर्फ़ वेब ऐप में दिखती हैं।"
+  "This is one of {{count, number}} scheduled repeats. The others keep their times._other": "यह {{count, number}} शेड्यूल किए गए दोहरावों में से एक है। बाकी अपने समय पर रहेंगे।"
 }

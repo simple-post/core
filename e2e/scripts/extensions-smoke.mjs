@@ -146,6 +146,10 @@ if (location.search.includes('week') || location.search.includes('month')) {
  launch.posts.posts=[{id:'example',message:'A little behind the scenes from today’s launch.',status:'draft',accounts:[{accountId:'x',platform:'x'},{accountId:'linkedin',platform:'linkedin'}],scheduledFor:null}];
 
 }
+if (location.search.includes('youtube-post')) {
+ const day=launch.schedule.days.find(item=>item.isToday);
+ day.entries.push({...day.entries[0],id:'post:video',kind:'post',postId:'video',message:'Studio tour',platforms:['youtube','x'],status:'scheduled',webUrl:'https://app.simplepost.social/posts/video'});
+}
 if (location.search.includes('guess-zone')) { launch.preferences.timeZoneConfirmed=false; launch.preferences.timeZone='UTC'; }
 if (location.search.includes('localized-times')) {
  for (const day of launch.schedule.days) for (const entry of day.entries) {
@@ -588,6 +592,19 @@ try {
   await expect(
     page.frameLocator("iframe").getByText("4:30 PM", { exact: true }).filter({ visible: true }).first(),
   ).toBeVisible();
+  // A post with YouTube opens in the web app from both calendars, never in the chat editor.
+  for (const query of ["youtube-post", "week&youtube-post", "legacy-schedule&week&youtube-post"]) {
+    await page.goto(`${base}/?${query}`);
+    const video = page.frameLocator("iframe").getByRole("button", { name: /Studio tour.*Open the web app/ });
+    await video.filter({ visible: true }).first().click();
+    await expect
+      .poll(() => page.evaluate(() => window.links.at(-1)?.url))
+      .toBe("https://app.simplepost.social/posts/video");
+    await expect(page.frameLocator("iframe").getByRole("button", { name: "Edit selected post" })).toHaveCount(0);
+    await page.screenshot({
+      path: path.resolve(root, `../e2e/test-results/extensions-smoke/${query.replaceAll("&", "-")}.png`),
+    });
+  }
   // An inline host adopts the size reported by the widget. The tall, stacked
   // week must shrink again when the user opens a day or widens the chat.
   await page.setViewportSize({ width: 740, height: 900 });

@@ -2037,7 +2037,6 @@
   "{{count, number}} photos": "사진 {{count, number}}장",
   "{{count, number}} photos selected": "사진 {{count, number}}장 선택됨",
   "{{count, number}} posts": "게시물 {{count, number}}개",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app.": "이 캘린더의 게시물 {{count, number}}개는 YouTube가 포함되어 있어 웹 앱에서만 표시됩니다.",
   "{{count, number}} removed": "제거 {{count, number}}장",
   "{{count, number}} scheduled posts deleted": "예약 게시물 {{count, number}}개를 삭제했습니다",
   "{{count, number}} unused photos in this album.": "이 앨범의 미사용 사진 {{count, number}}장.",
@@ -2523,6 +2522,5 @@
   "Delete all {{count, number}}_other": "{{count, number}}개 모두 삭제",
   "Repeats · {{count, number}} scheduled_other": "반복 · {{count, number}}개 예약됨",
   "{{count, number}} scheduled posts deleted_other": "예약 게시물 {{count, number}}개를 삭제했습니다",
-  "This is one of {{count, number}} scheduled repeats. The others keep their times._other": "예약된 반복 게시물 {{count, number}}개 중 하나입니다. 나머지는 시각이 유지됩니다.",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._other": "이 캘린더의 게시물 {{count, number}}개는 YouTube가 포함되어 있어 웹 앱에서만 표시됩니다."
+  "This is one of {{count, number}} scheduled repeats. The others keep their times._other": "예약된 반복 게시물 {{count, number}}개 중 하나입니다. 나머지는 시각이 유지됩니다."
 }

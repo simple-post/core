@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { PostsModel } from "@/lib/db";
-import { hasMcpScope } from "@/lib/mcp/config";
+import { getAppBaseUrl, hasMcpScope } from "@/lib/mcp/config";
 import { getConnectAccountsUrl, hasConnectedAccounts } from "@/lib/mcp/connect-guidance";
 import type { McpToolAuthContext } from "@/lib/mcp/server";
 import { mcpWorkspaceId } from "@/lib/mcp/workspace-scope";
@@ -34,7 +34,7 @@ import { prisma } from "@/lib/prisma";
 import { requireBigBangScheduling } from "@/lib/scheduling/access";
 import { resolveSchedulingWorkspace } from "@/lib/scheduling/workspace-scope";
 import { listThreadsScheduleMarkers } from "@/lib/threads-schedule-markers";
-import { externalPostListFilter } from "@/lib/youtube/api-access";
+import { youtubePostIds } from "@/lib/youtube/api-access";
 import type { AccountResultsMap } from "@/types";
 
 import { loadTeamCalendar, scheduleWorkspaceChoices } from "./schedule-workspaces";
@@ -83,6 +83,12 @@ const scheduleEntrySchema = z.object({
   platforms: z.array(z.string()),
   errorMessage: z.string().nullable(),
   workflowState: z.string().optional(),
+  webUrl: z
+    .string()
+    .optional()
+    .describe(
+      "Present only for a post that includes YouTube. Other tools reject its postId: give the user this link to open or change it in the signed-in web app.",
+    ),
   category: z.object({ name: z.string(), color: z.string(), paused: z.boolean().optional() }).optional(),
 });
 
@@ -123,12 +129,6 @@ export const showScheduleOutputSchema = z.object({
   rangeStart: z.string(),
   rangeEnd: z.string(),
   days: z.array(scheduleDaySchema),
-  webOnlyPostCount: z
-    .number()
-    .optional()
-    .describe(
-      "Posts in the displayed range that include YouTube. They are left out of this schedule and visible only in the signed-in web app.",
-    ),
   summary: z.object({
     openSlotCount: z.number(),
     plannedCount: z.number().optional(),
@@ -232,8 +232,9 @@ async function loadPersonalCalendar(
   rangeEnd: Date,
   options: { bigBang: boolean; category?: string },
 ) {
-  const repository = new PostsModel(userId, await externalPostListFilter(userId));
-  const [slots, scopes, posts, allPosts, connected, markers, total] = await Promise.all([
+  // Posts with YouTube are shown with what the user wrote and planned in SimplePost, nothing read from YouTube.
+  const repository = new PostsModel(userId);
+  const [slots, scopes, posts, allPosts, connected, markers] = await Promise.all([
     options.bigBang ? [] : getUserPostingSlots(userId),
     options.bigBang ? loadWorkspaceSlotScopes({ workspaceId: null, ownerId: userId }, true) : undefined,
     options.category
@@ -243,17 +244,21 @@ async function loadPersonalCalendar(
     options.category ? repository.getPostsBetween(rangeStart, rangeEnd) : undefined,
     hasConnectedAccounts(userId),
     listThreadsScheduleMarkers(userId, rangeStart, rangeEnd),
-    new PostsModel(userId).countPostsBetween(rangeStart, rangeEnd, { category: options.category }),
   ]);
 
   const accountIds = [...new Set([...posts, ...(allPosts ?? [])].flatMap((post) => post.accountIds))];
-  const accounts =
+  const [accounts, youtubeIds] = await Promise.all([
     accountIds.length === 0
       ? []
-      : await prisma.connectedAccount.findMany({
+      : prisma.connectedAccount.findMany({
           where: { userId, workspaceId: null, id: { in: accountIds } },
           select: { id: true, platform: true },
-        });
+        }),
+    youtubePostIds(
+      userId,
+      posts.map((post) => post.id),
+    ),
+  ]);
   const platformByAccount = new Map(accounts.map((account) => [account.id, account.platform]));
   return {
     slots,
@@ -261,9 +266,10 @@ async function loadPersonalCalendar(
     connected,
     markers,
     platformByAccount,
-    // Only the number: Google keeps everything about YouTube posts in the web app.
-    webOnlyPostCount: Math.max(0, total - posts.length),
-    posts: posts.map((post) => withPlatforms(post, platformByAccount)),
+    posts: posts.map((post) => ({
+      ...withPlatforms(post, platformByAccount),
+      ...(youtubeIds.has(post.id) && { webUrl: `${getAppBaseUrl()}/posts/${encodeURIComponent(post.id)}` }),
+    })),
     // Every post in range, whatever its category; only used for slot occupancy.
     occupancyPosts: allPosts?.map((post) => withPlatforms(post, platformByAccount)),
   };
@@ -279,6 +285,7 @@ interface CalendarPost {
   platforms: string[];
   errorMessage?: string | null;
   workflowState?: string;
+  webUrl?: string;
   category?: { name: string; color: string; paused?: boolean } | null;
   accountSchedules?: Array<{ accountId: string; scheduledFor: Date }>;
   accountResults?: AccountResultsMap | null;
@@ -494,8 +501,7 @@ export async function getSchedule(
       where: input.workspaceId ? { workspaceId: input.workspaceId } : { userId, workspaceId: null },
       select: { id: true, platform: true },
     });
-    for (const account of slotAccounts)
-      if (account.platform !== "youtube") platformByAccount.set(account.id, account.platform);
+    for (const account of slotAccounts) platformByAccount.set(account.id, account.platform);
   }
   const slotSources: SlotSource[] = scopes
     ? scopedSlotSources(scopes, categoryFilter, platformByAccount)
@@ -589,11 +595,13 @@ export async function getSchedule(
         status,
         platforms,
         ...(post.workflowState && { workflowState: post.workflowState }),
+        ...(post.webUrl && { webUrl: post.webUrl }),
         ...(bigBang &&
           post.category && {
             category: { name: post.category.name, color: post.category.color, paused: post.category.paused },
           }),
-        errorMessage,
+        // An error can quote YouTube's response.
+        errorMessage: post.webUrl ? null : errorMessage,
       });
 
       if (dateKey >= periodStartKey && dateKey < periodEndKey) {
@@ -693,7 +701,6 @@ export async function getSchedule(
     rangeStart: rangeStart.toISOString(),
     rangeEnd: rangeEnd.toISOString(),
     days,
-    ...(personal?.webOnlyPostCount && { webOnlyPostCount: personal.webOnlyPostCount }),
     summary: { ...summary, ...(team && { plannedCount, canceledCount }) },
     ...(!connected && { connectAccountsUrl: getConnectAccountsUrl() }),
   };

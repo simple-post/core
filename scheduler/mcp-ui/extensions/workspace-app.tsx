@@ -1000,7 +1000,6 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                         dashboard
                         data={launch.schedule}
                         onOpenLink={openLink}
-                        onOpenWeb={openLink && (() => openLink(appOrigin))}
                         onCreate={app && canCompose ? () => void act(() => openEditor()) : undefined}
                         busy={busy}
                         selectedId={selected?.id}

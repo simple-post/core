@@ -2111,7 +2111,6 @@
   "{{count, number}} photos": "{{count, number}} foto",
   "{{count, number}} photos selected": "{{count, number}} foto selezionate",
   "{{count, number}} posts": "{{count, number}} post",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app.": "{{count, number}} post in questo calendario includono YouTube e si vedono solo nell’app web.",
   "{{count, number}} removed": "{{count, number}} rimosse",
   "{{count, number}} scheduled posts deleted": "{{count, number}} post programmati eliminati",
   "{{count, number}} unused photos in this album.": "{{count, number}} foto non usate in questo album.",
@@ -2659,8 +2658,5 @@
   "{{count, number}} scheduled posts deleted_other": "{{count, number}} post programmati eliminati",
   "This is one of {{count, number}} scheduled repeats. The others keep their times._one": "Questa è una di {{count, number}} ripetizione programmata. Le altre mantengono il loro orario.",
   "This is one of {{count, number}} scheduled repeats. The others keep their times._many": "Questa è una di {{count, number}} ripetizioni programmate. Le altre mantengono il loro orario.",
-  "This is one of {{count, number}} scheduled repeats. The others keep their times._other": "Questa è una di {{count, number}} ripetizioni programmate. Le altre mantengono il loro orario.",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._one": "{{count, number}} post in questo calendario include YouTube e si vede solo nell’app web.",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._many": "{{count, number}} post in questo calendario includono YouTube e si vedono solo nell’app web.",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._other": "{{count, number}} post in questo calendario includono YouTube e si vedono solo nell’app web."
+  "This is one of {{count, number}} scheduled repeats. The others keep their times._other": "Questa è una di {{count, number}} ripetizioni programmate. Le altre mantengono il loro orario."
 }

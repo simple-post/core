@@ -30,7 +30,6 @@ export function Calendar({
   onNavigate,
   onSettings,
   onOpenLink,
-  onOpenWeb,
   onCreate,
   dashboard = false,
 }: {
@@ -41,7 +40,6 @@ export function Calendar({
   onNavigate: (input: Record<string, unknown>) => void;
   onSettings?: () => void;
   onOpenLink?: (url: string) => void;
-  onOpenWeb?: () => void;
   onCreate?: () => void;
   dashboard?: boolean;
 }) {
@@ -86,6 +84,7 @@ export function Calendar({
                       ...threadsSchedule,
                       open: onOpenLink && (() => onOpenLink(threadsSchedule.url)),
                     },
+                    hint: entry.webUrl && onOpenLink ? copy("Open the web app") : undefined,
                     details: entry.workflowState && (
                       <span className="block truncate text-[10px] text-muted-foreground">{entry.workflowState}</span>
                     ),
@@ -98,7 +97,9 @@ export function Calendar({
   const date = (value: string) => new Date(`${value}T12:00:00`);
   const Action = ({ target, children, className, title }: CalendarActionProps) => {
     const entry = "id" in target ? entries.get(target.id) : undefined;
-    if (entry && !onSelect)
+    // Posts with YouTube can only be opened in the web app.
+    const webUrl = onOpenLink && entry?.webUrl;
+    if (entry && !webUrl && (!onSelect || entry.webUrl))
       return (
         <div className={className} title={title}>
           {children}
@@ -115,9 +116,10 @@ export function Calendar({
           target.kind !== "settings" && "w-full text-start",
           entry && entry.id === selectedId && "ring-2 ring-primary",
         )}
-        aria-pressed={entry ? entry.id === selectedId : undefined}
+        aria-pressed={entry && !webUrl ? entry.id === selectedId : undefined}
         onClick={() => {
-          if (entry) onSelect?.(entry);
+          if (webUrl) onOpenLink(webUrl);
+          else if (entry) onSelect?.(entry);
           else if (target.kind === "settings") onSettings?.();
           else if (target.kind === "create") onCreate?.();
         }}>
@@ -165,25 +167,7 @@ export function Calendar({
       />
     </fieldset>
   );
-  const webOnly = data.webOnlyPostCount ? (
-    <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-      {copy("{{count, number}} posts in this calendar include YouTube and show only in the web app.", {
-        count: data.webOnlyPostCount,
-      })}
-      {onOpenWeb && (
-        <button type="button" className="underline underline-offset-2" onClick={onOpenWeb}>
-          {copy("Open the web app")}
-        </button>
-      )}
-    </p>
-  ) : null;
-  if (dashboard)
-    return (
-      <>
-        {calendar}
-        {webOnly}
-      </>
-    );
+  if (dashboard) return calendar;
   return (
     <section aria-label={t("publishingCalendar")} className="simplepost-visual space-y-3">
       <div className="flex items-center justify-between">

@@ -2111,7 +2111,6 @@
   "{{count, number}} photos": "{{count, number}} fotos",
   "{{count, number}} photos selected": "{{count, number}} fotos selecionadas",
   "{{count, number}} posts": "{{count, number}} publicações",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app.": "{{count, number}} publicações deste calendário incluem o YouTube e aparecem só no app da web.",
   "{{count, number}} removed": "{{count, number}} removidas",
   "{{count, number}} scheduled posts deleted": "{{count, number}} publicações agendadas excluídas",
   "{{count, number}} unused photos in this album.": "{{count, number}} fotos não usadas neste álbum.",
@@ -2659,8 +2658,5 @@
   "{{count, number}} scheduled posts deleted_other": "{{count, number}} publicações agendadas excluídas",
   "This is one of {{count, number}} scheduled repeats. The others keep their times._one": "Esta é uma de {{count, number}} repetição agendada. As outras mantêm os horários.",
   "This is one of {{count, number}} scheduled repeats. The others keep their times._many": "Esta é uma de {{count, number}} repetições agendadas. As outras mantêm os horários.",
-  "This is one of {{count, number}} scheduled repeats. The others keep their times._other": "Esta é uma de {{count, number}} repetições agendadas. As outras mantêm os horários.",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._one": "{{count, number}} publicação deste calendário inclui o YouTube e aparece só no app da web.",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._many": "{{count, number}} publicações deste calendário incluem o YouTube e aparecem só no app da web.",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._other": "{{count, number}} publicações deste calendário incluem o YouTube e aparecem só no app da web."
+  "This is one of {{count, number}} scheduled repeats. The others keep their times._other": "Esta é uma de {{count, number}} repetições agendadas. As outras mantêm os horários."
 }

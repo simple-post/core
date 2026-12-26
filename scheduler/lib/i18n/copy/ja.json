@@ -2037,7 +2037,6 @@
   "{{count, number}} photos": "写真{{count, number}}枚",
   "{{count, number}} photos selected": "写真{{count, number}}枚を選択中",
   "{{count, number}} posts": "投稿{{count, number}}件",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app.": "このカレンダーの投稿のうち{{count, number}}件はYouTubeを含むため、Webアプリでのみ表示されます。",
   "{{count, number}} removed": "削除{{count, number}}枚",
   "{{count, number}} scheduled posts deleted": "予約投稿{{count, number}}件を削除しました",
   "{{count, number}} unused photos in this album.": "このアルバムの未使用の写真は{{count, number}}枚です。",
@@ -2523,6 +2522,5 @@
   "Delete all {{count, number}}_other": "{{count, number}}件すべて削除",
   "Repeats · {{count, number}} scheduled_other": "繰り返し・{{count, number}}件予約済み",
   "{{count, number}} scheduled posts deleted_other": "予約投稿{{count, number}}件を削除しました",
-  "This is one of {{count, number}} scheduled repeats. The others keep their times._other": "これは予約されている{{count, number}}件の繰り返し投稿の1つです。ほかの投稿の時刻は変わりません。",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._other": "このカレンダーの投稿のうち{{count, number}}件はYouTubeを含むため、Webアプリでのみ表示されます。"
+  "This is one of {{count, number}} scheduled repeats. The others keep their times._other": "これは予約されている{{count, number}}件の繰り返し投稿の1つです。ほかの投稿の時刻は変わりません。"
 }

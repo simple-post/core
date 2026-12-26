@@ -1,6 +1,7 @@
 jest.mock("@/lib/youtube/api-access", () => ({
   ...jest.requireActual("@/lib/youtube/api-access"),
   externalPostListFilter: jest.fn(async () => ({})),
+  youtubePostIds: jest.fn(async () => new Set()),
   assertSupportedAccounts: jest.fn(),
   assertSupportedPost: jest.fn(),
 }));
@@ -79,7 +80,6 @@ it("flags a schedule with no destination even when earlier posts remain on it", 
   jest.mocked(PostsModel).mockImplementation(
     () =>
       ({
-        countPostsBetween: async () => 0,
         getPostsBetween: async () => [
           {
             id: "post-1",
@@ -120,9 +120,7 @@ it("flags an empty post listing only while no account is connected", async () =>
 });
 
 it("returns a native Threads schedule as a calendar reference without an editable post ID", async () => {
-  jest
-    .mocked(PostsModel)
-    .mockImplementation(() => ({ countPostsBetween: async () => 0, getPostsBetween: async () => [] }) as never);
+  jest.mocked(PostsModel).mockImplementation(() => ({ getPostsBetween: async () => [] }) as never);
   const marker = {
     id: "marker",
     handle: "creator",

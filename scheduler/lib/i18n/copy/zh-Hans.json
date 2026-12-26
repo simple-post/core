@@ -2037,7 +2037,6 @@
   "{{count, number}} photos": "{{count, number}} 张照片",
   "{{count, number}} photos selected": "已选择 {{count, number}} 张照片",
   "{{count, number}} posts": "{{count, number}} 条帖子",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app.": "此日历中有 {{count, number}} 条帖子包含 YouTube，仅在网页应用中显示。",
   "{{count, number}} removed": "移除 {{count, number}} 张",
   "{{count, number}} scheduled posts deleted": "已删除 {{count, number}} 条定时帖子",
   "{{count, number}} unused photos in this album.": "此相册中有 {{count, number}} 张未使用的照片。",
@@ -2523,6 +2522,5 @@
   "Delete all {{count, number}}_other": "删除全部 {{count, number}} 条",
   "Repeats · {{count, number}} scheduled_other": "重复发布 · 已定时 {{count, number}} 次",
   "{{count, number}} scheduled posts deleted_other": "已删除 {{count, number}} 条定时帖子",
-  "This is one of {{count, number}} scheduled repeats. The others keep their times._other": "这是 {{count, number}} 个定时重复发布中的一个。其他的时间保持不变。",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._other": "此日历中有 {{count, number}} 条帖子包含 YouTube，仅在网页应用中显示。"
+  "This is one of {{count, number}} scheduled repeats. The others keep their times._other": "这是 {{count, number}} 个定时重复发布中的一个。其他的时间保持不变。"
 }

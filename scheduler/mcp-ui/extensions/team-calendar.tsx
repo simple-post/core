@@ -167,6 +167,7 @@ export function TeamCalendar({
         data={data}
         busy={disabled}
         selectedId={selected ? `post:${selected.postId}` : undefined}
+        onOpenLink={(url) => void app.openLink({ url })}
         onSelect={({ postId }) => {
           if (postId) void act(() => openPost(postId));
         }}

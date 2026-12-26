@@ -2222,7 +2222,6 @@
   "{{count, number}} photos": "{{count, number}} صورة",
   "{{count, number}} photos selected": "تم تحديد {{count, number}} صورة",
   "{{count, number}} posts": "{{count, number}} منشور",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app.": "{{count, number}} منشور في هذا التقويم تتضمن YouTube ولا تظهر إلا في تطبيق الويب.",
   "{{count, number}} removed": "المُزالة: {{count, number}}",
   "{{count, number}} scheduled posts deleted": "تم حذف {{count, number}} منشور مجدول",
   "{{count, number}} unused photos in this album.": "{{count, number}} صورة غير مستخدمة في هذا الألبوم.",
@@ -2863,11 +2862,5 @@
   "This is one of {{count, number}} scheduled repeats. The others keep their times._two": "هذا أحد تكرارين ({{count, number}}) مجدولين. يحتفظ الآخر بوقته.",
   "This is one of {{count, number}} scheduled repeats. The others keep their times._few": "هذا واحد من {{count, number}} تكرارات مجدولة. تحتفظ التكرارات الأخرى بأوقاتها.",
   "This is one of {{count, number}} scheduled repeats. The others keep their times._many": "هذا واحد من {{count, number}} تكرارًا مجدولًا. تحتفظ التكرارات الأخرى بأوقاتها.",
-  "This is one of {{count, number}} scheduled repeats. The others keep their times._other": "هذا واحد من {{count, number}} تكرار مجدول. تحتفظ التكرارات الأخرى بأوقاتها.",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._zero": "{{count, number}} منشور في هذا التقويم يتضمن YouTube ولا يظهر إلا في تطبيق الويب.",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._one": "منشور واحد ({{count, number}}) في هذا التقويم يتضمن YouTube ولا يظهر إلا في تطبيق الويب.",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._two": "منشوران ({{count, number}}) في هذا التقويم يتضمنان YouTube ولا يظهران إلا في تطبيق الويب.",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._few": "{{count, number}} منشورات في هذا التقويم تتضمن YouTube ولا تظهر إلا في تطبيق الويب.",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._many": "{{count, number}} منشورًا في هذا التقويم تتضمن YouTube ولا تظهر إلا في تطبيق الويب.",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._other": "{{count, number}} منشور في هذا التقويم تتضمن YouTube ولا تظهر إلا في تطبيق الويب."
+  "This is one of {{count, number}} scheduled repeats. The others keep their times._other": "هذا واحد من {{count, number}} تكرار مجدول. تحتفظ التكرارات الأخرى بأوقاتها."
 }

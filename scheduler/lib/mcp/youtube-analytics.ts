@@ -63,5 +63,7 @@ Tell the user why: Google's YouTube API Services Developer Policies (section III
 
 For YouTube alone, explain this without calling a tool. For mixed requests, proceed for the other requested destinations only and say YouTube was skipped. For drafts and scheduled posts, tell the user to add YouTube in the web app before the post goes live. If the other destinations already published, tell them to create a separate YouTube post in the web app. Link ${YOUTUBE_WEB_ONLY_GUIDE_URL}. Never suggest the API, CLI or another integration as a workaround.
 
+Planned posts are the one exception: \`get_schedule\` and \`show_schedule\` also list posts that include YouTube, with their text, time and status in SimplePost. Such an entry has a \`webUrl\`. Give the user that link to open or change the post; other tools reject its ID.
+
 ${analyticsAvailable ? availableAnalyticsInstructions() : unavailableAnalyticsInstructions}`;
 }

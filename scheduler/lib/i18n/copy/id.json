@@ -2037,7 +2037,6 @@
   "{{count, number}} photos": "{{count, number}} foto",
   "{{count, number}} photos selected": "{{count, number}} foto dipilih",
   "{{count, number}} posts": "{{count, number}} postingan",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app.": "{{count, number}} postingan di kalender ini menyertakan YouTube dan hanya tampil di aplikasi web.",
   "{{count, number}} removed": "{{count, number}} dihapus",
   "{{count, number}} scheduled posts deleted": "{{count, number}} postingan terjadwal dihapus",
   "{{count, number}} unused photos in this album.": "{{count, number}} foto belum digunakan di album ini.",
@@ -2523,6 +2522,5 @@
   "Delete all {{count, number}}_other": "Hapus semua ({{count, number}})",
   "Repeats · {{count, number}} scheduled_other": "Berulang · {{count, number}} terjadwal",
   "{{count, number}} scheduled posts deleted_other": "{{count, number}} postingan terjadwal dihapus",
-  "This is one of {{count, number}} scheduled repeats. The others keep their times._other": "Ini salah satu dari {{count, number}} pengulangan terjadwal. Waktu yang lain tidak berubah.",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._other": "{{count, number}} postingan di kalender ini menyertakan YouTube dan hanya tampil di aplikasi web."
+  "This is one of {{count, number}} scheduled repeats. The others keep their times._other": "Ini salah satu dari {{count, number}} pengulangan terjadwal. Waktu yang lain tidak berubah."
 }

@@ -1,6 +1,6 @@
 jest.mock("@/lib/youtube/api-access", () => ({
   ...jest.requireActual("@/lib/youtube/api-access"),
-  externalPostListFilter: jest.fn(async () => ({})),
+  youtubePostIds: jest.fn(async () => new Set()),
   assertSupportedAccounts: jest.fn(),
   assertSupportedPost: jest.fn(),
 }));
@@ -12,6 +12,7 @@ import { prisma } from "@/lib/prisma";
 import { requireBigBangScheduling } from "@/lib/scheduling/access";
 import { resolveSchedulingWorkspace } from "@/lib/scheduling/workspace-scope";
 import { ForbiddenError } from "@/lib/utils/errors";
+import { youtubePostIds } from "@/lib/youtube/api-access";
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
@@ -36,7 +37,6 @@ jest.mock("@/lib/mcp/tools/schedule-workspaces", () => ({
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 const DAY = { view: "day", date: "2099-01-05", timeZone: "UTC" } as const;
 const getPostsBetween = jest.fn();
-const countPostsBetween = jest.fn();
 
 function post(overrides: Record<string, unknown>) {
   return {
@@ -56,9 +56,8 @@ function entries(result: Awaited<ReturnType<typeof getSchedule>>) {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.mocked(PostsModel).mockImplementation(() => ({ getPostsBetween, countPostsBetween }) as never);
+  jest.mocked(PostsModel).mockImplementation(() => ({ getPostsBetween }) as never);
   getPostsBetween.mockResolvedValue([]);
-  countPostsBetween.mockResolvedValue(0);
   jest.mocked(prisma.userPublishingPreferences.findUnique).mockResolvedValue(null);
   jest.mocked(getUserPostingSlots).mockResolvedValue([{ time: "09:00", weekdays: EVERY_DAY }]);
   jest.mocked(loadWorkspaceSlotScopes).mockResolvedValue([]);
@@ -97,17 +96,26 @@ describe("without advanced scheduling", () => {
     expect(showScheduleOutputSchema.safeParse(result).success).toBe(true);
   });
 
-  it("says how many posts with YouTube are missing without describing them", async () => {
-    countPostsBetween.mockResolvedValue(3);
-    getPostsBetween.mockResolvedValue([post({})]);
+  it("links a post with YouTube to the web app and keeps YouTube's errors out", async () => {
+    getPostsBetween.mockResolvedValue([
+      post({ id: "video", status: "failed", errorMessage: "Said by YouTube" }),
+      post({ id: "post-2", status: "failed", errorMessage: "Said by X" }),
+    ]);
+    jest.mocked(youtubePostIds).mockResolvedValueOnce(new Set(["video"]));
 
     const result = await getSchedule("user", DAY);
 
-    expect(result.webOnlyPostCount).toBe(2);
+    expect(youtubePostIds).toHaveBeenCalledWith("user", ["video", "post-2"]);
+    expect(entries(result)).toEqual([
+      expect.objectContaining({
+        postId: "video",
+        errorMessage: null,
+        webUrl: expect.stringMatching(/^https?:.*\/posts\/video$/),
+      }),
+      expect.not.objectContaining({ webUrl: expect.anything() }),
+    ]);
+    expect(entries(result)[1].errorMessage).toBe("Said by X");
     expect(showScheduleOutputSchema.safeParse(result).success).toBe(true);
-    countPostsBetween.mockResolvedValue(1);
-    const complete = await getSchedule("user", DAY);
-    expect(complete.webOnlyPostCount).toBeFalsy();
   });
 
   it("shows a published post at the moment it went out", async () => {

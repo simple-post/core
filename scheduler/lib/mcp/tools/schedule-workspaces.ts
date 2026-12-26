@@ -1,4 +1,4 @@
-import { hasMcpScope } from "@/lib/mcp/config";
+import { getAppBaseUrl, hasMcpScope } from "@/lib/mcp/config";
 import type { McpToolAuthContext } from "@/lib/mcp/server";
 import { resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
 import { prisma } from "@/lib/prisma";
@@ -27,6 +27,7 @@ export async function scheduleWorkspaceChoices(context: McpToolAuthContext) {
 
 export async function loadTeamCalendar(context: McpToolAuthContext, id: string, from: Date, to: Date) {
   await resolveMcpWorkspace(context, id);
+  const plannedAt = { gte: from, lt: to };
   const workspace = await prisma.teamWorkspace.findFirst({
     where: { id, members: { some: { userId: context.userId } } },
     select: {
@@ -35,9 +36,9 @@ export async function loadTeamCalendar(context: McpToolAuthContext, id: string, 
       color: true,
       creatorId: true,
       members: { where: { userId: context.userId }, select: { role: true, approver: true } },
-      threadsScheduleMarkers: { where: { scheduledFor: { gte: from, lt: to } }, select: calendarMarkerSelect },
+      threadsScheduleMarkers: { where: { scheduledFor: plannedAt }, select: calendarMarkerSelect },
       posts: {
-        where: { NOT: youtubeTeamPost, plannedAt: { gte: from, lt: to } },
+        where: { plannedAt },
         orderBy: [{ plannedAt: "asc" }, { id: "asc" }],
         select: {
           id: true,
@@ -59,6 +60,11 @@ export async function loadTeamCalendar(context: McpToolAuthContext, id: string, 
   });
   const member = workspace?.members[0];
   if (!workspace || !member) throw new NotFoundError("Workspace not found");
+  const youtubePosts = await prisma.teamPost.findMany({
+    where: { ...youtubeTeamPost, workspaceId: id, plannedAt },
+    select: { id: true },
+  });
+  const youtubeIds = new Set(youtubePosts.map((post) => post.id));
   const canWrite = hasMcpScope(context.scope, "posts:write");
   const canEdit = canWrite && (member.role === "Admin" || member.role === "Editor");
   return {
@@ -101,6 +107,9 @@ export async function loadTeamCalendar(context: McpToolAuthContext, id: string, 
           status,
           platforms,
           workflowState: post.state.name,
+          ...(youtubeIds.has(post.id) && {
+            webUrl: `${getAppBaseUrl()}/posts/${encodeURIComponent(post.id)}?workspace=${encodeURIComponent(id)}`,
+          }),
           errorMessage: deliveries.find((item) => item.errorMessage)?.errorMessage ?? null,
         },
       ];

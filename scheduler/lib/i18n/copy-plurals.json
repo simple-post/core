@@ -66,6 +66,5 @@
   "Delete all {{count, number}}": "Delete all {{count, number}}",
   "Repeats · {{count, number}} scheduled": "Repeats · {{count, number}} scheduled",
   "{{count, number}} scheduled posts deleted": "{{count, number}} scheduled post deleted",
-  "This is one of {{count, number}} scheduled repeats. The others keep their times.": "This is one of {{count, number}} scheduled repeat. The others keep their times.",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app.": "{{count, number}} post in this calendar includes YouTube and shows only in the web app."
+  "This is one of {{count, number}} scheduled repeats. The others keep their times.": "This is one of {{count, number}} scheduled repeat. The others keep their times."
 }

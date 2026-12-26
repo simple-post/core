@@ -2037,7 +2037,6 @@
   "{{count, number}} photos": "{{count, number}} 張照片",
   "{{count, number}} photos selected": "已選取 {{count, number}} 張照片",
   "{{count, number}} posts": "{{count, number}} 則貼文",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app.": "此行事曆中有 {{count, number}} 則貼文包含 YouTube，僅會顯示在網頁應用程式中。",
   "{{count, number}} removed": "移除 {{count, number}} 張",
   "{{count, number}} scheduled posts deleted": "已刪除 {{count, number}} 則排程貼文",
   "{{count, number}} unused photos in this album.": "此相簿中有 {{count, number}} 張未使用的照片。",
@@ -2523,6 +2522,5 @@
   "Delete all {{count, number}}_other": "刪除全部 {{count, number}} 則",
   "Repeats · {{count, number}} scheduled_other": "重複發佈 · 已排程 {{count, number}} 次",
   "{{count, number}} scheduled posts deleted_other": "已刪除 {{count, number}} 則排程貼文",
-  "This is one of {{count, number}} scheduled repeats. The others keep their times._other": "這是 {{count, number}} 次排程重複發佈中的一次。其他次的時間維持不變。",
-  "{{count, number}} posts in this calendar include YouTube and show only in the web app._other": "此行事曆中有 {{count, number}} 則貼文包含 YouTube，僅會顯示在網頁應用程式中。"
+  "This is one of {{count, number}} scheduled repeats. The others keep their times._other": "這是 {{count, number}} 次排程重複發佈中的一次。其他次的時間維持不變。"
 }

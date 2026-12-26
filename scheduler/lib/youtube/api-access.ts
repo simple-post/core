@@ -50,6 +50,19 @@ export async function externalPostListFilter(userId: string): Promise<Prisma.Pos
   };
 }
 
+/** Which of these posts include YouTube, by the same rule {@link assertSupportedPost} enforces. */
+export async function youtubePostIds(userId: string, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const [connected, historical] = await Promise.all([
+    prisma.post.findMany({
+      where: { userId, id: { in: ids }, accounts: { some: { platform: "youtube" } } },
+      select: { id: true },
+    }),
+    historicalYouTubePosts(userId),
+  ]);
+  return new Set([...connected, ...historical].map((post) => post.id));
+}
+
 export async function assertSupportedPost(userId: string, id: string) {
   const connected = await prisma.post.findFirst({
     where: { userId, id, accounts: { some: { platform: "youtube" } } },

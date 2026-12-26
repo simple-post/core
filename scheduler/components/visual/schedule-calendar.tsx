@@ -25,6 +25,8 @@ export type CalendarPostData = {
   accountIds?: string[];
   errorMessage?: string | null;
   details?: ReactNode;
+  /** What opening the post does, when it is not the usual thing. */
+  hint?: string;
   /** Category colour id and name (BIGBANG); drawn as a dot. */
   categoryColor?: string | null;
   categoryName?: string | null;
@@ -939,6 +941,7 @@ function CalendarPost({
           {message}
         </span>
         {post.details}
+        {post.hint && <span className="block truncate underline underline-offset-2">{post.hint}</span>}
       </Action>
     );
   }
@@ -984,6 +987,7 @@ function CalendarPost({
         </span>
         <span className={cn("mt-0.5 block text-[11px]", isFailed ? "text-destructive" : "text-muted-foreground")}>
           {post.details ?? statusLabel}
+          {post.hint && <span className="block underline underline-offset-2">{post.hint}</span>}
         </span>
         {post.categoryName ? (
           <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">

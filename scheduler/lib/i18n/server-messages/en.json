@@ -511,7 +511,7 @@
   "Paginated posts with their combined metrics for a period, sortable by any metric (views, likes, engagements, engagementRate, …).": "Paginated posts with their combined metrics for a period, sortable by any metric (views, likes, engagements, engagementRate, …).",
   "Paid Partnership publishing requires Instagram connected through a Facebook Page.": "Paid Partnership publishing requires Instagram connected through a Facebook Page.",
   "Parent ID reported by Threads after publishing.": "Parent ID reported by Threads after publishing.",
-  "Pause or resume publishing for this category.": "Pause or resume publishing for this category.",
+  "True holds posts. False resumes publishing to connected social accounts.": "True holds posts. False resumes publishing to connected social accounts.",
   "Pending OAuth connection ID.": "Pending OAuth connection ID.",
   "Pending connection expired": "Pending connection expired",
   "Pending connection not found": "Pending connection not found",

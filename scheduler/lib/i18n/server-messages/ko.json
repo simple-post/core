@@ -1076,7 +1076,7 @@
   "Connected account ID, or null when the slots apply to every account.": "계정 ID. 모든 계정이면 null.",
   "Every posting-slot scope with slots, general first. A post uses the first non-empty scope of: its category and account, its category, its account, then general.": "시간대가 있는 범위. 일반, 카테고리와 계정, 카테고리, 계정, 일반 순.",
   "No free posting slot for {{account}} in the next {{days}} days. Add posting slots in Settings.": "앞으로 {{days}}일 동안 {{account}}에 빈 게시 시간대가 없습니다. 설정에서 게시 시간대를 추가하세요.",
-  "Pause or resume publishing for this category.": "게시를 일시 중지하거나 다시 시작.",
+  "True holds posts. False resumes publishing to connected social accounts.": "예약 게시물을 보류하려면 true로 설정하세요. 스케줄러가 연결된 소셜 계정에 예약 게시물을 다시 게시할 수 있도록 하려면 false로 설정하세요.",
   "Pick a random upcoming slot instead of the soonest one.": "가장 가까운 시간 대신 무작위.",
   "Set to 'draft' to save as a draft or 'schedule' to schedule for later. Omit to keep the current state. 'next_slot' schedules each account into its next free posting slot (see get_posting_slots). Accounts can get different times, including two accounts on the same platform, but it stays ONE post. A category with shuffle picks a random upcoming slot instead of the soonest one.": "'draft'로 설정하면 초안으로 저장하고, 'schedule'로 설정하면 나중에 게시하도록 예약합니다. 생략하면 현재 상태를 유지합니다. 'next_slot'을 지정하면 각 플랫폼을 다음 빈 게시 시간대에 예약합니다(get_posting_slots 참조). 플랫폼이 다른 계정은 시간이 다를 수 있지만 게시물은 하나로 유지됩니다.",
   "Start the category paused so its posts do not publish.": "일시 중지로 시작해 게시하지 않음.",

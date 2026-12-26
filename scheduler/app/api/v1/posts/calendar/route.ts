@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { categoryFilterFromSearchParams } from "@/lib/scheduling/access";
 import { listThreadsScheduleMarkers } from "@/lib/threads-schedule-markers";
 import { BadRequestError, handleApiError } from "@/lib/utils/errors";
-import { externalPostListFilter, isExternalRestSession } from "@/lib/youtube/api-access";
+import { isExternalRestSession } from "@/lib/youtube/api-access";
 
 export const dynamic = "force-dynamic";
 
@@ -49,10 +49,7 @@ export async function GET(req: NextRequest) {
     }
 
     const external = isExternalRestSession(session);
-    const repository = new PostsModel(
-      session.user.id,
-      external ? await externalPostListFilter(session.user.id) : undefined,
-    );
+    const repository = new PostsModel(session.user.id, { external });
     const category = await categoryFilterFromSearchParams(session.user.id, searchParams);
     const [posts, threadsSchedules] = await Promise.all([
       repository.getPostsBetween(from, to, category ? { category } : {}),

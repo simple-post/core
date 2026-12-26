@@ -35,8 +35,8 @@ it.each([
   getPostById.mockResolvedValue(post);
   find.mockImplementation(({ where }) => (where.state.in.includes(state) ? { postId: post.id } : null));
   const result = await read();
-  expect(PostsModel).toHaveBeenCalledWith("owner");
-  expect(getPostById).toHaveBeenCalledWith("current", false);
+  expect(PostsModel).toHaveBeenCalledWith("owner", { external: false });
+  expect(getPostById).toHaveBeenCalledWith("current");
   expect(find).toHaveBeenCalledWith({
     where: { postId: "current", operation: "post", state: { in: ["started", "unknown"] } },
     select: { postId: true },

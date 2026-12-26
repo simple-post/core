@@ -18,7 +18,7 @@ import { saveSlotChanges, listPostingSlotScopes } from "@/lib/posting-slots/sett
 import { prisma } from "@/lib/prisma";
 import { sanitizeForJson } from "@/lib/utils/errors";
 import { dispatchPostWebhooks } from "@/lib/webhooks";
-import { externalPostListFilter, assertSupportedPost } from "@/lib/youtube/api-access";
+import { assertSupportedPost } from "@/lib/youtube/api-access";
 
 import type { Prisma } from "@prisma/client";
 
@@ -83,7 +83,7 @@ it.each(["cli", "api_key", "mcp"])("rejects mixed YouTube creates through REST f
   expect(sdkPost).not.toHaveBeenCalled();
 });
 
-it("keeps a disconnected channel's upload result out of personal history, counts and API replays", async () => {
+it("lists a disconnected channel's post for other apps without its upload result, and blocks API replays", async () => {
   const post = await prisma.post.create({
     data: {
       userId,
@@ -93,13 +93,9 @@ it("keeps a disconnected channel's upload result out of personal history, counts
       accountResults: { oldChannel: { platform: "youtube", postId: "video-id", success: true } },
     },
   });
-  const apiPosts = new PostsModel(userId, await externalPostListFilter(userId));
-  const counts = await apiPosts.getPostCounts();
-  const past = await apiPosts.getPastPosts();
-  const webCounts = await new PostsModel(userId).getPostCounts();
-  expect(counts.counts.past).toBe(0);
-  expect(past.data).toEqual([]);
-  expect(webCounts.counts.past).toBe(1);
+  const past = await new PostsModel(userId, { external: true }).getPastPosts();
+  expect(past.data).toMatchObject([{ id: post.id, message: "Published video", platforms: ["youtube"] }]);
+  expect(JSON.stringify(past)).not.toContain("video-id");
   await expect(assertSupportedPost(userId, post.id)).rejects.toMatchObject({ code: "YOUTUBE_NOT_SUPPORTED" });
   jest.mocked(requireAuth).mockResolvedValue({ user: { id: userId }, session: { token: "api_key" } } as never);
   const response = await create(

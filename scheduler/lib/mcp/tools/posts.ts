@@ -59,8 +59,9 @@ import { hasDocumentMedia } from "@/lib/validation/document-content";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
 import { usesAdvancedScheduling } from "@/lib/validations/posts";
 import { dispatchPostWebhooks } from "@/lib/webhooks";
-import { externalPostListFilter } from "@/lib/youtube/api-access";
 import type { AccountOverridesMap, AccountResultsMap, MediaFile, SocialPost, ThreadSegment } from "@/types";
+
+import { youtubeDestinations } from "../youtube-access";
 
 import { resolveMcpAccountOptions } from "./account-options";
 import { listAccounts, mcpAccountIdentitySchema, mcpAccountSchema } from "./accounts";
@@ -1093,22 +1094,26 @@ export async function inspectPosts(
       : undefined;
   const userId = scope?.userId ?? actorId;
   const engaged = scope ? await engagementPlatforms(userId, actorId) : [];
-  // YouTube history stays in the signed-in web app.
+  // History imported from YouTube stays in the signed-in web app.
   const nativeScope = scope ? { ...scope, platforms: engaged.filter((platform) => platform !== "youtube") } : undefined;
   if (input.categoryId) await requireBigBangScheduling(userId);
   const bigBang = Boolean(access.bigBangEnabled || input.categoryId);
   const category = input.postId ? undefined : input.categoryId;
   if (nativeScope && input.status !== "posted" && input.status !== "all" && !input.postId)
     throw new Error("Tracked native posts are published posts. Use status posted.");
-  const repository = new PostsModel(userId, await externalPostListFilter(userId));
+  const repository = new PostsModel(userId, { external: true });
   const accountMap = await getAccountMap(userId, nativeScope?.workspaceId);
+  const noAccounts = accountMap.size === 0;
+  // Saved posts name every destination. The channel itself stays in the web app.
+  if (!nativeScope) {
+    for (const account of await youtubeDestinations(userId)) accountMap.set(account.accountId, account);
+  }
   const page = input.page ?? 1;
   const limit = input.limit ?? 10;
-  const guidance: { connectAccountsUrl?: string } =
-    accountMap.size === 0 ? { connectAccountsUrl: getConnectAccountsUrl() } : {};
+  const guidance: { connectAccountsUrl?: string } = noAccounts ? { connectAccountsUrl: getConnectAccountsUrl() } : {};
 
   if (input.postId) {
-    const post = await repository.getPostById(input.postId, true, undefined, nativeScope);
+    const post = await repository.getPostById(input.postId, false, undefined, nativeScope);
     if (!post) {
       throw new Error(POST_NOT_FOUND_MESSAGE);
     }

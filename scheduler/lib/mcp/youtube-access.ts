@@ -1,3 +1,4 @@
+import { getAppBaseUrl } from "@/lib/mcp/config";
 import { prisma } from "@/lib/prisma";
 import {
   assertSupportedPost,
@@ -10,6 +11,36 @@ export { YOUTUBE_WEB_ONLY_MESSAGE as youtubeMcpNotice } from "@/lib/youtube/api-
 
 // A post published with postingMode "now" can no longer be edited, so cover both outcomes.
 export const youtubeMcpHint = `YouTube was skipped. ${YOUTUBE_WEB_ONLY_NOTICE} To include it, open the draft or scheduled post in the web app and add YouTube before it goes live. If the other destinations have already published, create a separate post with only YouTube there. ${YOUTUBE_WEB_ONLY_GUIDE_URL}`;
+
+/** Where the user adds YouTube to a saved post, or changes a post that has it. */
+export function youtubeWebAppLink(postId: string, workspaceId?: string): string {
+  const query = workspaceId ? `?workspace=${encodeURIComponent(workspaceId)}` : "";
+  return `Open this post in the web app to add, change or check YouTube: ${getAppBaseUrl()}/posts/${encodeURIComponent(postId)}${query}`;
+}
+
+/** The YouTube destinations of saved posts, without anything read from the channel. */
+export async function youtubeDestinations(userId: string) {
+  const channels = await prisma.connectedAccount.findMany({
+    where: { userId, workspaceId: null, platform: "youtube" },
+    select: { id: true },
+  });
+  return channels.map(({ id }) => ({
+    accountId: id,
+    platform: "youtube",
+    username: null,
+    displayName: "YouTube",
+    profilePicture: null,
+    credentialStatus: {
+      state: "web_only",
+      severity: "ok" as const,
+      label: "Web app only",
+      message: "YouTube is managed in the SimplePost web app.",
+      action: "none" as const,
+      expiresAt: null,
+      refreshTokenExpiresAt: null,
+    },
+  }));
+}
 
 type Targets = {
   accountIds?: string[];

@@ -22,7 +22,7 @@ export default defineRoute({
       tags: ["Posts"],
       summary: "List posts",
       description:
-        "Lists drafts, scheduled, past, failed, or all posts for the authenticated user. REST bearer clients see only posts without YouTube destinations or upload results.",
+        "Lists drafts, scheduled, past, failed, or all posts for the authenticated user. Posts with YouTube are included for REST bearer clients, with what SimplePost stores but without YouTube video IDs, links, errors or analytics.",
       security: userAuthSecurity,
       requestParams: {
         query: z.object({

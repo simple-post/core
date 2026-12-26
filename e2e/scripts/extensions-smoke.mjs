@@ -149,6 +149,7 @@ if (location.search.includes('week') || location.search.includes('month')) {
 if (location.search.includes('youtube-post')) {
  const day=launch.schedule.days.find(item=>item.isToday);
  day.entries.push({...day.entries[0],id:'post:video',kind:'post',postId:'video',message:'Studio tour',platforms:['youtube','x'],status:'scheduled'});
+ launch.posts.posts=[{id:'video',message:'Studio tour',status:'scheduled',accounts:[{accountId:'youtube',platform:'youtube',displayName:'YouTube'},{accountId:'x',platform:'x'}],scheduledFor:day.entries[0].at}];
 }
 if (location.search.includes('guess-zone')) { launch.preferences.timeZoneConfirmed=false; launch.preferences.timeZone='UTC'; }
 if (location.search.includes('localized-times')) {
@@ -603,6 +604,15 @@ try {
       path: path.resolve(root, `../e2e/test-results/extensions-smoke/${query.replaceAll("&", "-")}.png`),
     });
   }
+  await page.goto(`${base}/?youtube-post`);
+  const videoPosts = page.frameLocator("iframe");
+  await videoPosts.getByRole("button", { name: "Edit", exact: true }).first().click();
+  await expect.poll(() => page.evaluate(() => window.links.at(-1)?.url)).toBe("https://app.simplepost.social/posts/video/edit");
+  assert.equal(
+    await page.evaluate(() => window.calls.some(({ name }) => name === "start_post_editor_session")),
+    false,
+    "A post with YouTube must not open in the chat editor",
+  );
   // An inline host adopts the size reported by the widget. The tall, stacked
   // week must shrink again when the user opens a day or widens the chat.
   await page.setViewportSize({ width: 740, height: 900 });

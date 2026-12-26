@@ -190,6 +190,7 @@ export const PostSchema = z
     thread: ThreadSchema.optional(),
     threadResults: z.record(z.string(), z.array(ThreadSegmentResultSchema)).optional(),
     accountResults: z.record(z.string(), JsonValueSchema).nullable().optional(),
+    platforms: z.array(z.string()).optional().describe("Destination platforms, for REST bearer clients."),
     quotePostId: z.string().nullable().optional(),
     categoryId: z.string().optional().describe("The post's category."),
     category: z

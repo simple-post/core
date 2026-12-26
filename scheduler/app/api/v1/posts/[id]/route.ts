@@ -17,9 +17,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   try {
     const { id } = await params;
     const session = await requireReadAuth(req);
-    const repository = new PostsModel(session.user.id);
+    const repository = new PostsModel(session.user.id, { external: isExternalRestSession(session) });
 
-    const post = await repository.getPostById(id, isExternalRestSession(session));
+    const post = await repository.getPostById(id);
     if (!post) {
       throw new NotFoundError(serverMessage("Post not found"));
     }

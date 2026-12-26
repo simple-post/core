@@ -498,79 +498,88 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
       {launch.posts.posts.length === 0 ? (
         <EmptyPosts type={activeDashboardTab} />
       ) : (
-        launch.posts.posts.map((post) => (
-          <PostCardView
-            key={post.id}
-            post={{
-              message: post.message,
-              status: post.status,
-              media: post.media ?? [],
-              quotePostId: post.quotePostId,
-            }}
-            {...postCardAccounts(
-              post.accounts.map((account) => ({
-                ...account,
-                email: null,
-                platformAccountId: getPlatformName(account.platform),
-              })),
-            )}
-            metrics={bigBang && post.category ? <PostCategoryBadge category={post.category} className="mt-2" /> : null}
-            dateLabel={postCardDateLabel(post, locale, copy, launch.schedule.timeZone)}
-            waitingForTikTok={post.recovery?.state === "waiting"}
-            selection={
-              <input
-                type="checkbox"
-                aria-label={t("selectPost", { post: post.message.slice(0, 60) || t("untitledPost") })}
-                checked={chosenPosts.includes(post.id)}
-                onChange={(event) => {
-                  const ids = event.target.checked
-                    ? [...chosenPosts, post.id].slice(0, 20)
-                    : chosenPosts.filter((id) => id !== post.id);
-                  setChosenPosts(ids);
-                  if (app) void attachSelection(app, { ...selection, postIds: ids }).catch(() => {});
-                }}
-              />
-            }
-            actions={
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={busy || ((post.status === "draft" || post.status === "scheduled") && !canCompose)}
-                  onClick={() =>
-                    void act(async () => {
-                      await (post.status === "draft" || post.status === "scheduled"
-                        ? openEditor(post.id)
-                        : app?.openLink({ url: `${launch.accountsUrl.split("/accounts")[0]}/posts/${post.id}` }));
-                    })
-                  }>
-                  {post.status === "draft" || post.status === "scheduled" ? t("edit") : t("viewResults")}
-                </Button>
-
-                {app && canCompose && (
-                  <PostCardActions
-                    status={post.status}
-                    onPublish={() => void act(() => openEditor(post.id, null, "now"))}
-                    onSchedule={() => void act(() => openEditor(post.id, null, "schedule"))}
-                    onEdit={() =>
+        launch.posts.posts.map((post) => {
+          // Only the web app may change a post with YouTube.
+          const edit = (mode?: PostingMode) =>
+            post.accounts.some((account) => account.platform === "youtube")
+              ? app?.openLink({ url: `${appOrigin}/posts/${encodeURIComponent(post.id)}/edit` })
+              : openEditor(post.id, null, mode);
+          return (
+            <PostCardView
+              key={post.id}
+              post={{
+                message: post.message,
+                status: post.status,
+                media: post.media ?? [],
+                quotePostId: post.quotePostId,
+              }}
+              {...postCardAccounts(
+                post.accounts.map((account) => ({
+                  ...account,
+                  email: null,
+                  platformAccountId: getPlatformName(account.platform),
+                })),
+              )}
+              metrics={
+                bigBang && post.category ? <PostCategoryBadge category={post.category} className="mt-2" /> : null
+              }
+              dateLabel={postCardDateLabel(post, locale, copy, launch.schedule.timeZone)}
+              waitingForTikTok={post.recovery?.state === "waiting"}
+              selection={
+                <input
+                  type="checkbox"
+                  aria-label={t("selectPost", { post: post.message.slice(0, 60) || t("untitledPost") })}
+                  checked={chosenPosts.includes(post.id)}
+                  onChange={(event) => {
+                    const ids = event.target.checked
+                      ? [...chosenPosts, post.id].slice(0, 20)
+                      : chosenPosts.filter((id) => id !== post.id);
+                    setChosenPosts(ids);
+                    if (app) void attachSelection(app, { ...selection, postIds: ids }).catch(() => {});
+                  }}
+                />
+              }
+              actions={
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy || ((post.status === "draft" || post.status === "scheduled") && !canCompose)}
+                    onClick={() =>
                       void act(async () => {
-                        await (post.status === "failed"
-                          ? app.openLink({ url: `${appOrigin}/posts/${encodeURIComponent(post.id)}/edit` })
-                          : openEditor(post.id));
+                        await (post.status === "draft" || post.status === "scheduled"
+                          ? edit()
+                          : app?.openLink({ url: `${launch.accountsUrl.split("/accounts")[0]}/posts/${post.id}` }));
                       })
-                    }
-                    onQuote={() =>
-                      void app.openLink({ url: `${appOrigin}/schedule?quotePostId=${encodeURIComponent(post.id)}` })
-                    }
-                    onDelete={() =>
-                      void app.openLink({ url: `${appOrigin}/posts/${encodeURIComponent(post.id)}?action=delete` })
-                    }
-                  />
-                )}
-              </>
-            }
-          />
-        ))
+                    }>
+                    {post.status === "draft" || post.status === "scheduled" ? t("edit") : t("viewResults")}
+                  </Button>
+
+                  {app && canCompose && (
+                    <PostCardActions
+                      status={post.status}
+                      onPublish={() => void act(async () => void (await edit("now")))}
+                      onSchedule={() => void act(async () => void (await edit("schedule")))}
+                      onEdit={() =>
+                        void act(async () => {
+                          await (post.status === "failed"
+                            ? app.openLink({ url: `${appOrigin}/posts/${encodeURIComponent(post.id)}/edit` })
+                            : edit());
+                        })
+                      }
+                      onQuote={() =>
+                        void app.openLink({ url: `${appOrigin}/schedule?quotePostId=${encodeURIComponent(post.id)}` })
+                      }
+                      onDelete={() =>
+                        void app.openLink({ url: `${appOrigin}/posts/${encodeURIComponent(post.id)}?action=delete` })
+                      }
+                    />
+                  )}
+                </>
+              }
+            />
+          );
+        })
       )}
       {launch.posts.pagination && launch.posts.posts.length > 0 && (
         <PostListFooter

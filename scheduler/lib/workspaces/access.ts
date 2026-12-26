@@ -8,7 +8,7 @@ import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { calendarMarkerSelect } from "@/lib/threads-schedule-markers";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/lib/utils/errors";
-import { youtubeTeamPost } from "@/lib/youtube/api-access";
+import { YOUTUBE_RESULT_MESSAGE } from "@/lib/youtube/api-access";
 import type { AccountResultsMap } from "@/types";
 
 import { workspaceFields, type Actor } from "./contracts";
@@ -128,6 +128,10 @@ export async function acceptInvite(actor: Actor, workspaceId: string, inviteId: 
   if (accepted.owner) await recordFunnelEvent(accepted.owner, "invite_accepted", { key: inviteId, planAtTime: true });
   return { id: accepted.id };
 }
+function includesYouTube(snapshot: Prisma.JsonValue) {
+  const { variants } = snapshot as { variants?: { platform: string }[] };
+  return variants?.some(({ platform }) => platform === "youtube") ?? false;
+}
 export async function readWorkspace(
   actor: Actor,
   id: string,
@@ -135,7 +139,7 @@ export async function readWorkspace(
   web = false,
 ) {
   const showMetrics = web && (await hasFeature(actor.id, "POST_ANALYTICS"));
-  const postFilter = { ...(!web && { NOT: youtubeTeamPost }), id: options?.postId, stateId: options?.stateId };
+  const postFilter = { id: options?.postId, stateId: options?.stateId };
   return prisma.$transaction(
     async (tx) => {
       const member = await membership(tx, id, actor.id);
@@ -232,6 +236,12 @@ export async function readWorkspace(
           ...review,
           deliveries: review.deliveries.map(({ accountResults, ...delivery }) => ({
             ...delivery,
+            // Other apps see that a YouTube delivery failed, not what YouTube answered.
+            ...(!web &&
+              delivery.errorMessage &&
+              includesYouTube(review.snapshot) && {
+                errorMessage: YOUTUBE_RESULT_MESSAGE,
+              }),
             ...(web &&
               delivery.status === "failed" && {
                 unsent: reachedNoPlatform(
@@ -241,6 +251,8 @@ export async function readWorkspace(
               }),
             accounts: [
               ...delivery.accounts.map((account) => {
+                if (!web && account.platform === "youtube")
+                  return { platform: account.platform, displayName: null, username: null };
                 if (!web)
                   return { platform: account.platform, displayName: account.displayName, username: account.username };
                 const result = (accountResults as AccountResultsMap | null)?.[account.id];

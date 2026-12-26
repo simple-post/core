@@ -16,7 +16,6 @@ jest.mock("@/lib/middleware/auth", () => ({ requireReadAuth: jest.fn() }));
 jest.mock("@/lib/post-analytics/http/request-session", () => ({ analyticsRequestSession: jest.fn() }));
 jest.mock("@/lib/threads-schedule-markers", () => ({ listThreadsScheduleMarkers: jest.fn(async () => []) }));
 jest.mock("@/lib/youtube/api-access", () => ({
-  externalPostListFilter: jest.fn(),
   isExternalRestSession: jest.fn(() => false),
 }));
 

@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useSharedComposer } from "@/components/use-shared-composer";
 import { getPlatformName, normalizePlatformId } from "@/components/visual/platforms";
+import { useLeaveGuard } from "@/components/unsaved-changes";
 import { ComposerDestinationNotice, PostComposer } from "@/components/visual/post-composer";
 import { useFeatures } from "@/hooks/use-features";
 import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
@@ -97,6 +98,7 @@ function WorkspacePostFormContent({
     onSelectionChange: post ? undefined : (ids) => rememberPostAccountIds(ids, userId, w.id),
   });
   const { draft, accounts, accountsLoading, selectedAccounts } = composer;
+  const leaveGuard = useLeaveGuard();
   const {
     media,
     selectedAccountIds,
@@ -284,6 +286,11 @@ function WorkspacePostFormContent({
         : { action: "createPost", ...repeats, ...fields },
     );
     if (!saved) return;
+    draft.markSaved();
+    if (!locked)
+      toast.success(
+        mode === "draft" ? copy("Draft saved") : w.member.approver ? copy("Post saved") : copy("Submitted for review"),
+      );
     if (post) {
       close();
       return;
@@ -309,7 +316,7 @@ function WorkspacePostFormContent({
       }
       submitLabel={post ? copy("Save changes") : copy("Save draft")}
       onSubmit={submit}
-      onCancel={close}
+      onCancel={() => leaveGuard(close)}
       disabled={!canSave}
       submitting={busy}
       onClear={
@@ -463,6 +470,7 @@ function WorkspacePostFormContent({
           {!locked && composer.sections.summary(w.name)}
         </div>
       }
+      submitNotice={!locked && composer.sections.submitNotice(workspaceHref(composerPath, w.id))}
       preview={composer.sections.preview(timed ? validDate : undefined)}
     />
   );

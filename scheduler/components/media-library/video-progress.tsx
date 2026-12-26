@@ -1,26 +1,27 @@
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+
 export function VideoProgress({ stage, done, total }: { stage?: string | null; done?: number; total?: number }) {
+  const { copy } = useUiCopy();
   const label =
     stage === "ready"
-      ? "Loading video…"
+      ? copy("Loading video…")
       : stage === "rendering"
-        ? "Rendering video…"
+        ? copy("Rendering video…")
         : stage === "queued"
-          ? "Waiting for renderer…"
-          : "Preparing photos…";
+          ? copy("Waiting for renderer…")
+          : copy("Preparing photos…");
   const measured = done !== undefined && total !== undefined && total > 0;
   return (
     <div role="status" className="w-56 max-w-full space-y-2 text-xs text-muted-foreground">
       <div className="flex items-center justify-between gap-2">
         <span>{label}</span>
         {measured && (
-          <span className="tabular-nums">
-            {done} of {total}
-          </span>
+          <span className="tabular-nums">{copy("{{done, number}} of {{total, number}}", { done, total })}</span>
         )}
       </div>
       <div
         role="progressbar"
-        aria-label="Video preview progress"
+        aria-label={copy("Video preview progress")}
         aria-valuemin={0}
         aria-valuemax={measured ? total : undefined}
         aria-valuenow={measured ? done : undefined}

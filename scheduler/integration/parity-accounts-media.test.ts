@@ -390,7 +390,7 @@ describe("Media library", () => {
     const { assetId } = await mcpUpload("mountain.jpg");
     const webShelf = await webMedia<Shelf>({ action: "list" });
     expect(webShelf.items.find((item) => item.id === assetId)).toMatchObject({ name: "mountain.jpg", status: "ready" });
-    expect(await webMedia({ action: "usage", assetId })).toEqual({ counts: {}, history: [] });
+    expect(await webMedia({ action: "usage", assetId })).toEqual({ counts: {}, drafts: {}, history: [] });
   });
 
   // CURRENT BEHAVIOR (decision pending): the web records a post-storage source for a completed upload

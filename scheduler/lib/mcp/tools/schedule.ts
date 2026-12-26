@@ -6,7 +6,11 @@ import { getConnectAccountsUrl, hasConnectedAccounts } from "@/lib/mcp/connect-g
 import type { McpToolAuthContext } from "@/lib/mcp/server";
 import { mcpWorkspaceId } from "@/lib/mcp/workspace-scope";
 import { localDateTime } from "@/lib/posting/local-date-time";
-import { loadOccupiedMinutes, NEXT_SLOT_HORIZON_DAYS } from "@/lib/posting-slots/next-slot";
+import {
+  loadOccupiedMinutes,
+  NEXT_SLOT_HORIZON_DAYS,
+  resolveAssistantSlotTimeZone,
+} from "@/lib/posting-slots/next-slot";
 import {
   getUserPostingSlots,
   loadWorkspaceSlotScopes,
@@ -52,8 +56,10 @@ export const showScheduleSchema = z.object({
     .describe("Date inside the requested period, in the user's timezone. Defaults to today."),
   timeZone: z
     .string()
-    .default("UTC")
-    .describe("IANA timezone used for calendar boundaries and recurring posting slots, such as Europe/Berlin."),
+    .optional()
+    .describe(
+      "IANA timezone used to display the calendar, such as Europe/Berlin. Defaults to the user's saved publishing timezone. Recurring posting slots always follow the saved timezone.",
+    ),
   categoryId: z
     .string()
     .min(1)
@@ -117,6 +123,12 @@ export const showScheduleOutputSchema = z.object({
   rangeStart: z.string(),
   rangeEnd: z.string(),
   days: z.array(scheduleDaySchema),
+  webOnlyPostCount: z
+    .number()
+    .optional()
+    .describe(
+      "Posts in the displayed range that include YouTube. They are left out of this schedule and visible only in the signed-in web app.",
+    ),
   summary: z.object({
     openSlotCount: z.number(),
     plannedCount: z.number().optional(),
@@ -221,7 +233,7 @@ async function loadPersonalCalendar(
   options: { bigBang: boolean; category?: string },
 ) {
   const repository = new PostsModel(userId, await externalPostListFilter(userId));
-  const [slots, scopes, posts, allPosts, connected, markers] = await Promise.all([
+  const [slots, scopes, posts, allPosts, connected, markers, total] = await Promise.all([
     options.bigBang ? [] : getUserPostingSlots(userId),
     options.bigBang ? loadWorkspaceSlotScopes({ workspaceId: null, ownerId: userId }, true) : undefined,
     options.category
@@ -231,6 +243,7 @@ async function loadPersonalCalendar(
     options.category ? repository.getPostsBetween(rangeStart, rangeEnd) : undefined,
     hasConnectedAccounts(userId),
     listThreadsScheduleMarkers(userId, rangeStart, rangeEnd),
+    new PostsModel(userId).countPostsBetween(rangeStart, rangeEnd, { category: options.category }),
   ]);
 
   const accountIds = [...new Set([...posts, ...(allPosts ?? [])].flatMap((post) => post.accountIds))];
@@ -248,6 +261,8 @@ async function loadPersonalCalendar(
     connected,
     markers,
     platformByAccount,
+    // Only the number: Google keeps everything about YouTube posts in the web app.
+    webOnlyPostCount: Math.max(0, total - posts.length),
     posts: posts.map((post) => withPlatforms(post, platformByAccount)),
     // Every post in range, whatever its category; only used for slot occupancy.
     occupancyPosts: allPosts?.map((post) => withPlatforms(post, platformByAccount)),
@@ -258,6 +273,7 @@ interface CalendarPost {
   id: string;
   message: string | null;
   scheduledFor: Date | null;
+  publishedAt?: Date | null;
   status: string;
   accountIds?: string[];
   platforms: string[];
@@ -278,6 +294,11 @@ interface PostOccurrence {
   platforms: string[];
   status: z.infer<typeof scheduleEntrySchema>["status"];
   errorMessage: string | null;
+}
+
+/** A published post sits at the moment it went out, as in the web calendar. */
+function singleTime(post: CalendarPost): Date | null {
+  return (post.status === "published" && post.publishedAt) || post.scheduledFor;
 }
 
 /** Accounts waiting for an automatic retry; these are not terminal failures. */
@@ -304,7 +325,7 @@ function groupStatus(post: CalendarPost, accountIds: string[], at: Date, now: Da
 /**
  * Splits staggered posts (per-account times) into one occurrence per distinct
  * time, each with only that time's platforms and the same post id. Other posts
- * yield a single occurrence at `scheduledFor`.
+ * yield a single occurrence.
  */
 function postOccurrences(
   posts: CalendarPost[],
@@ -339,12 +360,13 @@ function postOccurrences(
           };
         });
     }
-    if (!post.scheduledFor) return [];
+    const at = singleTime(post);
+    if (!at) return [];
     return [
       {
         entryId: `post:${post.id}`,
         post,
-        at: post.scheduledFor,
+        at,
         accountIds: post.accountIds ?? [],
         platforms: post.platforms,
         status: postStatus(post, now),
@@ -436,7 +458,8 @@ export async function getSchedule(
   const context = { ...access, userId };
   // A missing timezone used to pass Intl (it means "runtime default") and then
   // fail output validation. Always return a real IANA zone.
-  const timeZone = typeof input.timeZone === "string" && input.timeZone.length > 0 ? input.timeZone : "UTC";
+  const slotTimeZone = await resolveAssistantSlotTimeZone(userId, input.timeZone);
+  const timeZone = input.timeZone || slotTimeZone;
   validateTimeZone(timeZone);
   // Advanced scheduling (BIGBANG): scoped slots, categories and per-platform
   // times. Everyone else gets exactly the schedule they always had.
@@ -483,21 +506,22 @@ export async function getSchedule(
 
   const occurrences = bigBang
     ? postOccurrences(posts, personal?.platformByAccount ?? new Map(), now)
-    : posts.flatMap((post) =>
-        post.scheduledFor
+    : posts.flatMap((post) => {
+        const at = singleTime(post);
+        return at
           ? [
               {
                 entryId: `post:${post.id}`,
                 post,
-                at: post.scheduledFor,
+                at,
                 accountIds: post.accountIds ?? [],
                 platforms: post.platforms,
                 status: postStatus(post, now),
                 errorMessage: post.errorMessage ?? null,
               },
             ]
-          : [],
-      );
+          : [];
+      });
   // Occupancy: any post at a minute hides the general slot there; an account
   // slot is hidden only by a post on that account.
   const occupiedMinutes = new Set<string>();
@@ -528,6 +552,22 @@ export async function getSchedule(
   let canceledCount = 0;
   const periodStartKey = formatCalendarDate(period.periodStart);
   const periodEndKey = formatCalendarDate(period.periodEnd);
+
+  // Slots are wall-clock times in the user's own timezone. Place each one on the
+  // day it falls on in the displayed timezone.
+  const slotOccurrences = new Map<string, { source: SlotSource; instant: Date; key: string }[]>();
+  for (const source of slotSources)
+    for (const date of enumerateDays(addCalendarDays(period.fetchStart, -1), addCalendarDays(period.fetchEnd, 1))) {
+      const weekday = calendarDateToUtc(date).getUTCDay();
+      for (const slot of source.slots) {
+        if (!slot.weekdays.includes(weekday)) continue;
+        const instant = zonedDateTimeToInstant(date, slot.time, slotTimeZone);
+        if (localDateTime(instant, slotTimeZone) !== `${formatCalendarDate(date)}T${slot.time}`) continue;
+        const key = localMinuteKey(instant, timeZone);
+        const dateKey = key.slice(0, 10);
+        slotOccurrences.set(dateKey, [...(slotOccurrences.get(dateKey) ?? []), { source, instant, key }]);
+      }
+    }
 
   const days = enumerateDays(period.fetchStart, period.fetchEnd).map((date) => {
     const dateKey = formatCalendarDate(date);
@@ -604,33 +644,24 @@ export async function getSchedule(
       }
     }
 
-    for (const source of slotSources) {
-      for (const slot of source.slots) {
-        const weekday = calendarDateToUtc(date).getUTCDay();
-        if (!slot.weekdays.includes(weekday)) continue;
-        const key = `${dateKey}T${slot.time}`;
-        const occupied = source.accountId
-          ? occupiedByAccount.get(source.accountId)?.has(key)
-          : occupiedMinutes.has(key);
-        if (occupied) continue;
-        const instant = zonedDateTimeToInstant(date, slot.time, timeZone);
-        if (localDateTime(instant, timeZone) !== key) continue;
-        const isPast = instant <= now;
-        entries.push({
-          id: source.accountId ? `slot:${key}:${source.accountId}` : `slot:${key}`,
-          kind: "slot",
-          at: instant.toISOString(),
-          localTime: localTimeLabel(instant, timeZone),
-          isPast,
-          postId: null,
-          message: null,
-          status: "open",
-          platforms: source.platform ? [source.platform] : [],
-          errorMessage: null,
-        });
-        if (!isPast && dateKey >= periodStartKey && dateKey < periodEndKey) {
-          summary.openSlotCount += 1;
-        }
+    for (const { source, instant, key } of slotOccurrences.get(dateKey) ?? []) {
+      const occupied = source.accountId ? occupiedByAccount.get(source.accountId)?.has(key) : occupiedMinutes.has(key);
+      if (occupied) continue;
+      const isPast = instant <= now;
+      entries.push({
+        id: source.accountId ? `slot:${key}:${source.accountId}` : `slot:${key}`,
+        kind: "slot",
+        at: instant.toISOString(),
+        localTime: localTimeLabel(instant, timeZone),
+        isPast,
+        postId: null,
+        message: null,
+        status: "open",
+        platforms: source.platform ? [source.platform] : [],
+        errorMessage: null,
+      });
+      if (!isPast && dateKey >= periodStartKey && dateKey < periodEndKey) {
+        summary.openSlotCount += 1;
       }
     }
 
@@ -662,6 +693,7 @@ export async function getSchedule(
     rangeStart: rangeStart.toISOString(),
     rangeEnd: rangeEnd.toISOString(),
     days,
+    ...(personal?.webOnlyPostCount && { webOnlyPostCount: personal.webOnlyPostCount }),
     summary: { ...summary, ...(team && { plannedCount, canceledCount }) },
     ...(!connected && { connectAccountsUrl: getConnectAccountsUrl() }),
   };

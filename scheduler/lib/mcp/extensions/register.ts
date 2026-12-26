@@ -21,6 +21,7 @@ import { canCreatePhotoVideo, hasPhotoVideoAccess } from "@/lib/photo-video/acce
 import { readPreviewChunk } from "@/lib/photo-video/preview-chunk";
 import { photoBytes } from "@/lib/photo-video/project";
 import { listPinterestBoards } from "@/lib/pinterest/boards";
+import { resolveAssistantSlotTimeZone } from "@/lib/posting-slots/next-slot";
 import {
   publishingSettingsSchema,
   timeZoneSchema,
@@ -146,6 +147,13 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     const [data, features] = await Promise.all([loadWorkspace(context.userId, input, context), uiFeatures()]);
     return { ...data, features, ...workspaceAccess(features) };
   };
+  // Which SimplePost login this is, for the user menu. In _meta so only the app gets it, not the model.
+  const workspaceLogin = () => ({
+    "simplepost/login": {
+      name: context.workspaceActor?.name ?? null,
+      email: context.workspaceActor?.email ?? context.userEmail ?? null,
+    },
+  });
   const workspaceAccess = (features: Feature[]) => ({
     accountsUrl: `${getAppBaseUrl()}/accounts?onboarding=connect`,
     connectionLinks: getAccountConnectionLinks(context.userId),
@@ -182,6 +190,8 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     ["posts:read", "accounts:read"],
     workspace,
     openerMeta(WORKSPACE_WIDGET_URI, "global"),
+    undefined,
+    workspaceLogin,
   );
   tool(
     "get_simplepost_workspace",
@@ -189,6 +199,9 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     workspaceInputSchema,
     ["posts:read", "accounts:read"],
     workspace,
+    {},
+    undefined,
+    workspaceLogin,
   );
   tool(
     "open_post_editor",
@@ -211,6 +224,8 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
       };
     },
     openerMeta(EDITOR_WIDGET_URI, "thread"),
+    undefined,
+    workspaceLogin,
   );
   tool(
     "open_video_editor",
@@ -368,7 +383,11 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
         await guard(input.kind === "schedule" ? ["posts:read"] : ["posts:read", "accounts:read"]);
         let options: Record<string, unknown>;
         if (input.kind === "schedule")
-          options = await getEditorScheduleSlots(context.userId, input.timeZone, input.excludePostId);
+          options = await getEditorScheduleSlots(
+            context.userId,
+            await resolveAssistantSlotTimeZone(context.userId, input.timeZone),
+            input.excludePostId,
+          );
         else if (input.kind === "instagram-tags")
           options = await searchAccountInstagramTags(
             context.workspaceActor?.id ?? context.userId,

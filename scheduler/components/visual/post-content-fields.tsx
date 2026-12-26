@@ -25,7 +25,10 @@ export function PostContentFields({
       <MessageComposer
         {...messageProps}
         placeholder={placeholder ?? copy("What's on your mind?")}
-        maxLength={maxTextLength}
+        // Extra text stays in the field: the counter and the validation say how much to remove.
+        aria-invalid={
+          maxTextLength && charCounter && charCounter.numerator > charCounter.denominator ? true : undefined
+        }
         counter={
           maxTextLength && charCounter ? (
             <>

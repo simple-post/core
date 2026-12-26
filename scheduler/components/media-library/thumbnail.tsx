@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { decode } from "blurhash";
 import { ImageOff } from "lucide-react";
 
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+
 import type { Item } from "./client";
 
 // Avoid decoding an entire album on first paint. Only draw hashes within a
@@ -35,6 +37,7 @@ function Placeholder({ hash }: { hash: string }) {
   return <canvas aria-hidden ref={ref} width={24} height={18} className="absolute inset-0 size-full" />;
 }
 export function Thumbnail({ item }: { item: Item }) {
+  const { copy } = useUiCopy();
   // The backend rotates URL signatures even when only AI status changed.
   const current = item.thumbnailUrl ?? undefined;
   const [loaded, remember] = useState<string>();
@@ -46,7 +49,7 @@ export function Thumbnail({ item }: { item: Item }) {
       {!state && item.blurHash && <Placeholder hash={item.blurHash} />}
       {!state && !item.blurHash && <span className="absolute inset-0 bg-muted motion-safe:animate-pulse" />}
       {state === "error" ? (
-        <ImageOff aria-label="Preview unavailable" className="mx-auto size-4 text-muted-foreground" />
+        <ImageOff aria-label={copy("Preview unavailable")} className="mx-auto size-4 text-muted-foreground" />
       ) : (
         <img
           alt=""

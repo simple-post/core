@@ -20,7 +20,11 @@ import { hasMcpScope, type McpScope } from "@/lib/mcp/config";
 import { registerMeasuredTool } from "@/lib/mcp/registration";
 import { mcpWorkspaceId, resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
 import { localDateTime } from "@/lib/posting/local-date-time";
-import { computeNextSlotTimes, hasSingleNextSlotTime, resolveSchedulingTimeZone } from "@/lib/posting-slots/next-slot";
+import {
+  computeNextSlotTimes,
+  hasSingleNextSlotTime,
+  resolveAssistantSlotTimeZone,
+} from "@/lib/posting-slots/next-slot";
 import {
   listPostingSlotScopes,
   MAX_POSTING_SLOTS,
@@ -81,6 +85,7 @@ const slotScopeOutputSchema = z.object({
 export const getPostingSlotsSchema = z.object({ workspaceId: mcpWorkspaceId });
 export const getPostingSlotsOutputSchema = z.object({
   workspaceId: z.string().nullable(),
+  timeZone: z.string().optional().describe("The timezone these wall-clock slot times are in."),
   scopes: z
     .array(slotScopeOutputSchema)
     .describe(
@@ -132,7 +137,7 @@ export const getNextPostingSlotsSchema = z.object({
     .min(1)
     .max(100)
     .optional()
-    .describe("IANA timezone. Defaults to the publishing timezone preference, then UTC."),
+    .describe("Used only when the user has no saved publishing timezone; the saved one always wins."),
   excludePostId: z.string().min(1).max(100).optional(),
   after: z.iso.datetime({ offset: true }).optional(),
   sharedTime: z
@@ -274,9 +279,10 @@ export function registerSchedulingTools(
     },
     (input) =>
       run("posts:read", input.workspaceId, async () => {
-        const [scopes, categories] = await Promise.all([
+        const [scopes, categories, timeZone] = await Promise.all([
           listPostingSlotScopes(context.userId, input.workspaceId, true),
           listCategories(context.userId, input.workspaceId),
+          resolveAssistantSlotTimeZone(context.userId),
         ]);
         const names = new Map(categories.map((category) => [category.id, category.name]));
         const withNames: Array<PostingSlotScopeSlots & { categoryName: string | null }> = scopes.map((scope) => ({
@@ -288,9 +294,10 @@ export function registerSchedulingTools(
         }
         const text = [
           input.workspaceId ? `Posting slots for workspace ${input.workspaceId}:` : "Posting slots (Personal):",
+          `Times are in ${timeZone}.`,
           ...withNames.map((scope) => `- ${scopeLabel(scope)}: ${describeSlots(scope.slots)}`),
         ].join("\n");
-        return { result: { workspaceId: input.workspaceId ?? null, scopes: withNames }, text };
+        return { result: { workspaceId: input.workspaceId ?? null, timeZone, scopes: withNames }, text };
       }),
   );
 
@@ -367,7 +374,7 @@ export function registerSchedulingTools(
     },
     (input) =>
       run("posts:read", input.workspaceId, async () => {
-        const timeZone = await resolveSchedulingTimeZone(context.userId, input.timeZone);
+        const timeZone = await resolveAssistantSlotTimeZone(context.userId, input.timeZone);
         const results = await computeNextSlotTimes({
           userId: context.userId,
           workspaceId: input.workspaceId,
@@ -482,7 +489,12 @@ export function registerSchedulingTools(
           if (Object.values(changes).every((value) => value === undefined)) {
             throw new BadRequestError("Provide at least one of name, color, position, paused, or shuffle to update.");
           }
-          const category = await updateCategory(context.userId, categoryId, { ...changes, timeZone });
+          const category = await updateCategory(context.userId, categoryId, {
+            ...changes,
+            // Resuming moves overdue posts into slots, which follow the saved timezone.
+            timeZone:
+              changes.paused === false ? await resolveAssistantSlotTimeZone(context.userId, timeZone) : timeZone,
+          });
           return { result: { category }, text: `Updated category ${describeCategory(category)}.` };
         },
       ),

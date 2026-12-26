@@ -6,14 +6,16 @@ import { ArrowUp, Check, Eye, Film, Images, Plus, Trash2, Undo2, X } from "lucid
 import { AccountSelector } from "@/components/account-selector";
 import { MediaContext } from "@/components/partner-context";
 import { Button } from "@/components/ui/button";
+import { sourceCopy, type SourceCopy } from "@/lib/i18n/source-copy";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { dayRows, resize, setGroups, togglePhoto, type DayPlan, type SavedDays } from "@/lib/media-series/days";
 import { draftsReady, maxDays, type PlanSummary, type Setup } from "@/lib/media-series/plan";
-import { videoLabel } from "@/lib/media-series/video";
 import { photoLimit } from "@/lib/photo-video/project";
 import { cn } from "@/lib/utils";
 
 import { ChatMessage, PendingReply } from "./chat-message";
-import { api, Photo, field, shortDate, soft, Time } from "./series-parts";
+import { ReplyText } from "./reply-text";
+import { api, Photo, field, shortDate, soft, Time, localVideoLabel } from "./series-parts";
 import { PreviewVideo } from "./studio";
 
 import type { Item } from "./client";
@@ -35,17 +37,18 @@ const colors = [
   "#b0bcca",
 ];
 export type Mark = { day: number; position: number; color: string };
-export function seriesStatus(d: SavedDays, status?: PlanSummary) {
-  if (status?.status === "failed" || status?.pending?.some((p) => p.error)) return "Needs attention";
-  if (status?.status === "active" && status.pending?.length) return "Preparing · " + status.pending.length + " left";
-  if (status?.inFlight) return status.action === "review" ? "In review" : "Scheduled";
-  if (status?.hasDrafts) return "Drafts ready";
+export function seriesStatus(d: SavedDays, status?: PlanSummary, copy: SourceCopy = sourceCopy) {
+  if (status?.status === "failed" || status?.pending?.some((p) => p.error)) return copy("Needs attention");
+  if (status?.status === "active" && status.pending?.length)
+    return copy("Preparing · {{count, number}} left", { count: status.pending.length });
+  if (status?.inFlight) return status.action === "review" ? copy("In review") : copy("Scheduled");
+  if (status?.hasDrafts) return copy("Drafts ready");
   const stages = d.stages ?? [];
-  if (stages.some((s) => s?.includes("failed"))) return "Video failed";
-  if (stages.includes("rendering")) return "Rendering";
-  if (stages.some((s) => s === "queued" || s === "importing")) return "Preparing video";
-  if (stages.includes("ready")) return "Video ready";
-  return d.runId ? "View posts" : "Draft";
+  if (stages.some((s) => s?.includes("failed"))) return copy("Video failed");
+  if (stages.includes("rendering")) return copy("Rendering");
+  if (stages.some((s) => s === "queued" || s === "importing")) return copy("Preparing video");
+  if (stages.includes("ready")) return copy("Video ready");
+  return d.runId ? copy("View posts") : copy("Draft");
 }
 export function usePlanner(
   items: Item[],
@@ -55,6 +58,7 @@ export function usePlanner(
   plans: PlanSummary[],
   confirm: (prompt: Prompt) => void,
 ) {
+  const { copy, locale } = useUiCopy();
   const ctx = useContext(MediaContext);
   const workspaceId = ctx?.workspaceId ?? null;
   const client = useQueryClient();
@@ -174,7 +178,7 @@ export function usePlanner(
       await fn();
       return true;
     } catch (error_) {
-      fail((error_ as Error).message);
+      fail(copy((error_ as Error).message));
       return false;
     } finally {
       work("");
@@ -184,7 +188,7 @@ export function usePlanner(
     if (busy) return false;
     if (
       dirty &&
-      !(await run("Saving", async () => {
+      !(await run(copy("Saving…"), async () => {
         await save();
       }))
     )
@@ -200,11 +204,21 @@ export function usePlanner(
   const sections = preview
     ? plan?.rows.map((row, i) => ({
         id: String(i),
-        title: "Day " + (i + 1) + (row.format === "video" ? " · Video" : ""),
+        title:
+          row.format === "video"
+            ? copy("Day {{day, number}} · Video", { day: i + 1 })
+            : copy("Day {{day, number}}", { day: i + 1 }),
         files: row.format === "video" ? [] : row.assetIds.flatMap((id) => byId.get(id) ?? []),
       }))
     : undefined;
-  if (!draft || !plan) return { drafts, open, leave, active: false as const, listError: list.error?.message };
+  if (!draft || !plan)
+    return {
+      drafts,
+      open,
+      leave,
+      active: false as const,
+      listError: list.error ? copy(list.error.message) : undefined,
+    };
   const current = plan;
   const active = draft;
   const rows = dayRows(plan);
@@ -220,7 +234,7 @@ export function usePlanner(
     try {
       change(togglePhoto(current, target, id));
     } catch (error_) {
-      fail((error_ as Error).message);
+      fail(copy((error_ as Error).message));
     }
   }
   function patch(i: number, values: Partial<DayPlan["rows"][number]>) {
@@ -245,7 +259,7 @@ export function usePlanner(
     const request = prompt.trim();
     setPrompt("");
     setOutgoing(request);
-    void run("Choosing photos", async () => {
+    void run(copy("Choosing photos…"), async () => {
       const result = await api<{ plan: DayPlan; answer: string; saved?: SavedDays }>("dayAgent", {
         draft: { id: active.id, revision: active.revision },
         workspaceId,
@@ -259,7 +273,7 @@ export function usePlanner(
         JSON.stringify(result.plan.rows.map((r) => r.assetIds)) !== JSON.stringify(current.rows.map((r) => r.assetIds))
       ) {
         if (active.runId && result.plan.rows.length < current.rows.length)
-          throw new Error("Scheduled days cannot be removed here.");
+          throw new Error(copy("Scheduled days cannot be removed here."));
         change(result.plan);
         focus((i) => Math.min(i, result.plan.rows.length - 1));
       }
@@ -283,22 +297,22 @@ export function usePlanner(
       <div className="flex-1 space-y-4 overflow-auto p-4 text-sm" aria-live="polite">
         {messages.length === 0 && !outgoing && (
           <div className="mt-4">
-            <h3 className="font-medium">Choose photos by day</h3>
+            <h3 className="font-medium">{copy("Choose photos by day")}</h3>
             <p className="mt-2 text-muted-foreground">
-              Try “Day 1, pick castle photos. Day 2, show the train journey.”
+              {copy("Try “Day 1, pick castle photos. Day 2, show the train journey.”")}
             </p>
             <button
               type="button"
               className="mt-4 cursor-pointer rounded-xl border p-3 text-left hover:bg-muted"
               onClick={() => setPrompt("Fill the empty days with a varied story in album order. Keep my picks.")}>
-              Fill empty days in album order
+              {copy("Fill empty days in album order")}
             </button>
           </div>
         )}
         <ol className="space-y-4">
           {messages.map((m, i) => (
             <ChatMessage key={i} user={i % 2 === 0}>
-              {m}
+              {i % 2 === 0 ? m : <ReplyText text={m} />}
             </ChatMessage>
           ))}
           {outgoing && (
@@ -313,15 +327,16 @@ export function usePlanner(
       </div>
       <div className="border-t p-3">
         <p className={soft}>
-          Day {day + 1} of {count} · {assigned} photos selected
+          {copy("Day {{day, number}} of {{total, number}}", { day: day + 1, total: count })} ·{" "}
+          {copy("{{count, number}} photos selected", { count: assigned })}
         </p>
         <div className="mt-2 rounded-xl border bg-background p-2 focus-within:ring-1">
           <textarea
-            aria-label="Message the assistant"
+            aria-label={copy("Message the assistant")}
             className="min-h-16 w-full resize-none outline-none"
             value={prompt}
             maxLength={2000}
-            placeholder="Tell me what to pick for each day…"
+            placeholder={copy("Tell me what to pick for each day…")}
             disabled={!!busy}
             onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={(e) => {
@@ -335,7 +350,7 @@ export function usePlanner(
             <Button
               size="icon"
               className="size-8"
-              aria-label="Send message"
+              aria-label={copy("Send message")}
               disabled={!!busy || !prompt.trim()}
               onClick={submit}>
               <ArrowUp />
@@ -346,11 +361,11 @@ export function usePlanner(
     </div>
   ) : (
     <p className="p-4 text-sm text-muted-foreground">
-      Enable AI analysis for this album to ask the assistant to choose photos.
+      {copy("Enable AI analysis for this album to ask the assistant to choose photos.")}
     </p>
   );
   async function schedule(action: DayPlan["action"]) {
-    await run("Saving", async () => {
+    await run(copy("Saving…"), async () => {
       const saved = await save(action);
       if (!saved) return;
       const queued = await api<SavedDays>("daySchedule", { workspaceId, id: saved.id, revision: saved.revision });
@@ -363,14 +378,17 @@ export function usePlanner(
   function confirmDelete() {
     const { id, revision, runId } = active;
     confirm({
-      title: "Delete series?",
-      description:
-        "This permanently deletes “" +
-        current.name +
-        "” and its day selections. " +
-        (runId ? "The individual draft posts will stay in Drafts. " : "") +
-        "Your album and photos will stay unchanged.",
-      label: "Delete series",
+      title: copy("Delete series?"),
+      description: runId
+        ? copy(
+            "This permanently deletes “{{name}}” and its day selections. The individual draft posts will stay in Drafts. Your album and photos will stay unchanged.",
+            { name: current.name },
+          )
+        : copy(
+            "This permanently deletes “{{name}}” and its day selections. Your album and photos will stay unchanged.",
+            { name: current.name },
+          ),
+      label: copy("Delete series"),
       save: async () => {
         const queryKey = [...root, "day-list"];
         const statusKey = [...root, "series-notice"];
@@ -401,12 +419,12 @@ export function usePlanner(
             <strong className="min-w-0 truncate">{plan.name}</strong>
             {status && (
               <button type="button" className="cursor-pointer text-xs underline" onClick={() => history(status.id)}>
-                {seriesStatus(draft, status)}
+                {seriesStatus(draft, status, copy)}
               </button>
             )}
             {busy && (
               <span role="status" className={soft}>
-                {busy}…
+                {busy}
               </span>
             )}
           </div>
@@ -415,19 +433,19 @@ export function usePlanner(
               type="button"
               size="sm"
               variant="outline"
-              aria-label="Delete series"
-              title="Delete series"
+              aria-label={copy("Delete series")}
+              title={copy("Delete series")}
               disabled={!!busy || stale}
               className="mr-auto border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive max-sm:size-9 max-sm:px-0 sm:mr-1"
               onClick={confirmDelete}>
               <Trash2 />
-              <span className="hidden sm:inline">Delete</span>
+              <span className="hidden sm:inline">{copy("Delete")}</span>
             </Button>
           )}
           {undo && (
             <Button
-              aria-label="Undo selection"
-              title="Undo last edit"
+              aria-label={copy("Undo selection")}
+              title={copy("Undo last edit")}
               variant="ghost"
               size="icon"
               className="size-8"
@@ -446,11 +464,11 @@ export function usePlanner(
             variant="ghost"
             disabled={!dirty || !!busy}
             onClick={() =>
-              run("Saving", async () => {
+              run(copy("Saving…"), async () => {
                 await save();
               })
             }>
-            {dirty ? "Save" : "Saved"}
+            {dirty ? copy("Save") : copy("Saved")}
           </Button>
           <Button
             size="sm"
@@ -461,13 +479,13 @@ export function usePlanner(
               top.current?.scrollIntoView?.({ block: "start" });
             }}>
             {preview ? <Images /> : <Eye />}
-            {preview ? "All photos" : "Preview"}
+            {preview ? copy("All photos") : copy("Preview")}
           </Button>
           <Button
             className="size-8"
             variant="ghost"
             size="icon"
-            aria-label="Save and close series"
+            aria-label={copy("Save and close series")}
             disabled={!!busy}
             onClick={leave}>
             <X />
@@ -492,20 +510,24 @@ export function usePlanner(
                 }}>
                 <span className="flex items-center gap-2 text-xs font-semibold">
                   <span className="size-2.5 rounded-full" style={{ background: colors[i % colors.length] }} />
-                  Day {i + 1}
+                  {copy("Day {{day, number}}", { day: i + 1 })}
                   <span className="ml-auto font-mono">
-                    {row.format === "video" ? <Film className="size-4" aria-label="Video" /> : row.assetIds.length}
+                    {row.format === "video" ? (
+                      <Film className="size-4" aria-label={copy("Video")} />
+                    ) : (
+                      row.assetIds.length
+                    )}
                   </span>
                 </span>
                 <span className="mt-1 block whitespace-nowrap text-xs text-muted-foreground">
-                  {shortDate(row.at, plan.zone)}
+                  {shortDate(row.at, plan.zone, locale)}
                 </span>
               </button>
             ))}
             {count < maxDays && (
               <Button
                 variant="outline"
-                aria-label="Add day"
+                aria-label={copy("Add day")}
                 className="my-auto"
                 disabled={!!busy}
                 onClick={() => {
@@ -513,18 +535,20 @@ export function usePlanner(
                     change(resize(plan, count + 1));
                     focus(count);
                   } catch {
-                    fail("Choose a valid time first.");
+                    fail(copy("Choose a valid time first."));
                   }
                 }}>
                 <Plus />
-                Day
+                {copy("Day")}
               </Button>
             )}
           </div>
         )}
         {!preview && (
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span className="mr-auto">Click to add or move photos to Day {day + 1}. Click again to remove.</span>
+            <span className="mr-auto">
+              {copy("Click to add or move photos to Day {{day, number}}. Click again to remove.", { day: day + 1 })}
+            </span>
             {rows[day]?.assetIds.length > 0 && (
               <button
                 type="button"
@@ -538,12 +562,12 @@ export function usePlanner(
                     ),
                   )
                 }>
-                Clear day
+                {copy("Clear day")}
               </button>
             )}
             {!draft.runId && count > 1 && !busy && (
               <button type="button" className="cursor-pointer underline" onClick={() => removeDays(day)}>
-                Remove day
+                {copy("Remove day")}
               </button>
             )}
           </div>
@@ -555,26 +579,26 @@ export function usePlanner(
         )}
         {stale && dirty && (
           <Button variant="outline" size="sm" onClick={() => open(latest)}>
-            Discard local edits and load newer selections
+            {copy("Discard local edits and load newer selections")}
           </Button>
         )}
       </div>
       {preview && (
         <fieldset disabled={!!busy} className="mb-5 grid min-w-0 gap-3 border-b pb-4">
           <div className="flex flex-wrap items-center gap-2">
-            <strong className="mr-auto">Post to</strong>
+            <strong className="mr-auto">{copy("Post to")}</strong>
             <Button
               variant="outline"
               onClick={() => schedule("draft")}
               disabled={blocked || !!(draft.runId && status?.action === "schedule")}>
-              Save drafts
+              {copy("Save drafts")}
             </Button>
             <Button onClick={() => schedule(workspaceId ? "review" : "schedule")} disabled={blocked}>
               {workspaceId
-                ? "Send for approval"
+                ? copy("Send for approval")
                 : draft.runId && status?.action === "schedule"
-                  ? "Reschedule"
-                  : "Schedule"}
+                  ? copy("Reschedule")
+                  : copy("Schedule")}
               <Check />
             </Button>
           </div>
@@ -592,7 +616,7 @@ export function usePlanner(
               size="sm"
               className="w-fit"
               onClick={() =>
-                run("Drafting captions", async () => {
+                run(copy("Drafting captions…"), async () => {
                   const missing = rows.filter((r) => !r.caption.trim());
                   const { captions } = await api<{ captions: string[] }>("captions", {
                     workspaceId,
@@ -606,34 +630,36 @@ export function usePlanner(
                   });
                 })
               }>
-              Draft missing captions
+              {copy("Draft missing captions")}
             </Button>
           )}
           <span className={soft}>
             {waiting
-              ? "Some photos are still loading or unavailable."
+              ? copy("Some photos are still loading or unavailable.")
               : empty === -1
                 ? plan.accountIds.length === 0
-                  ? "Select an account to continue."
-                  : count +
-                    " posts · " +
-                    (videoCount ? videoCount + (videoCount === 1 ? " video" : " videos") : assigned + " photos") +
-                    " · " +
-                    plan.zone
-                : "Choose photos for Day " + (empty + 1) + "."}
+                  ? copy("Select an account to continue.")
+                  : [
+                      copy("{{count, number}} posts", { count }),
+                      videoCount
+                        ? copy("{{count, number}} videos", { count: videoCount })
+                        : copy("{{count, number}} photos", { count: assigned }),
+                      plan.zone,
+                    ].join(" · ")
+                : copy("Choose photos for Day {{day, number}}.", { day: empty + 1 })}
             {!active.runId && assigned > 0 && empty !== -1 && (
               <button
                 type="button"
                 className="ml-2 cursor-pointer text-foreground underline underline-offset-4"
                 onClick={() => removeDays("empty")}>
-                Remove empty days
+                {copy("Remove empty days")}
               </button>
             )}
           </span>
         </fieldset>
       )}
       {video !== undefined && (
-        <Suspense fallback={<p role="status">Opening video editor…</p>}>
+        <Suspense fallback={<p role="status">{copy("Opening video editor…")}</p>}>
           <Video
             index={video}
             rows={rows.map((r, i) => (i === video ? { ...r, format: "video" as const } : r))}
@@ -657,6 +683,14 @@ export function usePlanner(
       row.assetIds.length <= photoLimit &&
       row.assetIds.every((id) => byId.get(id)?.url || byId.get(id)?.thumbnailUrl);
     const cover = byId.get(row.assetIds[0]);
+    // More photos than a video supports is explained next to the button.
+    const videoBlocked = ready
+      ? ""
+      : row.assetIds.length < 2
+        ? copy("Choose 2 to {{count, number}} photos to create a video.", { count: photoLimit })
+        : row.assetIds.length > photoLimit
+          ? ""
+          : copy("Photos are still loading or unavailable.");
     const stage =
       JSON.stringify(latest?.plan.rows[index]) === JSON.stringify(current.rows[index]) ? latest?.stages?.[index] : null;
     return (
@@ -664,38 +698,40 @@ export function usePlanner(
         <div className="flex flex-wrap items-center gap-2">
           <Time at={row.at} zone={current.zone} change={(at) => patch(index, { at })} />
           <Button size="sm" variant="outline" onClick={() => pick(index)}>
-            Choose photos
+            {copy("Choose photos")}
           </Button>
           {setup.data?.video && (
             <Button
               size="sm"
               variant="outline"
-              title={ready ? undefined : "Choose 2 to " + photoLimit + " photos"}
               disabled={!ready}
+              aria-describedby={ready ? undefined : "video-reason-" + key}
               onClick={() => editor(index)}>
               <Film />
-              {row.format === "video" ? "Edit video" : "Create video"}
+              {row.format === "video" ? copy("Edit video") : copy("Create video")}
             </Button>
           )}
-          {row.assetIds.length > photoLimit && setup.data?.video && (
-            <span className={soft}>Video supports up to {photoLimit} photos.</span>
+          {!ready && setup.data?.video && (
+            <span id={"video-reason-" + key} className={soft}>
+              {videoBlocked || copy("Video supports up to {{count, number}} photos.", { count: photoLimit })}
+            </span>
           )}
           {row.format === "video" && (
             <>
               <Button variant="ghost" size="sm" onClick={() => patch(index, { format: "photos", cut: undefined })}>
-                Use photos
+                {copy("Use photos")}
               </Button>
               {setup.data?.spaces.some((s) =>
                 s.accounts.some((a) => a.platform === "youtube" && current.accountIds.includes(a.id)),
               ) && (
                 <select
-                  aria-label="YouTube visibility"
+                  aria-label={copy("YouTube visibility")}
                   className={cn(field, "w-auto")}
                   value={row.privacy}
                   onChange={(e) => patch(index, { privacy: e.target.value as typeof row.privacy })}>
-                  <option value="private">Private</option>
-                  <option value="unlisted">Unlisted</option>
-                  <option value="public">Public</option>
+                  <option value="private">{copy("Private")}</option>
+                  <option value="unlisted">{copy("Unlisted")}</option>
+                  <option value="public">{copy("Public")}</option>
                 </select>
               )}
             </>
@@ -706,10 +742,10 @@ export function usePlanner(
               size="sm"
               variant="ghost"
               className="ml-auto text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-              aria-label={"Remove day " + (index + 1)}
+              aria-label={copy("Remove day {{day, number}}", { day: index + 1 })}
               onClick={() => removeDays(index)}>
               <Trash2 />
-              Remove day
+              {copy("Remove day")}
             </Button>
           )}
         </div>
@@ -719,9 +755,11 @@ export function usePlanner(
             <div className="mr-auto text-sm">
               <strong className="flex items-center gap-2">
                 <Film className="size-4" />
-                {videoLabel(row)}
+                {localVideoLabel(row, copy)}
               </strong>
-              <p className={soft}>Posts as one video from {row.assetIds.length} photos.</p>
+              <p className={soft}>
+                {copy("Posts as one video from {{count, number}} photos.", { count: row.assetIds.length })}
+              </p>
             </div>
             <PreviewVideo
               key={JSON.stringify([row.assetIds, row.cut, row.motion])}
@@ -735,8 +773,8 @@ export function usePlanner(
         <textarea
           className={field + " h-auto py-2"}
           rows={2}
-          placeholder="Write a caption…"
-          aria-label={"Day " + (index + 1) + " caption"}
+          placeholder={copy("Write a caption…")}
+          aria-label={copy("Day {{day, number}} caption", { day: index + 1 })}
           value={row.caption}
           maxLength={5000}
           onChange={(e) => patch(index, { caption: e.target.value })}

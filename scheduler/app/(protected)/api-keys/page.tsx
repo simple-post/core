@@ -11,6 +11,7 @@ import { TerminalBlock } from "@/components/terminal-block";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useBillingStatus, useWorkspaceReadOnly } from "@/hooks/use-billing";
@@ -81,6 +82,7 @@ function describeKeyError(error: unknown, fallback: MessageKey, t: ReturnType<ty
 export default function ApiKeysPage() {
   const { copy } = useUiCopy();
   const { locale, t } = useUiTranslation();
+  const confirm = useConfirm();
   const { data: billing } = useBillingStatus();
   const readOnly = useWorkspaceReadOnly() || billing?.plan?.limits.apiAccess === false;
   const [keys, setKeys] = useState<ApiKeyRecord[]>([]);
@@ -151,10 +153,6 @@ export default function ApiKeysPage() {
   };
 
   const deactivateKey = async (key: ApiKeyRecord) => {
-    if (!window.confirm(t("confirmDeactivateKey", { name: key.name }))) {
-      return;
-    }
-
     setBusyKeyId(key.id);
     try {
       const response = await fetch(`/api/v1/api-keys/${key.id}`, { method: "DELETE" });
@@ -173,10 +171,6 @@ export default function ApiKeysPage() {
   };
 
   const rotateKey = async (key: ApiKeyRecord) => {
-    if (!window.confirm(t("confirmRotateKey", { name: key.name }))) {
-      return;
-    }
-
     setBusyKeyId(key.id);
     try {
       const response = await fetch(`/api/v1/api-keys/${key.id}/rotate`, { method: "POST" });
@@ -367,7 +361,12 @@ export default function ApiKeysPage() {
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => rotateKey(key)}
+                        onClick={() =>
+                          confirm(t("confirmRotateKey", { name: key.name }), () => void rotateKey(key), {
+                            title: t("rotateKey"),
+                            action: t("rotateKey"),
+                          })
+                        }
                         disabled={readOnly || !key.active || busyKeyId === key.id}
                         className="gap-1.5">
                         <RefreshCw className="h-3.5 w-3.5" />
@@ -377,7 +376,12 @@ export default function ApiKeysPage() {
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => deactivateKey(key)}
+                        onClick={() =>
+                          confirm(t("confirmDeactivateKey", { name: key.name }), () => void deactivateKey(key), {
+                            title: t("deactivateKey"),
+                            action: t("deactivateKey"),
+                          })
+                        }
                         disabled={!key.active || busyKeyId === key.id}
                         className="gap-1.5 text-destructive hover:border-destructive/40 hover:text-destructive">
                         <Ban className="h-3.5 w-3.5" />

@@ -45,7 +45,8 @@ const fields = {
 } as const;
 
 // Reconstruct the segments sent to each account just as the publisher does.
-// An attachment, a draft and an unsuccessful delivery are not uses.
+// An attachment and an unsuccessful delivery are not uses. Saved drafts are
+// reported separately so published and scheduled counts stay delivery-based.
 export async function mediaUsage(userId: string, assetId?: string, workspaceId?: string | null) {
   const links = workspaceId
     ? []
@@ -103,13 +104,14 @@ export async function mediaUsage(userId: string, assetId?: string, workspaceId?:
         }
       : personal;
   const counts: Record<string, Counts> = Object.create(null);
+  const drafts: Record<string, number> = Object.create(null);
   const history: UsageEntry[] = [];
   let cursor: string | undefined;
   while (sources.size > 0 || team.size > 0) {
     const posts = await prisma.post.findMany({
       where: {
         ...scope,
-        status: { in: ["scheduled", "pending", "published", "failed"] },
+        status: { in: ["draft", "scheduled", "pending", "published", "failed"] },
         ...(cursor ? { id: { gt: cursor } } : {}),
       },
       select: fields,
@@ -125,6 +127,20 @@ export async function mediaUsage(userId: string, assetId?: string, workspaceId?:
       // A disconnected account can still have successful past deliveries.
       for (const result of Object.values(outcomes ?? {})) accounts.set(result.accountId, result.platform);
       if (accounts.size === 0) accounts.set("", "");
+      if (post.status === "draft") {
+        const used = new Set<string>();
+        for (const id of accounts.keys()) {
+          const override = overrides?.[id];
+          const segments = [
+            { media: override?.media ?? post.media },
+            ...(override?.thread ?? (post.thread as ThreadSegment[] | null) ?? []),
+          ];
+          for (const file of segments.flatMap((segment) => segment.media ?? []))
+            if (file?.url) for (const source of sources.get(hash(file.url)) ?? []) used.add(source);
+        }
+        for (const source of used) drafts[source] = (drafts[source] ?? 0) + 1;
+        continue;
+      }
       // Count a post once per state, but keep distinct delivery times in its history.
       const schedule = new Map(post.accountSchedules?.map((row) => [row.accountId, row.scheduledFor]));
       const uses = new Map<string, Map<string, UsageEntry>>();
@@ -182,5 +198,5 @@ export async function mediaUsage(userId: string, assetId?: string, workspaceId?:
     if (posts.length < 200) break;
     cursor = posts.at(-1)!.id;
   }
-  return { counts, history: history.sort((a, b) => Date.parse(b.date) - Date.parse(a.date)) };
+  return { counts, drafts, history: history.sort((a, b) => Date.parse(b.date) - Date.parse(a.date)) };
 }

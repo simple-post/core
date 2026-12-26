@@ -17,6 +17,7 @@ jest.mock("@/lib/prisma", () => ({
   prisma: {
     threadsScheduleMarker: { findMany: jest.fn().mockResolvedValue([]) },
     connectedAccount: { count: jest.fn(), findMany: jest.fn() },
+    userPublishingPreferences: { findUnique: jest.fn() },
   },
 }));
 jest.mock("@/lib/db", () => ({ PostsModel: jest.fn() }));
@@ -35,6 +36,7 @@ jest.mock("@/lib/mcp/tools/schedule-workspaces", () => ({
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 const DAY = { view: "day", date: "2099-01-05", timeZone: "UTC" } as const;
 const getPostsBetween = jest.fn();
+const countPostsBetween = jest.fn();
 
 function post(overrides: Record<string, unknown>) {
   return {
@@ -54,8 +56,10 @@ function entries(result: Awaited<ReturnType<typeof getSchedule>>) {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.mocked(PostsModel).mockImplementation(() => ({ getPostsBetween }) as never);
+  jest.mocked(PostsModel).mockImplementation(() => ({ getPostsBetween, countPostsBetween }) as never);
   getPostsBetween.mockResolvedValue([]);
+  countPostsBetween.mockResolvedValue(0);
+  jest.mocked(prisma.userPublishingPreferences.findUnique).mockResolvedValue(null);
   jest.mocked(getUserPostingSlots).mockResolvedValue([{ time: "09:00", weekdays: EVERY_DAY }]);
   jest.mocked(loadWorkspaceSlotScopes).mockResolvedValue([]);
   jest.mocked(requireBigBangScheduling).mockResolvedValue(undefined);
@@ -91,6 +95,30 @@ describe("without advanced scheduling", () => {
       expect.objectContaining({ id: "slot:2099-01-05T09:00", kind: "slot", platforms: [], status: "open" }),
     ]);
     expect(showScheduleOutputSchema.safeParse(result).success).toBe(true);
+  });
+
+  it("says how many posts with YouTube are missing without describing them", async () => {
+    countPostsBetween.mockResolvedValue(3);
+    getPostsBetween.mockResolvedValue([post({})]);
+
+    const result = await getSchedule("user", DAY);
+
+    expect(result.webOnlyPostCount).toBe(2);
+    expect(showScheduleOutputSchema.safeParse(result).success).toBe(true);
+    countPostsBetween.mockResolvedValue(1);
+    const complete = await getSchedule("user", DAY);
+    expect(complete.webOnlyPostCount).toBeFalsy();
+  });
+
+  it("shows a published post at the moment it went out", async () => {
+    getPostsBetween.mockResolvedValue([
+      post({ status: "published", publishedAt: new Date("2099-01-05T09:07:00Z") }),
+      post({ id: "post-2", scheduledFor: new Date("2099-01-05T11:00:00Z") }),
+    ]);
+
+    const posts = entries(await getSchedule("user", DAY)).filter((entry) => entry.kind === "post");
+
+    expect(posts.map((entry) => entry.at)).toEqual(["2099-01-05T09:07:00.000Z", "2099-01-05T11:00:00.000Z"]);
   });
 
   it("does not show slots for a team workspace", async () => {

@@ -21,6 +21,7 @@ jest.mock("@/lib/prisma", () => ({
   prisma: {
     threadsScheduleMarker: { findMany: jest.fn().mockResolvedValue([]) },
     connectedAccount: { count: jest.fn(), findMany: jest.fn() },
+    userPublishingPreferences: { findUnique: jest.fn().mockResolvedValue(null) },
   },
 }));
 jest.mock("@/lib/db", () => ({ PostsModel: jest.fn() }));
@@ -78,6 +79,7 @@ it("flags a schedule with no destination even when earlier posts remain on it", 
   jest.mocked(PostsModel).mockImplementation(
     () =>
       ({
+        countPostsBetween: async () => 0,
         getPostsBetween: async () => [
           {
             id: "post-1",
@@ -118,7 +120,9 @@ it("flags an empty post listing only while no account is connected", async () =>
 });
 
 it("returns a native Threads schedule as a calendar reference without an editable post ID", async () => {
-  jest.mocked(PostsModel).mockImplementation(() => ({ getPostsBetween: async () => [] }) as never);
+  jest
+    .mocked(PostsModel)
+    .mockImplementation(() => ({ countPostsBetween: async () => 0, getPostsBetween: async () => [] }) as never);
   const marker = {
     id: "marker",
     handle: "creator",

@@ -87,13 +87,31 @@ export function ScopedSlotsEditor({
         }
         onChange={setRows}
         disabled={disabled}
+        actions={
+          canEdit && (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                disabled={disabled || emptyDays || changes.length === 0}
+                onClick={() => void save()}>
+                {update.isPending ? copy("Saving...") : copy("Save slots")}
+              </Button>
+              {changes.length > 0 && !update.isPending && (
+                <span role="status" className="text-xs text-muted-foreground">
+                  {copy("Unsaved changes")}
+                </span>
+              )}
+            </>
+          )
+        }
         scope={
           advanced
             ? (row, patch) => {
                 const account = accounts.find((a) => a.id === row.accountId);
                 const category = categories.find((c) => c.id === row.categoryId);
                 return (
-                  <div className="w-36">
+                  <div className="@xl:w-36">
                     <label className="flex items-center gap-1">
                       {account && (
                         <PlatformIconBadge platform={account.platform} className="size-4" iconClassName="text-[10px]" />
@@ -143,16 +161,6 @@ export function ScopedSlotsEditor({
         <p role="alert" className="mt-2 text-sm text-destructive">
           {copy("Select at least one day for each slot.")}
         </p>
-      )}
-      {canEdit && (
-        <Button
-          className="ms-2 mt-3"
-          type="button"
-          size="sm"
-          disabled={disabled || emptyDays || changes.length === 0}
-          onClick={() => void save()}>
-          {update.isPending ? copy("Saving...") : copy("Save slots")}
-        </Button>
       )}
     </div>
   );

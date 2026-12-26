@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ClipboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
 
 import { Plus, X } from "lucide-react";
 
@@ -35,6 +35,14 @@ export function ThreadSegmentsEditor({
   const [retainedKeys, setRetainedKeys] = useState<number[]>([]);
   const keys = retainedKeys.slice(0, thread.length);
   while (keys.length < thread.length) keys.push((keys.at(-1) ?? -1) + 1);
+  const lastField = useRef<HTMLTextAreaElement>(null);
+  const focusAdded = useRef(false);
+  // Typing continues in the post that was just added.
+  useEffect(() => {
+    if (!focusAdded.current) return;
+    focusAdded.current = false;
+    lastField.current?.focus();
+  }, [thread.length]);
   const atLimit = maxThreadSegments != null && thread.length + 1 >= maxThreadSegments;
 
   return (
@@ -65,6 +73,8 @@ export function ThreadSegmentsEditor({
                   </Button>
                 </div>
                 <Textarea
+                  ref={index === thread.length - 1 ? lastField : undefined}
+                  aria-label={copy("Post {{index, number}}", { index: index + 2 })}
                   placeholder={copy("Continue your thread…")}
                   value={segment.message}
                   onChange={(e) => onMessageChange(index, e.target.value)}
@@ -84,7 +94,10 @@ export function ThreadSegmentsEditor({
         size="sm"
         className="gap-2 text-muted-foreground"
         disabled={atLimit}
-        onClick={onAdd}>
+        onClick={() => {
+          focusAdded.current = true;
+          onAdd();
+        }}>
         <Plus className="h-3.5 w-3.5" />
         {atLimit ? copy("Thread limit ({{limit, number}})", { limit: maxThreadSegments ?? 0 }) : copy("Add to thread")}
       </Button>

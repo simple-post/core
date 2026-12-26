@@ -6,6 +6,7 @@ import { History, ArrowRight } from "lucide-react";
 import { MediaContext } from "@/components/partner-context";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { newPlan, distribute, type SavedDays } from "@/lib/media-series/days";
 import { maxDayPhotos, type Settings, type PlanSummary } from "@/lib/media-series/plan";
 
@@ -52,16 +53,21 @@ export function Amount({
   );
 }
 export function Cadence({ settings, change }: { settings: Settings; change: (value: Partial<Settings>) => void }) {
+  const { copy } = useUiCopy();
   return (
     <div className="flex flex-wrap gap-3">
-      <Field label="First post">
+      <Field label={copy("First post")}>
         <Time at={settings.first} zone={settings.zone} change={(first) => change({ first })} />
       </Field>
-      <Field label="Frequency">
+      <Field label={copy("Frequency")}>
         <select className={field} value={settings.days} onChange={(e) => change({ days: Number(e.target.value) })}>
           {Array.from({ length: 90 }, (_, i) => (
             <option key={i} value={i + 1}>
-              {i === 0 ? "Daily" : i === 6 ? "Weekly" : "Every " + (i + 1) + " days"}
+              {i === 0
+                ? copy("Daily")
+                : i === 6
+                  ? copy("Weekly")
+                  : copy("Every {{count, number}} days", { count: i + 1 })}
             </option>
           ))}
         </select>
@@ -94,6 +100,7 @@ export function Series({
   drafts: SavedDays[];
   begin: (d: SavedDays) => Promise<void>;
 }) {
+  const { copy } = useUiCopy();
   const ctx = useContext(MediaContext);
   const workspaceId = ctx?.workspaceId ?? null;
   const history = activity !== undefined;
@@ -123,7 +130,7 @@ export function Series({
     try {
       await fn();
     } catch (error_) {
-      fail((error_ as Error).message);
+      fail(copy((error_ as Error).message));
     } finally {
       work(false);
     }
@@ -151,13 +158,15 @@ export function Series({
         if (!v && !busy) close();
       }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
-        <DialogTitle>{history ? (past ? "Past series" : "Series") : "Create Post Series"}</DialogTitle>
+        <DialogTitle>
+          {history ? (past ? copy("Past series") : copy("Series")) : copy("Create Post Series")}
+        </DialogTitle>
         <DialogDescription>
           {history
             ? past
-              ? "Completed and cancelled series."
-              : "Open a series to review its days."
-            : "Start with three days. Change the picks, add days or ask the assistant to help."}
+              ? copy("Completed and cancelled series.")
+              : copy("Open a series to review its days.")
+            : copy("Start with three days. Change the picks, add days or ask the assistant to help.")}
         </DialogDescription>
         {error && (
           <p role="alert" className="text-sm text-destructive">
@@ -168,20 +177,23 @@ export function Series({
           <>
             <Button variant="ghost" size="sm" className="w-fit" onClick={() => toggle(!past)}>
               <History />
-              {past ? "Current series" : "Past series"}
+              {past ? copy("Current series") : copy("Past series")}
             </Button>
             {!past &&
               drafts
                 .filter((d) => !d.runId)
                 .map((d) => (
                   <Button key={d.id} variant="outline" className="min-w-0 justify-between" onClick={() => begin(d)}>
-                    <span className="truncate">{d.plan.name} · Draft</span> <ArrowRight />
+                    <span className="truncate">
+                      {d.plan.name} · {copy("Draft")}
+                    </span>{" "}
+                    <ArrowRight />
                   </Button>
                 ))}
             {status.error ? (
-              status.error.message
+              copy(status.error.message)
             ) : status.isLoading ? (
-              "Loading…"
+              copy("Loading…")
             ) : plans.length > 0 || past || !drafts.some((d) => !d.runId) ? (
               <Activity
                 series={plans}
@@ -190,7 +202,7 @@ export function Series({
                   const d = drafts.find((d) => d.runId === s.id);
                   if (d) begin(d);
                   else if (s.albumId && !s.albumId.startsWith("days:")) open(s.albumId);
-                  else fail("Refresh to open the saved series.");
+                  else fail(copy("Refresh to open the saved series."));
                 }}
                 update={(action, id) =>
                   run(async () => {
@@ -203,7 +215,7 @@ export function Series({
           </>
         ) : (
           <fieldset disabled={busy} className="grid min-w-0 gap-4">
-            <Field label="Album">
+            <Field label={copy("Album")}>
               <select className={field} value={sourceId} onChange={(e) => choose(e.target.value)}>
                 {choices.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -213,8 +225,8 @@ export function Series({
                 ))}
               </select>
             </Field>
-            {!source && <p className={soft}>Choose photos from a single album to start a series.</p>}
-            <Field label="Series name">
+            {!source && <p className={soft}>{copy("Choose photos from a single album to start a series.")}</p>}
+            <Field label={copy("Series name")}>
               <input
                 className={field}
                 maxLength={80}
@@ -223,7 +235,7 @@ export function Series({
                 onChange={(e) => name(e.target.value)}
               />
             </Field>
-            <Field label={"First day · " + start.zone}>
+            <Field label={copy("First day · {{zone}}", { zone: start.zone })}>
               <Time at={start.first} zone={start.zone} change={(first) => set({ ...start, first })} />
             </Field>
             {selected.length > 0 && (
@@ -232,13 +244,15 @@ export function Series({
                   <Photo key={item.id} item={item} className="size-10 rounded" />
                 ))}
                 <span className={soft}>
-                  {selected.length} selected ·{" "}
-                  {tooMany ? "Select up to " + maxDayPhotos * 3 + " to start" : "Assigned in order"}
+                  {copy("{{count, number}} selected", { count: selected.length })} ·{" "}
+                  {tooMany
+                    ? copy("Select up to {{count, number}} to start", { count: maxDayPhotos * 3 })
+                    : copy("Assigned in order")}
                 </span>
               </div>
             )}
             <Button disabled={!source || tooMany} onClick={create}>
-              {busy ? "Saving…" : "Choose photos"}
+              {busy ? copy("Saving…") : copy("Choose photos")}
               <ArrowRight />
             </Button>
           </fieldset>

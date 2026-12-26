@@ -6,6 +6,7 @@ import { ArrowLeftRight, ChevronLeft, ChevronRight, Sparkles, X } from "lucide-r
 import { MediaContext } from "@/components/partner-context";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { cn } from "@/lib/utils";
 
 import { api, field, Photo, soft } from "./series-parts";
@@ -57,6 +58,7 @@ export function PhotoPicker({
   save,
   close,
 }: Props) {
+  const { copy } = useUiCopy();
   const context = useContext(MediaContext);
   const workspaceId = context?.workspaceId ?? null;
   const [chosen, choose] = useState(current);
@@ -91,9 +93,9 @@ export function PhotoPicker({
   const changed = added > 0 || removed.length > 0 || chosen.some((item, i) => item.id !== current[i]?.id);
   const full = chosen.length >= limit;
   const summary = [
-    added && added + " new",
-    removed.length > 0 && removed.length + " removed",
-    changed && !added && removed.length === 0 && "new order",
+    added && copy("{{count, number}} new", { count: added }),
+    removed.length > 0 && copy("{{count, number}} removed", { count: removed.length }),
+    changed && !added && removed.length === 0 && copy("new order"),
   ].filter(Boolean);
   function toggle(item: Item) {
     fail("");
@@ -121,7 +123,7 @@ export function PhotoPicker({
     try {
       await save(chosen);
     } catch (error_) {
-      fail((error_ as Error).message);
+      fail(copy((error_ as Error).message));
     } finally {
       work(false);
     }
@@ -135,10 +137,11 @@ export function PhotoPicker({
       <DialogContent className="flex max-h-[94dvh] flex-col gap-3 overflow-y-auto p-4 sm:max-w-3xl sm:p-6">
         <DialogTitle className="pr-8">{title}</DialogTitle>
         <DialogDescription>
-          {note ?? "Tap a selected photo to swap it or choose up to " + limit + " photos below."}
+          {note ??
+            copy("Tap a selected photo to swap it or choose up to {{count, number}} photos below.", { count: limit })}
         </DialogDescription>
         <ol
-          aria-label="Photos in this post"
+          aria-label={copy("Photos in this post")}
           className="flex min-h-[6.75rem] shrink-0 gap-2 overflow-x-auto rounded-xl border bg-background p-2">
           {chosen.map((item, i) => (
             <li key={item.id} className="w-[4.5rem] shrink-0">
@@ -146,8 +149,8 @@ export function PhotoPicker({
                 type="button"
                 disabled={busy}
                 aria-pressed={target === i}
-                aria-label={"Swap " + item.name}
-                title="Swap this photo"
+                aria-label={copy("Swap {{name}}", { name: item.name })}
+                title={copy("Swap this photo")}
                 className={cn(
                   "relative block cursor-pointer rounded-lg focus-visible:ring-2",
                   target === i && "ring-2 ring-primary",
@@ -160,7 +163,7 @@ export function PhotoPicker({
                 <span className={badge}>{i + 1}</span>
                 {!before.has(item.id) && (
                   <span className="absolute right-1 bottom-1 rounded bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
-                    New
+                    {copy("New")}
                   </span>
                 )}
                 <span className="absolute top-1 right-1 rounded bg-black/60 p-1 text-white">
@@ -172,7 +175,7 @@ export function PhotoPicker({
                   type="button"
                   className={mini}
                   disabled={busy || i === 0}
-                  aria-label={"Move " + item.name + " earlier"}
+                  aria-label={copy("Move {{name}} earlier", { name: item.name })}
                   onClick={() => move(i, -1)}>
                   <ChevronLeft />
                 </button>
@@ -180,7 +183,7 @@ export function PhotoPicker({
                   type="button"
                   className={mini}
                   disabled={busy}
-                  aria-label={"Remove " + item.name + " from this post"}
+                  aria-label={copy("Remove {{name}} from this post", { name: item.name })}
                   onClick={() => {
                     replace(undefined);
                     choose(chosen.filter((i) => i.id !== item.id));
@@ -191,7 +194,7 @@ export function PhotoPicker({
                   type="button"
                   className={mini}
                   disabled={busy || i === chosen.length - 1}
-                  aria-label={"Move " + item.name + " later"}
+                  aria-label={copy("Move {{name}} later", { name: item.name })}
                   onClick={() => move(i, 1)}>
                   <ChevronRight />
                 </button>
@@ -203,18 +206,20 @@ export function PhotoPicker({
               <button
                 type="button"
                 disabled={busy || (full && target === undefined)}
-                aria-label={"Restore " + item.name}
+                aria-label={copy("Restore {{name}}", { name: item.name })}
                 onClick={() => toggle(item)}
                 className="relative block cursor-pointer rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default">
                 <Photo item={item} className="size-[4.5rem] rounded-lg opacity-35 grayscale" />
                 <span className="absolute inset-x-1 bottom-1 rounded bg-black/70 text-center text-[10px] text-white">
-                  Removed
+                  {copy("Removed")}
                 </span>
               </button>
-              <span className="block h-7 text-center text-[10px] leading-7 text-muted-foreground">Tap to restore</span>
+              <span className="block h-7 text-center text-[10px] leading-7 text-muted-foreground">
+                {copy("Tap to restore")}
+              </span>
             </li>
           ))}
-          {chosen.length + removed.length === 0 && <li className={soft + " m-auto"}>Choose photos below.</li>}
+          {chosen.length + removed.length === 0 && <li className={soft + " m-auto"}>{copy("Choose photos below.")}</li>}
         </ol>
         <form
           role="search"
@@ -226,7 +231,7 @@ export function PhotoPicker({
           }}>
           {albums.length > 1 && (
             <select
-              aria-label="Album to choose from"
+              aria-label={copy("Album to choose from")}
               className={cn(field, "w-auto max-w-44")}
               value={sourceId}
               onChange={(e) => browse(e.target.value)}>
@@ -241,38 +246,37 @@ export function PhotoPicker({
             <Sparkles className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-primary" />
             <input
               className={cn(field, "pl-8")}
-              aria-label="Describe the photos you want"
-              placeholder="Describe the photos you want, e.g. sunset over the water"
+              aria-label={copy("Describe the photos you want")}
+              placeholder={copy("Describe the photos you want, e.g. sunset over the water")}
               maxLength={400}
               value={text}
               onChange={(e) => type(e.target.value)}
             />
           </div>
           <Button type="submit" size="sm" variant="secondary" disabled={!sourceId || text.trim() === query}>
-            Suggest photos
+            {copy("Suggest photos")}
           </Button>
         </form>
         <p role="status" className={soft + " shrink-0"}>
           {target !== undefined && (
             <span className="mb-1 flex items-center justify-between gap-2 font-medium text-foreground">
-              Choose a replacement for photo {target + 1}
+              {copy("Choose a replacement for photo {{number, number}}", { number: target + 1 })}
               <button type="button" className="cursor-pointer underline" onClick={() => replace(undefined)}>
-                Cancel swap
+                {copy("Cancel swap")}
               </button>
             </span>
           )}
           {sourceId
             ? pages.isPending
               ? query
-                ? "Finding matching photos…"
-                : "Loading photos…"
+                ? copy("Finding matching photos…")
+                : copy("Loading photos…")
               : pages.isError
                 ? ""
-                : total +
-                  " unused " +
-                  (total === 1 ? "photo" : "photos") +
-                  (query ? (total === 1 ? " matches" : " match") + " your description. " : " in this album. ")
-            : "There is no album to choose from. You can still reorder or remove photos."}
+                : (query
+                    ? copy("{{count, number}} unused photos match your description.", { count: total })
+                    : copy("{{count, number}} unused photos in this album.", { count: total })) + " "
+            : copy("There is no album to choose from. You can still reorder or remove photos.")}
           {query && !pages.isPending && (
             <button
               type="button"
@@ -281,7 +285,7 @@ export function PhotoPicker({
                 type("");
                 search("");
               }}>
-              Show all unused photos
+              {copy("Show all unused photos")}
             </button>
           )}
         </p>
@@ -297,7 +301,9 @@ export function PhotoPicker({
                     type="button"
                     disabled={busy || off}
                     aria-pressed={!!number}
-                    aria-label={(item.description || item.name) + (owner ? " · In " + owner : "")}
+                    aria-label={
+                      (item.description || item.name) + (owner ? " · " + copy("In {{post}}", { post: owner }) : "")
+                    }
                     onClick={() => toggle(item)}
                     className="group relative block aspect-square w-full cursor-pointer overflow-hidden rounded-lg bg-muted outline-offset-2 focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default">
                     <Photo item={item} className={cn("size-full", off && "opacity-35")} />
@@ -310,7 +316,7 @@ export function PhotoPicker({
                     {number && <span className={badge}>{number}</span>}
                     {owner && (
                       <span className="absolute inset-x-1 bottom-1 truncate rounded bg-black/70 px-1 py-0.5 text-center text-[10px] text-white">
-                        In {owner}
+                        {copy("In {{post}}", { post: owner })}
                       </span>
                     )}
                   </button>
@@ -326,30 +332,31 @@ export function PhotoPicker({
                 size="sm"
                 disabled={pages.isFetchingNextPage}
                 onClick={() => pages.fetchNextPage()}>
-                {pages.isFetchingNextPage ? "Loading…" : "Show more"}
+                {pages.isFetchingNextPage ? copy("Loading…") : copy("Show more")}
               </Button>
             </div>
           )}
         </div>
         {(error || pages.error) && (
           <p role="alert" className="shrink-0 text-sm text-destructive">
-            {error || pages.error?.message}
+            {error || copy(pages.error?.message ?? "")}
           </p>
         )}
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-t pt-3">
           <p role="status" className={soft + " mr-auto max-sm:w-full"}>
-            {chosen.length} of {limit} photos · {summary.length > 0 ? summary.join(" · ") : "No changes yet"}
-            {chosen.length < min && " · Needs at least " + min}
+            {copy("{{selected, number}} of {{count, number}} photos", { selected: chosen.length, count: limit })} ·{" "}
+            {summary.length > 0 ? summary.join(" · ") : copy("No changes yet")}
+            {chosen.length < min && " · " + copy("Needs at least {{minimum, number}}", { minimum: min })}
           </p>
           <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={close}>
-            Cancel
+            {copy("Cancel")}
           </Button>
           <Button
             type="button"
             size="sm"
             disabled={busy || target !== undefined || !changed || chosen.length < min}
             onClick={submit}>
-            {busy ? "Saving…" : confirm}
+            {busy ? copy("Saving…") : confirm}
           </Button>
         </div>
       </DialogContent>

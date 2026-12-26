@@ -137,3 +137,38 @@ export function PlatformSupportPanel({
     </section>
   );
 }
+
+/** Shown when every selected platform has no analytics yet, for example from an assistant's YouTube link. */
+export function PlatformAnalyticsUnavailable({ platforms, onShowAll }: { platforms: string[]; onShowAll: () => void }) {
+  const { copy } = useUiCopy();
+  const names = useNames();
+  return (
+    <section
+      aria-labelledby="analytics-unavailable"
+      className="space-y-4 rounded-2xl border border-border bg-card p-6 sm:p-8">
+      <div className="flex items-center gap-2">
+        {platforms.map((platform) => (
+          <PlatformIconBadge key={platform} platform={platform} className="size-8" />
+        ))}
+        <h2 id="analytics-unavailable" className="text-base font-semibold">
+          {copy("{{platforms}} analytics are not available yet", { platforms: names(platforms) })}
+        </h2>
+      </div>
+      <p className="text-sm text-muted-foreground">
+        {copy("Publishing works as usual. For now, check views and other numbers on the platform itself.")}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {platforms.includes("youtube") && (
+          <Button asChild size="sm">
+            <a href="https://studio.youtube.com/" target="_blank" rel="noopener noreferrer">
+              {copy("Open YouTube Studio")}
+            </a>
+          </Button>
+        )}
+        <Button type="button" size="sm" variant="outline" onClick={onShowAll}>
+          {copy("Show all platforms")}
+        </Button>
+      </div>
+    </section>
+  );
+}

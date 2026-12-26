@@ -3,6 +3,7 @@
 import { CategoriesSettings } from "@/components/scheduling/categories-settings";
 import { SchedulingCard } from "@/components/scheduling/scheduling-card";
 import { ScopedSlotsEditor } from "@/components/scheduling/scoped-slots-editor";
+import { SlotTimeZone } from "@/components/scheduling/slot-time-zone";
 import { useScopedPostingSlots } from "@/hooks/use-scheduling";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
@@ -36,6 +37,7 @@ export function SchedulingSettings({
             ? copy('Weekly times that "next slot" scheduling uses for this workspace.')
             : copy('Weekly times that "next slot" scheduling uses for this workspace. Only admins can change them.')
         }>
+        <SlotTimeZone />
         {status ?? (
           <ScopedSlotsEditor
             key={JSON.stringify([workspaceId, scopes])}

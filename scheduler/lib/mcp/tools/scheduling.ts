@@ -9,7 +9,7 @@ import {
   type AccountScheduleRow,
 } from "@/lib/posting/account-schedules";
 import { localDateTime } from "@/lib/posting/local-date-time";
-import { computeNextSlotTimes, resolveSchedulingTimeZone, type NextSlotResult } from "@/lib/posting-slots/next-slot";
+import { computeNextSlotTimes, resolveAssistantSlotTimeZone, type NextSlotResult } from "@/lib/posting-slots/next-slot";
 import { resolveAccountsWorkspace } from "@/lib/scheduling/workspace-scope";
 import { BadRequestError } from "@/lib/utils/errors";
 
@@ -54,7 +54,7 @@ export const bigBangPostFields = {
     .max(100)
     .optional()
     .describe(
-      'IANA timezone used by postingMode "next_slot" to read posting slots, such as Europe/Berlin. Defaults to the user\'s publishing timezone preference, then UTC.',
+      'IANA timezone used by postingMode "next_slot" to read posting slots, such as Europe/Berlin. Used only when the user has no saved publishing timezone; the saved one always wins.',
     ),
 };
 
@@ -175,7 +175,7 @@ export async function planNewPostSchedule(
   let nextSlotResult: PlannedPostSchedule["nextSlot"];
   let requested: AccountScheduleRow[];
   if (nextSlot) {
-    const timeZone = await resolveSchedulingTimeZone(userId, input.timeZone);
+    const timeZone = await resolveAssistantSlotTimeZone(userId, input.timeZone);
     const results = await computeNextSlotTimes({
       userId,
       workspaceId,
@@ -260,7 +260,7 @@ export async function planUpdatedPostSchedule(params: {
   let nextSlotResult: PlannedPostUpdate["nextSlot"];
   let requested: AccountScheduleRow[] | undefined;
   if (nextSlot) {
-    const timeZone = await resolveSchedulingTimeZone(userId, input.timeZone);
+    const timeZone = await resolveAssistantSlotTimeZone(userId, input.timeZone);
     const results = await computeNextSlotTimes({
       userId,
       workspaceId,

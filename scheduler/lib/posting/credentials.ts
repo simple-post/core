@@ -123,6 +123,12 @@ const postOptionOverrides: Record<
       credentials: credentials as PlatformCredentials<"telegram">,
     },
   }),
+  // The composer shows Private until another visibility is chosen. YouTube's own default is public.
+  youtube: (account, credentials, accountSpecificOptions) =>
+    defaultPostOptionBuilder("youtube", account, credentials, {
+      ...(accountSpecificOptions as Record<string, unknown>),
+      privacyStatus: (accountSpecificOptions as { privacyStatus?: string }).privacyStatus ?? "private",
+    }),
   pinterest: (account, credentials, accountSpecificOptions) => ({
     pinterest: {
       ...(accountSpecificOptions as Record<string, unknown>),

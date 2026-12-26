@@ -3,11 +3,13 @@ import { useContext, useCallback } from "react";
 import { ALLOWED_MEDIA_TYPES, normalizeContentType } from "@simple-post/sdk/media-types";
 
 import { MediaContext } from "@/components/partner-context";
+import { sourceCopy } from "@/lib/i18n/source-copy";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { Counts } from "@/lib/media-library/usage";
 import type { MediaFile } from "@/types";
 export type Item = {
   blurHash?: string | null;
-  usage?: Counts;
+  usage?: Counts & { drafts?: number };
   analysisState?: "ready" | "pending" | "failed" | "missing";
   description?: string | null;
   id: string;
@@ -46,7 +48,14 @@ export type Shelf = {
 };
 export function useMediaRequest() {
   const workspaceId = useContext(MediaContext)?.workspaceId;
-  return useCallback(<T>(input: Record<string, unknown>) => mediaRequest<T>({ ...input, workspaceId }), [workspaceId]);
+  const { copy } = useUiCopy();
+  return useCallback(
+    <T>(input: Record<string, unknown>) =>
+      mediaRequest<T>({ ...input, workspaceId }).catch((error: Error) => {
+        throw new Error(copy(error.message));
+      }),
+    [workspaceId, copy],
+  );
 }
 export async function mediaRequest<T>(input: Record<string, unknown>): Promise<T> {
   const response = await fetch("/api/media", {
@@ -55,7 +64,8 @@ export async function mediaRequest<T>(input: Record<string, unknown>): Promise<T
     body: JSON.stringify(input),
   });
   const data = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : "Media is unavailable. Try again.");
+  if (!response.ok)
+    throw new Error(typeof data?.error === "string" ? data.error : sourceCopy("Media is unavailable. Try again."));
   return data;
 }
 // Photo accepts more originals than the publishing SDK. Keep those formats
@@ -74,7 +84,7 @@ export function libraryMimeType(file: Pick<File, "type" | "name">) {
     normalizeContentType(reported === "application/octet-stream" ? "" : reported, file.name) ??
     libraryFormats.get(file.name.split(".").pop()?.toLowerCase() ?? "");
   if (!type || type === "application/pdf" || !supported.has(type))
-    throw new Error("Unsupported file format. Choose a photo or video supported by Media.");
+    throw new Error(sourceCopy("Unsupported file format. Choose a photo or video supported by Media."));
   return type;
 }
 
@@ -86,8 +96,8 @@ export async function saveToMedia(
   sourceUrl?: string,
   workspaceId?: string | null,
 ) {
-  if (file.size === 0) throw new Error("This file is empty. Choose another photo or video.");
-  if (file.size > 100 * 1024 * 1024) throw new Error("Choose a file up to 100 MiB.");
+  if (file.size === 0) throw new Error(sourceCopy("This file is empty. Choose another photo or video."));
+  if (file.size > 100 * 1024 * 1024) throw new Error(sourceCopy("Choose a file up to 100 MiB."));
   const mimeType = libraryMimeType(file);
   const ticket = await mediaRequest<{ url: string | null; uploadId: string; received?: boolean }>({
     action: "prepare",
@@ -103,7 +113,7 @@ export async function saveToMedia(
       headers: { "Content-Type": mimeType },
       credentials: "omit",
     });
-    if (!transfer.ok) throw new Error("Upload failed. Try again.");
+    if (!transfer.ok) throw new Error(sourceCopy("Upload failed. Try again."));
   }
   return mediaRequest<{ assetId: string }>({ action: "complete", uploadId: ticket.uploadId, sourceUrl, workspaceId });
 }

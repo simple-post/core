@@ -30,6 +30,7 @@ export function Calendar({
   onNavigate,
   onSettings,
   onOpenLink,
+  onOpenWeb,
   onCreate,
   dashboard = false,
 }: {
@@ -40,6 +41,7 @@ export function Calendar({
   onNavigate: (input: Record<string, unknown>) => void;
   onSettings?: () => void;
   onOpenLink?: (url: string) => void;
+  onOpenWeb?: () => void;
   onCreate?: () => void;
   dashboard?: boolean;
 }) {
@@ -163,7 +165,25 @@ export function Calendar({
       />
     </fieldset>
   );
-  if (dashboard) return calendar;
+  const webOnly = data.webOnlyPostCount ? (
+    <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+      {copy("{{count, number}} posts in this calendar include YouTube and show only in the web app.", {
+        count: data.webOnlyPostCount,
+      })}
+      {onOpenWeb && (
+        <button type="button" className="underline underline-offset-2" onClick={onOpenWeb}>
+          {copy("Open the web app")}
+        </button>
+      )}
+    </p>
+  ) : null;
+  if (dashboard)
+    return (
+      <>
+        {calendar}
+        {webOnly}
+      </>
+    );
   return (
     <section aria-label={t("publishingCalendar")} className="simplepost-visual space-y-3">
       <div className="flex items-center justify-between">

@@ -49,7 +49,10 @@ export function SlotEditor({
   disabled,
   scope,
   scopeLabel,
+  actions,
 }: {
+  /** Shown next to "Add time slot", e.g. the save button. */
+  actions?: ReactNode;
   scopeLabel?: (row: PostingSlotRow) => string;
   scope?: (row: PostingSlotRow, update: (changes: Partial<PostingSlotRow>) => void) => ReactNode;
   slots: PostingSlotRow[];
@@ -99,12 +102,13 @@ export function SlotEditor({
   return (
     <>
       {slots.length > 0 ? (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[28rem] border-separate border-spacing-y-1">
-            <thead>
+        // One line per slot where it fits; on phones each slot becomes a small card with its days below the time.
+        <div className="@container">
+          <table className="block w-full border-separate border-spacing-y-1 @xl:table">
+            <thead className="hidden @xl:table-header-group">
               <tr>
                 <th className="w-32 pb-1 text-start text-xs font-medium text-muted-foreground">{t("time")}</th>
-                {scope && <th className="text-start text-xs text-muted-foreground">{t("account")}</th>}
+                {scope && <th className="pb-1 text-start text-xs font-medium text-muted-foreground">{t("account")}</th>}
                 {weekdays.map(({ day, short }) => (
                   <th key={day} className="pb-1 text-center text-xs font-medium text-muted-foreground">
                     {short}
@@ -113,10 +117,15 @@ export function SlotEditor({
                 <th className="w-9" aria-hidden="true" />
               </tr>
             </thead>
-            <tbody>
+            <tbody className="block space-y-2 @xl:table-row-group">
               {slots.map((slot, index) => (
-                <tr key={slot.clientId} className={cn(slot.weekdays.length === 0 && "opacity-60")}>
-                  <td className="pe-2">
+                <tr
+                  key={slot.clientId}
+                  className={cn(
+                    "grid grid-cols-7 items-center gap-y-2 rounded-lg border border-border p-2 @xl:table-row",
+                    slot.weekdays.length === 0 && "opacity-60",
+                  )}>
+                  <td className="col-span-4 pe-2">
                     <input
                       type="time"
                       dir="ltr"
@@ -129,9 +138,16 @@ export function SlotEditor({
                       className="h-8 w-28 rounded-md border border-border bg-input/60 px-2 text-sm font-medium tabular-nums text-foreground outline-none transition-colors focus:border-primary/40 focus:ring-[3px] focus:ring-primary/20 disabled:opacity-50 [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:hidden"
                     />
                   </td>
-                  {scope && <td className="pe-2">{scope(slot, (changes) => updateSlot(slot.clientId, changes))}</td>}
-                  {weekdays.map(({ day, long }) => (
-                    <td key={day} className="text-center">
+                  {scope && (
+                    <td className="order-2 col-span-7 px-1 @xl:px-0 @xl:pe-2">
+                      {scope(slot, (changes) => updateSlot(slot.clientId, changes))}
+                    </td>
+                  )}
+                  {weekdays.map(({ day, short, long }) => (
+                    <td key={day} className="order-3 text-center">
+                      <span aria-hidden className="mb-1 block truncate text-xs text-muted-foreground @xl:hidden">
+                        {short}
+                      </span>
                       <Checkbox
                         aria-label={t("slotDayAtTime", { day: long, time: formatTime(slot.time) })}
                         checked={slot.weekdays.includes(day)}
@@ -140,7 +156,7 @@ export function SlotEditor({
                       />
                     </td>
                   ))}
-                  <td className="text-end">
+                  <td className="order-1 col-span-3 text-end">
                     <Button
                       type="button"
                       variant="ghost"
@@ -163,16 +179,19 @@ export function SlotEditor({
         <p className="text-sm text-muted-foreground">{t("noPostingSlots")}</p>
       )}
 
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        disabled={disabled}
-        className="mt-3 gap-2 text-muted-foreground"
-        onClick={addSlot}>
-        <Plus className="h-3.5 w-3.5" />
-        {t("addTimeSlot")}
-      </Button>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={disabled}
+          className="gap-2 text-muted-foreground"
+          onClick={addSlot}>
+          <Plus className="h-3.5 w-3.5" />
+          {t("addTimeSlot")}
+        </Button>
+        {actions}
+      </div>
     </>
   );
 }

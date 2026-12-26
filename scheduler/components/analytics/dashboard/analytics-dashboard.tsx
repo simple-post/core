@@ -7,8 +7,13 @@ import { toast } from "sonner";
 
 import { PlatformFilter } from "@/components/platform-filter";
 import { PlatformIconBadge } from "@/components/platform-icons";
-import { PlatformSupportCaption, PlatformSupportPanel } from "@/components/platform-support";
+import {
+  PlatformAnalyticsUnavailable,
+  PlatformSupportCaption,
+  PlatformSupportPanel,
+} from "@/components/platform-support";
 import { Button } from "@/components/ui/button";
+import { getPlatformName } from "@/components/visual/platforms";
 import { SectionLink as Link } from "@/components/visual/section-link";
 import { workspaceHref } from "@/components/workspaces/workspace-href";
 import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
@@ -217,6 +222,12 @@ export function AnalyticsDashboard({
   const platforms = summary?.platforms ?? [];
   // Nothing connected can report analytics yet: explain what is supported instead of showing empty charts.
   const unsupported = Boolean(platformSupport && summary && !isError && !isPlaceholderData && platforms.length === 0);
+  // A link or filter can name a platform without analytics, such as YouTube from an assistant.
+  const unavailable =
+    filters.platforms.length > 0 &&
+    filters.platforms.every((platform) => platformSupport?.comingSoon.includes(platform))
+      ? filters.platforms
+      : null;
   const followerCounts = summary?.followers.flatMap((entry) => entry.current ?? []) ?? [];
   const followerTotal = followerCounts.length > 0 ? followerCounts.reduce((sum, value) => sum + value, 0) : null;
   const followerChanges = summary?.followers.flatMap((entry) => entry.change ?? []) ?? [];
@@ -224,6 +235,15 @@ export function AnalyticsDashboard({
     followerChanges.length > 0 && followerChanges.length === followerCounts.length
       ? followerChanges.reduce((sum, value) => sum + value, 0)
       : null;
+  const tiles = METRIC_TILES.filter(
+    (metric) =>
+      !summary ||
+      metric === chartMetric ||
+      metric === "posts" ||
+      metric === "engagements" ||
+      metric === "engagementRate" ||
+      (metric === "followers" ? followerTotal !== null : supportedMetrics.has(metric as PostMetric)),
+  );
   const metricLabel = (metric: TimelineMetric) =>
     metric === "followers" ? labels.accountMetric.followers : labels.metric[metric];
 
@@ -255,7 +275,7 @@ export function AnalyticsDashboard({
     <Root className="mx-auto max-w-6xl px-[clamp(18px,4vw,48px)] py-8 sm:py-6">
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{copy("Analytics Dashboard")}</h1>
-        {!unsupported && (
+        {!unsupported && !unavailable && (
           <FiltersBar
             filters={filters}
             onChange={updateFilters}
@@ -266,7 +286,9 @@ export function AnalyticsDashboard({
           />
         )}
       </header>
-      {unsupported && platformSupport ? (
+      {unavailable ? (
+        <PlatformAnalyticsUnavailable platforms={unavailable} onShowAll={() => updateFilters({ platforms: [] })} />
+      ) : unsupported && platformSupport ? (
         <PlatformSupportPanel feature="analytics" support={platformSupport} workspaceId={workspaceId} />
       ) : (
         <div className="space-y-5">
@@ -342,12 +364,13 @@ export function AnalyticsDashboard({
               {summary && (
                 <div className="space-y-1 text-sm text-muted-foreground">
                   <p>
-                    {copy("One post can have multiple deliveries. Account rows count deliveries.")} {copy("Posts")} ·{" "}
-                    {summary.totals.posts} · {copy("Deliveries")} · {summary.totals.publications}
+                    {copy("A post sent to several accounts counts once per account in the account rows.")}{" "}
+                    {copy("Posts")} · {summary.totals.posts} · {copy("Published to accounts")} ·{" "}
+                    {summary.totals.publications}
                   </p>
                   <p>
                     {copy("Reported by")} ·{" "}
-                    {summary.byPlatform.map((p) => p.platform).join(", ") || copy("No data yet")} ·{" "}
+                    {summary.byPlatform.map((p) => getPlatformName(p.platform)).join(", ") || copy("No data yet")} ·{" "}
                     {copy("A dash means no data was reported. Zero is a reported value.")}
                   </p>
                   {summary.coverage.lastUpdatedAt && (
@@ -359,18 +382,15 @@ export function AnalyticsDashboard({
               )}
               <div
                 className={cn(
-                  "grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8",
+                  "grid grid-cols-2 gap-2 sm:grid-cols-4 lg:[grid-template-columns:repeat(var(--tile-columns),minmax(0,1fr))]",
                   (isLoading || isFetching) && !refresh.isPending && "opacity-70",
-                )}>
-                {METRIC_TILES.filter(
-                  (metric) =>
-                    !summary ||
-                    metric === chartMetric ||
-                    metric === "posts" ||
-                    metric === "engagements" ||
-                    metric === "engagementRate" ||
-                    (metric === "followers" ? followerTotal !== null : supportedMetrics.has(metric as PostMetric)),
-                ).map((metric) => (
+                )}
+                style={
+                  {
+                    "--tile-columns": tiles.length <= 8 ? tiles.length : Math.ceil(tiles.length / 2),
+                  } as React.CSSProperties
+                }>
+                {tiles.map((metric) => (
                   <MetricTile
                     key={metric}
                     locale={locale}

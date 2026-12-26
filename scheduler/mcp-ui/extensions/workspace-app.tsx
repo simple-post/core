@@ -19,6 +19,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../components/ui/dropdown-menu";
 import { Input } from "../../components/ui/input";
@@ -73,7 +75,7 @@ const StandalonePhotoVideo = lazy(() =>
 export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
   const [workspaceOpened, setWorkspaceOpened] = useState(false);
   const chooserOnly = editorOnly && !workspaceOpened;
-  const { app, launch, setLaunch, incoming, error, toolError, setToolError, locale, messages, t } =
+  const { app, launch, setLaunch, login, noteLogin, incoming, error, toolError, setToolError, locale, messages, t } =
     useExtensionHost<WorkspaceData>();
   const copy = t as SourceCopy;
   const [editor, setEditor] = useState<EditorData | null>(null);
@@ -163,12 +165,22 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     return () => window.clearTimeout(timeout);
   }, [connectingAccount]);
 
+  const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  // Until a timezone is saved the server answers in UTC. Slots belong to the user's clock.
+  const slotZone = launch && !launch.preferences.timeZoneConfirmed ? browserZone : launch?.schedule.timeZone;
   const loadLaunch = useCallback(async () => {
     if (!app) return;
     setBusy(true);
     setToolError(null);
     try {
-      const data = await callTool<WorkspaceData>(app, "get_simplepost_workspace");
+      const data = await callTool<WorkspaceData>(
+        app,
+        "get_simplepost_workspace",
+        {},
+        "structuredContent",
+        undefined,
+        noteLogin,
+      );
       if (!isWorkspaceLaunch(data)) throw new Error(copy("The publishing workspace returned incomplete data."));
       setLaunch((current) => current ?? data);
     } catch (error_) {
@@ -176,7 +188,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     } finally {
       setBusy(false);
     }
-  }, [app, copy, setLaunch, setToolError]);
+  }, [app, copy, noteLogin, setLaunch, setToolError]);
 
   useEffect(() => {
     if (!app || launch || launchError || busy) return;
@@ -200,19 +212,26 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
   const refresh = useCallback(
     async (overrides: Record<string, unknown> = {}, background = false) => {
       if (!app || !launch) return;
-      const data = await callTool<WorkspaceData>(app, "get_simplepost_workspace", {
-        view: launch.schedule.view,
-        date: launch.schedule.anchorDate,
-        timeZone: launch.schedule.timeZone,
-        status: launch.posts.status === "single" || launch.posts.status === "all" ? "drafts" : launch.posts.status,
-        page: launch.posts.pagination?.page,
-        limit: launch.posts.pagination?.limit,
-        categoryId: launch.categoryId ?? undefined,
-        ...overrides,
-      });
+      const data = await callTool<WorkspaceData>(
+        app,
+        "get_simplepost_workspace",
+        {
+          view: launch.schedule.view,
+          date: launch.schedule.anchorDate,
+          timeZone: slotZone,
+          status: launch.posts.status === "single" || launch.posts.status === "all" ? "drafts" : launch.posts.status,
+          page: launch.posts.pagination?.page,
+          limit: launch.posts.pagination?.limit,
+          categoryId: launch.categoryId ?? undefined,
+          ...overrides,
+        },
+        "structuredContent",
+        undefined,
+        noteLogin,
+      );
       setLaunch((current) => (background && current !== launch ? current : data));
     },
-    [app, launch, setLaunch],
+    [app, launch, noteLogin, setLaunch, slotZone],
   );
   const synchronizeDashboard = useEffectEvent(async () => {
     if (!busy && !editor && !showPhotoVideo && !teamSchedule) await refresh({}, true);
@@ -610,6 +629,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
             editor || showPhotoVideo || chooserOnly ? undefined : (
               <WorkspaceNavigation
                 mobileBar
+                mediaOpensWeb
                 active={section === "workspace-settings" ? null : section}
                 includeMedia={
                   hasFeature(Feature.MEDIA) && (!workspaceId || teamSchedule?.workspacePermissions?.canEdit === true)
@@ -671,7 +691,23 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                       {launch.profileInitial?.toLocaleUpperCase(locale) || "SP"}
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
+                  <DropdownMenuContent align="end" className="max-w-72">
+                    {(login?.name || login?.email) && (
+                      <>
+                        <DropdownMenuLabel>
+                          <span className="block text-xs font-normal text-muted-foreground">
+                            {copy("Signed in to SimplePost as")}
+                          </span>
+                          {login.name && <bdi className="block text-sm font-medium wrap-anywhere">{login.name}</bdi>}
+                          {login.email && (
+                            <bdi className="block text-xs font-normal text-muted-foreground wrap-anywhere">
+                              {login.email}
+                            </bdi>
+                          )}
+                        </DropdownMenuLabel>
+                        <DropdownMenuSeparator />
+                      </>
+                    )}
                     <DropdownMenuItem
                       disabled={busy}
                       onSelect={() =>
@@ -692,6 +728,10 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                       }}>
                       <Settings2 className="size-4" /> {t("preferences")}
                     </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+                      {copy("Opens in the SimplePost web app")}
+                    </DropdownMenuLabel>
                     <UserMenuLinks billing={Boolean(launch.hostedBilling)} />
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -740,6 +780,22 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
               ))}
             </datalist>
             <p>{t("timezoneEffect")}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy || !launch.canWrite || !zone.trim()}
+              className="sp-primary"
+              onClick={() =>
+                void act(async () => {
+                  if (app) {
+                    await callTool(app, "update_simplepost_settings", { set: { timeZone: zone } });
+                    await refresh({ timeZone: zone });
+                    setSettings(false);
+                  }
+                })
+              }>
+              {t("saveTimezone")}
+            </Button>
             <label>
               {t("defaultCalendarView")}
               <select
@@ -784,22 +840,6 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                 </label>
               ))}
             </fieldset>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy || !launch.canWrite}
-              className="sp-primary"
-              onClick={() =>
-                void act(async () => {
-                  if (app) {
-                    await callTool(app, "update_simplepost_settings", { set: { timeZone: zone } });
-                    await refresh({ timeZone: zone });
-                    setSettings(false);
-                  }
-                })
-              }>
-              {t("saveTimezone")}
-            </Button>
           </section>
         ) : null}
         {showPhotoVideo && app ? (
@@ -824,7 +864,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
             initial={editor}
             app={app}
             accounts={accounts}
-            timeZone={launch.schedule.timeZone}
+            timeZone={slotZone ?? launch.schedule.timeZone}
             proposedTime={slotTime}
             initialMode={editorMode}
             incoming={incoming}
@@ -960,6 +1000,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                         dashboard
                         data={launch.schedule}
                         onOpenLink={openLink}
+                        onOpenWeb={openLink && (() => openLink(appOrigin))}
                         onCreate={app && canCompose ? () => void act(() => openEditor()) : undefined}
                         busy={busy}
                         selectedId={selected?.id}

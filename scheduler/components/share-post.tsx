@@ -12,6 +12,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
 import { useFeatures } from "@/hooks/use-features";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -20,6 +21,7 @@ type Share = { id: string; name: string | null; token: string; permission: "view
 export function SharePost({ postId, workspaceId, admin }: { postId: string; workspaceId?: string; admin?: boolean }) {
   const { hasFeature } = useFeatures();
   const { copy } = useUiCopy();
+  const confirm = useConfirm();
   const [links, setLinks] = useState<Share[]>([]);
   const [name, setName] = useState("");
   const [permission, setPermission] = useState("view");
@@ -68,8 +70,9 @@ export function SharePost({ postId, workspaceId, admin }: { postId: string; work
         <DialogHeader>
           <DialogTitle>{copy("Share preview")}</DialogTitle>
           <DialogDescription>
-            {copy("Anyone with a link can use its permissions on the latest version without signing in.")}{" "}
-            {copy("The link works without signing in until you revoke it.")}
+            {copy(
+              "Anyone with the link can see the latest version of this post without signing in, until you revoke it.",
+            )}
           </DialogDescription>
         </DialogHeader>
         {busy && <p role="status">{copy("Loading…")}</p>}
@@ -116,7 +119,11 @@ export function SharePost({ postId, workspaceId, admin }: { postId: string; work
                   disabled={busy}
                   aria-label={copy("Revoke link")}
                   onClick={() => {
-                    if (window.confirm(copy("Revoke link") + "?")) void update({ revokeId: link.id });
+                    confirm(
+                      copy("People with this link will no longer be able to open the post."),
+                      () => void update({ revokeId: link.id }),
+                      { title: copy("Revoke this link?"), action: copy("Revoke link") },
+                    );
                   }}>
                   <Trash2 />
                   {copy("Revoke link")}

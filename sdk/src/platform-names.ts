@@ -26,6 +26,25 @@ export function mapPlatformName(platform: string): Platform {
   return PLATFORM_MAP[platform.toLowerCase()] || (platform.toLowerCase() as Platform);
 }
 
+const PLATFORM_LABELS: Partial<Record<Platform, string>> = {
+  x: "X",
+  youtube: "YouTube",
+  telegram: "Telegram",
+  facebook: "Facebook",
+  instagram: "Instagram",
+  tiktok: "TikTok",
+  bluesky: "Bluesky",
+  threads: "Threads",
+  linkedin: "LinkedIn",
+  pinterest: "Pinterest",
+  forem: "Forem",
+};
+
+/** The platform's own spelling, for messages people read. */
+export function platformLabel(platform: Platform): string {
+  return PLATFORM_LABELS[platform] ?? platform;
+}
+
 /**
  * Platforms where SimplePost can issue a native repost/reshare of an
  * already-published post (retweet, Bluesky repost, Threads repost, LinkedIn

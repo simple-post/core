@@ -23,3 +23,11 @@ export function scheduledTimeMessage(message: string, copy: SourceCopy): string 
     }
   }
 }
+
+/** Confirms a saved schedule with the time it goes out. */
+export function scheduledMessage(scheduledFor: Date | string | null | undefined, copy: SourceCopy, locale: string) {
+  if (!scheduledFor) return copy("Post scheduled");
+  return copy("Post scheduled for {{date}}", {
+    date: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(scheduledFor)),
+  });
+}

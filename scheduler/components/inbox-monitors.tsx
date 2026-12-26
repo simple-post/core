@@ -6,6 +6,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { PlatformIconBadge } from "@/components/platform-icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { getPlatformName } from "@/components/visual/platforms";
@@ -48,6 +49,7 @@ export function InboxMonitors({
   canManage: boolean;
 }) {
   const { copy, locale } = useUiCopy();
+  const confirm = useConfirm();
   const url = workspaceHref("/api/v1/social/monitors", workspaceId);
   const [selected, select] = useState("");
   const [term, setTerm] = useState("");
@@ -293,7 +295,11 @@ export function InboxMonitors({
                   size="sm"
                   disabled={busy}
                   onClick={() => {
-                    if (window.confirm(copy("Delete this monitor?"))) action.mutate({ action: "delete", id: m.id });
+                    confirm(
+                      copy("It stops looking for new posts. This can't be undone."),
+                      () => action.mutate({ action: "delete", id: m.id }),
+                      { title: copy("Delete this monitor?"), action: copy("Delete") },
+                    );
                   }}>
                   {copy("Delete")}
                 </Button>

@@ -7,12 +7,15 @@ import { canFitImageIssue } from "@simple-post/sdk/image-fit";
 
 import { ComposerPlatformOptions } from "@/components/composer-platform-options";
 import { DestinationSummary } from "@/components/destination-summary";
+import { ComposerSubmitNotice } from "@/components/visual/composer-submit-notice";
 import { ComposerValidation } from "@/components/visual/composer-validation";
 import { useComposerUploads } from "@/components/workspaces/uploads";
 import { VideoPlacement } from "@/features/platform-options/video-placement";
+import { YouTubeVisibility } from "@/features/platform-options/youtube-visibility";
 import { PlatformPostPreview } from "@/features/platform-preview";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useFeatures } from "@/hooks/use-features";
+import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { tagPostContent } from "@/lib/link-utm/apply";
 import { normalizeLinkUtm } from "@/lib/link-utm/schema";
@@ -20,7 +23,7 @@ import { getMainFieldCharCounterState, getMaxTextLength } from "@/lib/message-le
 import { hasImageContent } from "@/lib/validation/image-content";
 import { validatePostForResolvedAccounts } from "@/lib/validation/post-validation";
 import type { ValidationResultByPlatform } from "@/lib/validation/post-validation";
-import type { AccountOverridesMap, MediaFile, PostingMode } from "@/types";
+import type { AccountOverridesMap, MediaFile, PostingMode, SocialPost } from "@/types";
 
 import { AccountSelector } from "./account-selector";
 import { WebImageFitReview } from "./image-fit-review";
@@ -428,14 +431,17 @@ export function useSharedComposer({
   );
 
   const mediaOptions = (
-    <VideoPlacement
-      accounts={selectedAccounts}
-      media={media}
-      overrides={enabledOverrides}
-      options={accountOptions}
-      onChange={setAccountOptions}
-      instagramPublishing={bigBangEnabled}
-    />
+    <>
+      <VideoPlacement
+        accounts={selectedAccounts}
+        media={media}
+        overrides={enabledOverrides}
+        options={accountOptions}
+        onChange={setAccountOptions}
+        instagramPublishing={bigBangEnabled}
+      />
+      <YouTubeVisibility accounts={selectedAccounts} options={accountOptions} onChange={setAccountOptions} />
+    </>
   );
 
   const platformOptions = (
@@ -512,6 +518,20 @@ export function useSharedComposer({
     </>
   );
 
+  /** Sits above the submit button. `returnTo` is where a finished reconnection comes back to. */
+  const submitNotice = (returnTo: string, onReconnect?: () => boolean | void) => (
+    <ComposerSubmitNotice
+      accounts={selectedAccounts}
+      validation={validation}
+      showErrors={submitAttempted}
+      failure={validationError}
+      draft={postingMode === "draft"}
+      reconnectHref={(accountId) => reconnectHref(accountId, returnTo, workspaceId ?? undefined)}
+      onReconnect={onReconnect}
+      onRemove={(accountId) => setSelectedAccountIds(selectedAccountIds.filter((id) => id !== accountId))}
+    />
+  );
+
   const summary = (workspace?: string) => (
     <DestinationSummary
       workspace={workspace}
@@ -525,7 +545,11 @@ export function useSharedComposer({
       failed={!!validationError}
     />
   );
-  const preview = (previewDate: Date | null | undefined, platformTimes?: Record<string, string>) => {
+  const preview = (
+    previewDate: Date | null | undefined,
+    platformTimes?: Record<string, string>,
+    quotedPost?: SocialPost | null,
+  ) => {
     const shown = tagPostContent({ message, thread, accountOverrides }, campaign);
     return (
       <PlatformPostPreview
@@ -536,6 +560,7 @@ export function useSharedComposer({
         accountOverrides={shown.accountOverrides ?? accountOverrides}
         thread={shown.thread ?? thread}
         previewDate={previewDate}
+        quote={{ post: quotedPost, accounts }}
         platformTimes={platformTimes}
         pdfPreviewEnabled={bigBangEnabled}
       />
@@ -562,6 +587,15 @@ export function useSharedComposer({
       setContentTouched(false);
       setSubmitAttempted(false);
     },
-    sections: { destinations, content, mediaOptions, platformOptions, validationFeedback, summary, preview },
+    sections: {
+      destinations,
+      content,
+      mediaOptions,
+      platformOptions,
+      validationFeedback,
+      submitNotice,
+      summary,
+      preview,
+    },
   };
 }

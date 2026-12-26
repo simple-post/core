@@ -1,6 +1,6 @@
 import { post as sdkPost } from "@simple-post/sdk";
 
-import { postToAccounts } from "@/lib/posting";
+import { platformMedia, postToAccounts } from "@/lib/posting";
 import { prisma } from "@/lib/prisma";
 import { validatePostForResolvedAccounts } from "@/lib/validation/post-validation";
 import type { ConnectedAccount } from "@/types";
@@ -97,3 +97,9 @@ jest.mock("@/lib/posting/durable-publish", () => ({
     return publish();
   },
 }));
+
+it("sends YouTube no preview frame as a custom thumbnail, and leaves other platforms alone", () => {
+  const video = { type: "video" as const, url: "https://example.com/v.mp4", thumbnailUrl: "https://example.com/t.jpg" };
+  expect(platformMedia("youtube", [video])).toEqual([{ ...video, thumbnailUrl: undefined }]);
+  expect(platformMedia("instagram", [video])).toEqual([video]);
+});

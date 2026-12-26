@@ -73,14 +73,14 @@ export function GuestPreview() {
     );
   }
   const { variants, fallback, permission, approved } = data;
-  const accounts = variants.map(({ platform, displayName, username }, index) => ({
+  const accounts = variants.map(({ platform, displayName, username, profilePicture }, index) => ({
     id: String(index),
     platform,
     displayName,
     username,
     platformAccountId: platform,
     email: null,
-    profilePicture: null,
+    profilePicture,
   }));
   async function send(kind: "approve" | "comment") {
     setBusy(true);

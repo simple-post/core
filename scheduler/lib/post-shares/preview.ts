@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 
 import { variantMedia, workspaceThread } from "@/components/workspaces/media";
+import { accountAvatarResponse, avatarAccountSelect, usesAvatarProxy } from "@/lib/accounts/avatar-image";
 import { prisma } from "@/lib/prisma";
 import { NotFoundError } from "@/lib/utils/errors";
 import { variantSchema, variantFileIds } from "@/lib/workspaces/contracts";
@@ -30,6 +31,35 @@ export async function sharedFile(params: URLSearchParams) {
   )
     throw new NotFoundError();
   return releaseFile(share.teamPost.workspaceId, fileId);
+}
+
+type SharedAccount = { id: string; platform: string; profilePicture: string | null };
+
+/** The guest has no session, so pictures from the avatar proxy get a link signed for this share. */
+function pictureUrl(share: { id: string; token: string }, account: SharedAccount | undefined) {
+  if (!account) return null;
+  if (!usesAvatarProxy(account.platform)) return account.profilePicture;
+  const sig = signature(share.token, `avatar:${account.id}`);
+  return "/api/public-preview-media?" + new URLSearchParams({ id: share.id, account: account.id, sig });
+}
+
+export async function sharedAvatar(params: URLSearchParams) {
+  const id = params.get("id"),
+    accountId = params.get("account");
+  if (!id || !accountId) throw new NotFoundError();
+  const share = await resolveShare({ id });
+  if (signature(share.token, `avatar:${accountId}`) !== params.get("sig")) throw new NotFoundError();
+  const account = await prisma.connectedAccount.findFirst({
+    where: {
+      id: accountId,
+      ...(share.teamPost
+        ? { workspaceId: share.teamPost.workspaceId }
+        : { userId: share.creatorId, posts: { some: { id: share.postId! } } }),
+    },
+    select: avatarAccountSelect,
+  });
+  if (!account) throw new NotFoundError();
+  return accountAvatarResponse(account);
 }
 
 function media(files: MediaFile[] = []) {
@@ -69,19 +99,21 @@ export async function readPreview(token: string) {
         media: true,
         accountOverrides: true,
         accountOptions: true,
-        accounts: { select: { id: true, platform: true, displayName: true, username: true } },
+        accounts: { select: { id: true, platform: true, displayName: true, username: true, profilePicture: true } },
       },
     });
     if (!post) throw new NotFoundError();
     const overrides = post.accountOverrides as AccountOverridesMap | null;
     const settings = post.accountOptions as AccountOptionsMap | null;
     // Only expose the effective content for each destination, never unused drafts or account metadata.
-    const variants = post.accounts.map(({ id, platform, displayName, username }) => {
+    const variants = post.accounts.map((account) => {
+      const { id, platform, displayName, username } = account;
       const override = overrides?.[id];
       return {
         platform,
         displayName,
         username,
+        profilePicture: pictureUrl(share, account),
         message: override?.message ?? post.message,
         media: media(override?.media ?? (post.media as MediaFile[])),
         thread: thread(override?.thread ?? (post.thread as ThreadSegment[] | null) ?? []),
@@ -111,10 +143,18 @@ export async function readPreview(token: string) {
       "/api/public-preview-media?" +
       new URLSearchParams({ id: share.id, file: file.id, sig: signature(token, file.id) }),
   }));
+  const accounts = await prisma.connectedAccount.findMany({
+    where: { workspaceId: post.workspaceId, id: { in: saved.flatMap((v) => v.accountId ?? []) } },
+    select: { id: true, platform: true, profilePicture: true },
+  });
   const variants = saved.map((v) => ({
     platform: v.platform,
     displayName: v.destination?.label ?? v.platform,
     username: null,
+    profilePicture: pictureUrl(
+      share,
+      accounts.find((account) => account.id === v.accountId),
+    ),
     message: v.caption,
     media: variantMedia(post.workspaceId, files, v),
     thread: workspaceThread(post.workspaceId, files, v),

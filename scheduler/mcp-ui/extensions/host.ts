@@ -12,6 +12,7 @@ export type WidgetState = { sessionId?: string; content?: unknown; revision?: nu
 type OpenAIWindow = Window & {
   openai?: {
     toolOutput?: unknown;
+    toolResponseMetadata?: Record<string, unknown> | null;
     widgetState?: WidgetState;
     setWidgetState?: (state: WidgetState) => void;
     uploadFile?: (file: File) => Promise<{ fileId: string }>;
@@ -56,6 +57,14 @@ export async function callTool<T>(
   return result[payload] as T;
 }
 
+export type SimplePostLogin = { name: string | null; email: string | null };
+
+/** The login travels beside the result, where the model does not see it. */
+function loginFromMeta(meta: Record<string, unknown> | null | undefined): SimplePostLogin | null {
+  const login = meta?.["simplepost/login"];
+  return login && typeof login === "object" ? (login as SimplePostLogin) : null;
+}
+
 export function isWorkspaceLaunch(value: unknown): boolean {
   if (!value || typeof value !== "object") return false;
   const data = value as Record<string, unknown>;
@@ -74,29 +83,40 @@ export function useExtensionHost<T>() {
     const output = (window as OpenAIWindow).openai?.toolOutput;
     return isWorkspaceLaunch(output) ? (output as T) : null;
   });
+  const [login, setLogin] = useState<SimplePostLogin | null>(() =>
+    loginFromMeta((window as OpenAIWindow).openai?.toolResponseMetadata),
+  );
+  const noteLogin = useCallback((meta: Record<string, unknown> | null | undefined) => {
+    const next = loginFromMeta(meta);
+    if (next) setLogin(next);
+  }, []);
   const [toolError, setToolError] = useState<string | null>(null);
   const [incoming, setIncoming] = useState<Record<string, unknown> | null>(null);
-  const onAppCreated = useCallback((app: App) => {
-    app.ontoolresult = (result) => {
-      if (result.isError) {
-        const item = result.content.find((content) => content.type === "text");
-        setToolError(
-          item?.type === "text"
-            ? item.text.split("\nSIMPLEPOST_ERROR")[0]
-            : sourceCopy("The publishing workspace could not be opened."),
-        );
-        return;
-      }
-      if (!result.structuredContent) return;
-      const data = result.structuredContent as Record<string, unknown>;
-      if (isWorkspaceLaunch(data)) {
-        setToolError(null);
-        setLaunch(data as T);
-      } else if (data.kind === "workspace" || data.kind === "editor_launch") {
-        setToolError(sourceCopy("The publishing workspace returned incomplete data. Please try again."));
-      } else setIncoming(data);
-    };
-  }, []);
+  const onAppCreated = useCallback(
+    (app: App) => {
+      app.ontoolresult = (result) => {
+        if (result.isError) {
+          const item = result.content.find((content) => content.type === "text");
+          setToolError(
+            item?.type === "text"
+              ? item.text.split("\nSIMPLEPOST_ERROR")[0]
+              : sourceCopy("The publishing workspace could not be opened."),
+          );
+          return;
+        }
+        if (!result.structuredContent) return;
+        const data = result.structuredContent as Record<string, unknown>;
+        if (isWorkspaceLaunch(data)) {
+          setToolError(null);
+          noteLogin(result._meta);
+          setLaunch(data as T);
+        } else if (data.kind === "workspace" || data.kind === "editor_launch") {
+          setToolError(sourceCopy("The publishing workspace returned incomplete data. Please try again."));
+        } else setIncoming(data);
+      };
+    },
+    [noteLogin],
+  );
   useEffect(() => {
     // Compatibility hosts may deliver toolOutput after React mounts instead of
     // sending the standard tool-result notification. Never treat unrelated or
@@ -128,6 +148,8 @@ export function useExtensionHost<T>() {
     ...locale,
     launch,
     setLaunch,
+    login,
+    noteLogin,
     incoming,
     toolError: widgetFallback(toolError, locale.t as SourceCopy),
     setToolError,

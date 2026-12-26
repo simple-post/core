@@ -6,6 +6,7 @@ import { use } from "react";
 import { buildExistingPostDraft } from "@/components/edit-post-draft";
 import { PostDraftProvider } from "@/components/post-draft-context";
 import { ComposerScheduleProvider } from "@/components/scheduling/composer-schedule";
+import { UnsavedPostChanges } from "@/components/unsaved-changes";
 import { workspaceDraftFromPost } from "@/components/workspaces/composer-draft";
 import { deliveryStatus } from "@/components/workspaces/types";
 import { useTeamWorkspace } from "@/components/workspaces/use-team-workspace";
@@ -58,7 +59,7 @@ function TeamCopy({ workspace, id, children }: { workspace: string; id: string; 
         scheduledTime: "",
         planning: { dueAt: "", categoryId: post.categoryId },
       }}>
-      {children}
+      <UnsavedPostChanges path={`/posts/${post.id}/duplicate`}>{children}</UnsavedPostChanges>
     </PostDraftProvider>
   );
 }
@@ -75,7 +76,7 @@ function PersonalCopy({ id, children }: { id: string; children: React.ReactNode 
   return (
     <PostDraftProvider key={post.id} initialDraft={draft}>
       <ComposerScheduleProvider post={post} duplicate>
-        {children}
+        <UnsavedPostChanges path={`/posts/${id}/duplicate`}>{children}</UnsavedPostChanges>
       </ComposerScheduleProvider>
     </PostDraftProvider>
   );

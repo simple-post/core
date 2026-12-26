@@ -1,9 +1,9 @@
 "use client";
 
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { format } from "date-fns";
-import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Plus } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock3, Plus } from "lucide-react";
 
 import { useUiTranslation } from "@/lib/i18n/client";
 import { localizedSchedulePeriod } from "@/lib/i18n/presentation";
@@ -130,6 +130,30 @@ export function ScheduleCalendarView(props: ScheduleCalendarViewProps) {
     </Actions.Provider>
   );
 }
+/**
+ * On phones the week is a long list, so "Today" also has to scroll to the day.
+ * The week may still have to load first; then the scroll waits for the day to appear.
+ */
+function useScrollToToday(onToday: () => void) {
+  const body = useRef<HTMLDivElement>(null);
+  const pending = useRef(false);
+  const scroll = () => {
+    const today = body.current?.querySelector<HTMLElement>("[data-calendar-today]");
+    // The phone list is hidden on wider screens.
+    if (!pending.current || !today?.offsetParent) return;
+    pending.current = false;
+    today.scrollIntoView({ block: "start" });
+  };
+  useEffect(scroll);
+  return {
+    body,
+    showToday: () => {
+      pending.current = true;
+      onToday();
+      window.requestAnimationFrame(scroll);
+    },
+  };
+}
 function CalendarBody({
   view,
   periodLabel,
@@ -148,6 +172,7 @@ function CalendarBody({
   onOpenDay,
 }: ScheduleCalendarViewProps) {
   const { t, locale } = useCalendarCopy();
+  const { body, showToday } = useScrollToToday(onToday);
   const displayPeriod = localizedSchedulePeriod(
     {
       view,
@@ -160,7 +185,9 @@ function CalendarBody({
     locale,
   );
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-[0_18px_55px_rgba(0,0,0,0.16)]">
+    <div
+      ref={body}
+      className="overflow-hidden rounded-2xl border border-border bg-card shadow-[0_18px_55px_rgba(0,0,0,0.16)]">
       <div className="p-3 sm:p-4">
         {help}
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -186,7 +213,11 @@ function CalendarBody({
               {displayPeriod}
             </h3>
 
-            <Button variant="outline" size="sm" className="ms-1 h-9 shrink-0 px-3 text-xs sm:text-sm" onClick={onToday}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="ms-1 h-9 shrink-0 px-3 text-xs sm:text-sm"
+              onClick={showToday}>
               {t("today")}
             </Button>
           </div>
@@ -528,18 +559,40 @@ function WeekView({
   onOpenDay: (date: Date) => void;
 }) {
   const { date, number, t } = useCalendarCopy();
+  const { copy } = useUiCopy();
+  const [showEarlier, setShowEarlier] = useState(false);
+  // Phones list the days below each other: start with today and keep the days before it one tap away.
+  const today = Math.max(
+    0,
+    days.findIndex((day) => isSameDay(day, now)),
+  );
   return (
     <>
       <div className="divide-y divide-border md:hidden">
-        {days.map((day) => (
-          <DayAgenda
+        {today > 0 && (
+          <button
+            type="button"
+            aria-expanded={showEarlier}
+            onClick={() => setShowEarlier((shown) => !shown)}
+            className="flex min-h-11 w-full items-center justify-between gap-2 px-4 text-start text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+            {copy("Earlier this week")}
+            <ChevronDown aria-hidden className={cn("size-4 transition-transform", showEarlier && "rotate-180")} />
+          </button>
+        )}
+        {(showEarlier ? days : days.slice(today)).map((day) => (
+          <div
             key={dayKey(day)}
-            day={day}
-            entries={entriesByDay.get(dayKey(day)) ?? []}
-            now={now}
-            showHeader
-            onOpenDay={onOpenDay}
-          />
+            data-calendar-today={isSameDay(day, now) ? "" : undefined}
+            // Leaves room for the app's sticky header.
+            className="scroll-mt-28">
+            <DayAgenda
+              day={day}
+              entries={entriesByDay.get(dayKey(day)) ?? []}
+              now={now}
+              showHeader
+              onOpenDay={onOpenDay}
+            />
+          </div>
         ))}
       </div>
 

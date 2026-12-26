@@ -5,8 +5,9 @@ import { canFitImageIssue } from "@simple-post/sdk/image-fit";
 import { isFirstCommentCapablePlatform } from "@simple-post/sdk/platform-names";
 import { MAX_THREAD_SEGMENTS } from "@simple-post/sdk/validation";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Film, Settings } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Film, Settings } from "lucide-react";
 
+import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 import { tagPostContent } from "@/lib/link-utm/apply";
 import { normalizeLinkUtm } from "@/lib/link-utm/schema";
 import { getMainFieldCharCounterState, getMaxTextLength } from "@/lib/message-length-ui";
@@ -47,6 +48,7 @@ import {
   DialogTitle,
 } from "../../components/ui/dialog";
 import { UiCopy } from "../../components/ui-copy";
+import { ComposerSubmitNotice } from "../../components/visual/composer-submit-notice";
 import { ComposerValidation } from "../../components/visual/composer-validation";
 import { getAccountDisplayName } from "../../components/visual/platforms";
 import { ComposerDestinationNotice, ComposerHeading, PostComposer } from "../../components/visual/post-composer";
@@ -203,6 +205,12 @@ export function Editor({
   const [notice, setNotice] = useState<EditorNotice>(
     recoverLocal && hint.revision !== initial.revision ? { key: "editorConflictReopened" } : "",
   );
+  // What the last press of the submit button did. It shows beside that button, not at the top of the form.
+  const [outcome, setOutcome] = useState<{ ok: boolean; notice: EditorNotice } | null>(null);
+  const outcomeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (outcome) outcomeRef.current?.scrollIntoView({ block: "nearest" });
+  }, [outcome]);
   const [conflicted, setConflicted] = useState(!!recoverLocal && hint.revision !== initial.revision);
   const conflictRef = useRef(conflicted);
   conflictRef.current = conflicted;
@@ -384,6 +392,31 @@ export function Editor({
     setPreflightKey(null);
     setImageReview(null);
     setReview(null);
+    setOutcome(null);
+  }
+  function toggleAccount(id: string) {
+    const current = liveContent.current;
+    const selected = current.accountIds.includes(id);
+    if (selected) {
+      if (current.accountOverrides[id]) deselectedOverrides.current[id] = current.accountOverrides[id];
+      else delete deselectedOverrides.current[id];
+    }
+    const accountIds = selected ? current.accountIds.filter((value) => value !== id) : [...current.accountIds, id];
+    const accountOverrides = Object.fromEntries(
+      Object.entries(current.accountOverrides).filter(([key]) => accountIds.includes(key)),
+    );
+    if (!selected && deselectedOverrides.current[id]) accountOverrides[id] = deselectedOverrides.current[id];
+    change({ ...current, accountIds, accountOverrides });
+    if (!initial.postId) {
+      preferenceWrites.current = preferenceWrites.current
+        .then(async () => {
+          await callTool(app, "update_simplepost_settings", { set: { defaultAccountIds: accountIds } });
+        })
+        .catch(() => undefined);
+    }
+    setTikTokConsent(false);
+    if (selected && activeAccount === id) setActiveAccount(null);
+    setContextActive(true);
   }
   function changeVariant(value: Pick<Partial<EditorContent>, "message" | "media" | "thread">) {
     const current = liveContent.current;
@@ -731,6 +764,7 @@ export function Editor({
   }, [app, initial.sessionId, syncing, working]);
   async function commit(mode: "draft" | "schedule" | "now") {
     setCommitting(true);
+    setOutcome(null);
     try {
       const editor = await flush();
       const response = await callTool<{ editor: EditorData; outcome: Record<string, unknown> }>(
@@ -757,17 +791,23 @@ export function Editor({
       setReview(null);
       setValidation(null);
       keepEditorHint({ sessionId: response.editor.sessionId, revision: response.editor.revision });
-      setNotice({
-        key:
-          mode === "draft"
-            ? "editorDraftSaved"
-            : mode === "schedule"
-              ? "editorScheduled"
-              : response.editor.status === "published"
-                ? "editorAllPublished"
-                : "editorSomeFailed",
+      setOutcome({
+        ok: mode !== "now" || response.editor.status === "published",
+        notice: {
+          key:
+            mode === "draft"
+              ? "editorDraftSaved"
+              : mode === "schedule"
+                ? "editorScheduled"
+                : response.editor.status === "published"
+                  ? "editorAllPublished"
+                  : "editorSomeFailed",
+        },
       });
       onCommitted(response.editor);
+    } catch (error) {
+      setReview(null);
+      setOutcome({ ok: false, notice: noticeFor(error) });
     } finally {
       if (mounted.current) setCommitting(false);
     }
@@ -985,33 +1025,7 @@ export function Editor({
           <>
             <AccountRowPicker
               selectedIds={content.accountIds}
-              onToggle={(id) => {
-                const current = liveContent.current;
-                const selected = current.accountIds.includes(id);
-                if (selected) {
-                  if (current.accountOverrides[id]) deselectedOverrides.current[id] = current.accountOverrides[id];
-                  else delete deselectedOverrides.current[id];
-                }
-                const accountIds = selected
-                  ? current.accountIds.filter((value) => value !== id)
-                  : [...current.accountIds, id];
-                const accountOverrides = Object.fromEntries(
-                  Object.entries(current.accountOverrides).filter(([key]) => accountIds.includes(key)),
-                );
-                if (!selected && deselectedOverrides.current[id])
-                  accountOverrides[id] = deselectedOverrides.current[id];
-                change({ ...current, accountIds, accountOverrides });
-                if (!initial.postId) {
-                  preferenceWrites.current = preferenceWrites.current
-                    .then(async () => {
-                      await callTool(app, "update_simplepost_settings", { set: { defaultAccountIds: accountIds } });
-                    })
-                    .catch(() => undefined);
-                }
-                setTikTokConsent(false);
-                if (selected && activeAccount === id) setActiveAccount(null);
-                setContextActive(true);
-              }}
+              onToggle={toggleAccount}
               items={accounts.map((account) => ({
                 id: account.accountId,
                 platform: account.platform,
@@ -1364,6 +1378,35 @@ export function Editor({
             )}
           </>
         }
+        submitNotice={
+          <>
+            {outcome && (
+              <div
+                ref={outcomeRef}
+                role={outcome.ok ? "status" : "alert"}
+                className={
+                  "flex items-start gap-2 rounded-lg border p-3 text-sm font-medium wrap-anywhere " +
+                  (outcome.ok ? "border-primary/40 bg-primary/10" : "border-destructive/30 bg-destructive/10")
+                }>
+                {outcome.ok ? (
+                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />
+                ) : (
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" />
+                )}
+                {typeof outcome.notice === "string" ? outcome.notice : t(outcome.notice.key, outcome.notice.values)}
+              </div>
+            )}
+            {statusEditable && (
+              <ComposerSubmitNotice
+                accounts={previewAccounts}
+                validation={currentValidation}
+                draft={postingMode === "draft"}
+                reconnectHref={(accountId) => reconnectHref(accountId, "/accounts")}
+                onRemove={toggleAccount}
+              />
+            )}
+          </>
+        }
         preview={
           <PlatformPostPreview
             selectedAccounts={previewAccounts}
@@ -1396,7 +1439,7 @@ export function Editor({
               postUrl?: string;
             }) => (
               <p key={result.accountId}>
-                {result.platform}:{" "}
+                {platformName(result.platform)}:{" "}
                 {result.success ? t("postPublished") : (result.message ?? result.error ?? t("postFailed"))}
                 {result.postUrl ? (
                   <Button variant="outline" size="sm" onClick={() => void app.openLink({ url: result.postUrl! })}>

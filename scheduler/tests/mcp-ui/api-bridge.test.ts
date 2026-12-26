@@ -24,6 +24,20 @@ it("answers feature checks from the latest workspace without a tool call", async
   expect(callTool).not.toHaveBeenCalled();
 });
 
+it("reads and saves the slot timezone through the settings tool", async () => {
+  launch = { preferences: { timeZone: "Asia/Tokyo", timeZoneConfirmed: true } } as never;
+  await expect(read("/api/v1/publishing-preferences")).resolves.toEqual({
+    timeZone: "Asia/Tokyo",
+    timeZoneConfirmed: true,
+  });
+  jest.mocked(callTool).mockResolvedValue({});
+  await fetch("/api/v1/publishing-preferences", {
+    method: "PATCH",
+    body: JSON.stringify({ timeZone: "Europe/Berlin" }),
+  });
+  expect(callTool).toHaveBeenCalledWith(app, "update_simplepost_settings", { set: { timeZone: "Europe/Berlin" } });
+});
+
 it("maps the next-slot request onto the MCP tool", async () => {
   jest.mocked(callTool).mockResolvedValue({ platforms: [] });
   const response = await fetch(

@@ -195,17 +195,8 @@ export class PostsModel {
     end: Date,
     options: { category?: PostCategoryFilter } = {},
   ): Promise<PostSnapshot[]> {
-    const range = { gte: start, lt: end };
     const posts = await prisma.post.findMany({
-      where: {
-        ...this.listFilter,
-        ...categoryWhere(options.category),
-        userId: this.userId,
-        workspaceReviewId: null,
-        status: { not: "draft" },
-        AND: [personalPostScope],
-        OR: [{ scheduledFor: range }, { publishedAt: range }, { accountSchedules: { some: { scheduledFor: range } } }],
-      },
+      where: this.betweenWhere(start, end, options),
       include: {
         media: true,
         accounts: true,
@@ -217,6 +208,24 @@ export class PostsModel {
     });
 
     return posts.map((post) => this.mapPostToSocialPost(post));
+  }
+
+  /** How many posts {@link getPostsBetween} would return. */
+  async countPostsBetween(start: Date, end: Date, options: { category?: PostCategoryFilter } = {}): Promise<number> {
+    return prisma.post.count({ where: this.betweenWhere(start, end, options) });
+  }
+
+  private betweenWhere(start: Date, end: Date, options: { category?: PostCategoryFilter }): Prisma.PostWhereInput {
+    const range = { gte: start, lt: end };
+    return {
+      ...this.listFilter,
+      ...categoryWhere(options.category),
+      userId: this.userId,
+      workspaceReviewId: null,
+      status: { not: "draft" },
+      AND: [personalPostScope],
+      OR: [{ scheduledFor: range }, { publishedAt: range }, { accountSchedules: { some: { scheduledFor: range } } }],
+    };
   }
 
   async getDraftPosts(options: PaginationOptions = {}): Promise<PaginatedResult<PostSnapshot>> {

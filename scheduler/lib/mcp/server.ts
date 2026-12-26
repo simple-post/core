@@ -104,6 +104,7 @@ import { getTikTokCreatorInfo, getTikTokCreatorInfoSchema, getTikTokCreatorInfoO
 import { createValidatePostOutputSchema, createValidatePostSchema, validatePost } from "./tools/validation";
 import { registerWorkspaceTools } from "./tools/workspaces";
 import { POST_PREVIEW_WIDGET_URI, registerMcpUiResources, SCHEDULE_WIDGET_URI } from "./ui/resources";
+import { youtubeMcpNotice } from "./youtube-access";
 import { youtubeAnalyticsToolGuidance } from "./youtube-analytics";
 
 import type { ReplyVerificationResult } from "@simple-post/sdk";
@@ -153,14 +154,14 @@ If the user seems frustrated, hits the same error twice, needs a workaround, or 
 export const BIGBANG_SCHEDULING_INSTRUCTIONS = `# Advanced scheduling
 
 - A post can have one optional category. Use \`list_post_categories\` for the IDs (never invent one) and \`create_post_category\`, \`update_post_category\` or \`delete_post_category\` to manage them. Pass \`categoryId\` to \`create_post\` or \`update_scheduled_post\`; filter \`inspect_posts\`, \`get_schedule\` and \`show_schedule\` with \`categoryId\` (an ID, or "none" for uncategorized).
-- Posting slots are recurring local times. \`get_posting_slots\` lists them and \`update_posting_slots\` replaces exactly one scope (general, one account, one category, or category and account) and leaves the others untouched. A post uses the first non-empty scope of: its category and account, its category, its account, then general.
-- To schedule into the next free slot, use \`postingMode: "next_slot"\` (optional \`timeZone\`) in \`create_post\` or \`update_scheduled_post\`. Each account gets its own next free slot, so one post can publish at different times per account, including two accounts on the same platform. It stays ONE post with ONE post id; never create separate posts per account for this. A category can be paused (its posts do not publish) or shuffled (next slot is random among the next 14 days). \`get_next_posting_slots\` previews the times without saving anything.
+- Posting slots are recurring local times in the user's saved publishing timezone, which results return as \`timeZone\`. Never convert them using a timezone guessed from the conversation. \`get_posting_slots\` lists them and \`update_posting_slots\` replaces exactly one scope (general, one account, one category, or category and account) and leaves the others untouched. A post uses the first non-empty scope of: its category and account, its category, its account, then general.
+- To schedule into the next free slot, use \`postingMode: "next_slot"\` in \`create_post\` or \`update_scheduled_post\`. Each account gets its own next free slot, so one post can publish at different times per account, including two accounts on the same platform. It stays ONE post with ONE post id; never create separate posts per account for this. A category can be paused (its posts do not publish) or shuffled (next slot is random among the next 14 days). \`get_next_posting_slots\` previews the times without saving anything.
 - For explicit per-platform times pass \`accountSchedules\` ([{accountId, scheduledFor}], ISO 8601 with timezone offset) with \`postingMode: "schedule"\` or \`"draft"\` instead of \`scheduledFor\`. Pass \`accountSchedules: []\` to \`update_scheduled_post\` to return to a single time.
 - State each platform's time and the post id from the result. \`get_schedule\` and \`show_schedule\` list such a post once per distinct time with only that time's platforms.
 - Team workspaces have their own slots and categories: pass their \`workspaceId\`. Only workspace admins can change them.`;
 
 const BIGBANG_POST_TOOL_GUIDANCE =
-  ' Advanced scheduling: postingMode "next_slot" schedules each account into its next free posting slot (per-account times keep ONE post id; optional timeZone), accountSchedules sets explicit per-account times, and categoryId assigns a post category. The result lists each account\'s time and the category.';
+  ' Advanced scheduling: postingMode "next_slot" schedules each account into its next free posting slot (per-account times keep ONE post id), accountSchedules sets explicit per-account times, and categoryId assigns a post category. The result lists each account\'s time and the category.';
 
 const BIGBANG_SCHEDULE_GUIDANCE =
   " Pass categoryId (a category ID, or \"none\") to filter by category. A post with different times per account appears once per distinct time, listing only that time's platforms with the same post ID. Open slots are labelled with their platform when they belong to one account; with categoryId they are that category's effective slots.";
@@ -1027,19 +1028,24 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
           hasMcpScope(context.scope, "posts:read") ? agentWhatsNewUnseen(context.userId) : undefined,
         ]);
         // Additive field: lets the agent know news exists without a separate call.
-        const result = whatsNewUnseen === undefined ? accounts : { ...accounts, whats_new_unseen: whatsNewUnseen };
+        const result = {
+          ...accounts,
+          youtube: { publishing: "web_app_only" as const, message: youtubeMcpNotice },
+          ...(whatsNewUnseen !== undefined && { whats_new_unseen: whatsNewUnseen }),
+        };
         return {
           structuredContent: result,
           content: [
             {
               type: "text",
-              text:
+              text: `${
                 result.summary.total === 0
                   ? `${formatAccounts(result.accounts, result.connectAccountsUrl)}\n${mcpText("mcpConnectHint")}`
                   : `${mcpUiTranslation().t("mcpAccountSummary", {
                       accounts: result.summary.total,
                       platforms: result.summary.platforms.length,
-                    })}\n\n${formatAccounts(result.accounts)}`,
+                    })}\n\n${formatAccounts(result.accounts)}`
+              }\n\n${youtubeMcpNotice}`,
             },
           ],
         };

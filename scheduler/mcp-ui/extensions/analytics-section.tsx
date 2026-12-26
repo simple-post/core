@@ -6,6 +6,7 @@ import {
   type AnalyticsData,
   type AnalyticsFilters,
 } from "@/components/analytics/dashboard/queries";
+import type { PlatformSupport } from "@/lib/platform-support";
 import type { AnalyticsSummary } from "@/lib/post-analytics/query";
 
 import { callTool } from "./host";
@@ -26,14 +27,15 @@ function analyticsArguments({ workspace, platform, accountId, ...filters }: Anal
 
 export function WorkspaceAnalytics({ app, workspaceId, canManage }: SectionProps) {
   const [filters, setFilters] = useState(() => readAnalyticsFilters(new URLSearchParams()));
+  const [support, setSupport] = useState<PlatformSupport>();
   const transport = useMemo<AnalyticsData>(
     () => ({
       summary: async (input) => {
-        const { summary } = await callTool<{ summary: AnalyticsSummary }>(
-          app,
-          "get_analytics_summary",
-          analyticsArguments(input),
-        );
+        const { summary, platformSupport } = await callTool<{
+          summary: AnalyticsSummary;
+          platformSupport?: PlatformSupport;
+        }>(app, "get_analytics_summary", analyticsArguments(input));
+        setSupport(platformSupport);
         return summary;
       },
       posts: (input) => callTool(app, "list_post_analytics", analyticsArguments(input)),
@@ -51,6 +53,7 @@ export function WorkspaceAnalytics({ app, workspaceId, canManage }: SectionProps
           setFilters((current) => ({ ...current, ...(typeof update === "function" ? update(current) : update) }))
         }
         readOnly={!canManage}
+        platformSupport={support}
         returnHref={workspaceId ? `/analytics?workspace=${encodeURIComponent(workspaceId)}` : "/analytics"}
       />
     </AnalyticsTransport.Provider>

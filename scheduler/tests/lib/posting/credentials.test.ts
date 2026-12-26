@@ -94,4 +94,13 @@ describe("posting credentials", () => {
     expect(credentials).not.toHaveProperty("expiresAt");
     expect(credentials).not.toHaveProperty("refreshToken");
   });
+
+  it("publishes to YouTube with the visibility the composer shows", () => {
+    const channel = account({ id: "yt", platform: "youtube" });
+
+    expect(buildPostOptions(channel).youtube).toMatchObject({ privacyStatus: "private" });
+    expect(buildPostOptions(channel, { yt: { privacyStatus: "public" } }).youtube).toMatchObject({
+      privacyStatus: "public",
+    });
+  });
 });

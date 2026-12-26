@@ -51,7 +51,11 @@ it("counts each effective post once including overrides, partial deliveries and 
   expect(history).toEqual([]);
   expect(prisma.post.findMany).toHaveBeenCalledWith(
     expect.objectContaining({
-      where: { userId: "me", workspaceReviewId: null, status: { in: ["scheduled", "pending", "published", "failed"] } },
+      where: {
+        userId: "me",
+        workspaceReviewId: null,
+        status: { in: ["draft", "scheduled", "pending", "published", "failed"] },
+      },
     }),
   );
   (prisma.mediaSource.findMany as jest.Mock).mockResolvedValue([
@@ -123,4 +127,18 @@ it("keeps a shared photo in both usage filters until the last account publishes"
     { platforms: ["threads"], status: "scheduled", date: scheduledFor.toISOString() },
     { platforms: ["x"], status: "published", date: completedAt },
   ]);
+});
+
+it("reports saved drafts apart from published and scheduled use", async () => {
+  (prisma.mediaSource.findMany as jest.Mock).mockResolvedValue(
+    media.map(({ url }) => ({ assetId: url, urlHash: createHash("sha256").update(url).digest("hex") })),
+  );
+  (prisma.post.findMany as jest.Mock).mockResolvedValue([
+    { ...base, id: "draft", status: "draft", accounts: [], media: [media[0]], thread: [{ media }] },
+    { ...base, id: "sent", media: [media[1]] },
+  ]);
+  const { counts, drafts, history } = await mediaUsage("me");
+  expect(counts).toEqual({ second: { published: 1, scheduled: 0 } });
+  expect(drafts).toEqual({ first: 1, second: 1 });
+  expect(history).toEqual([]);
 });

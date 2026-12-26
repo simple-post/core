@@ -1,4 +1,13 @@
+import { sourceCopy, type SourceCopy } from "@/lib/i18n/source-copy";
+
 import type { Album, Item } from "./client";
+
+export function statusLabel(status: string, copy: SourceCopy = sourceCopy) {
+  if (status === "ready") return copy("Ready");
+  if (status === "processing") return copy("Processing");
+  if (status === "failed") return copy("Failed");
+  return status;
+}
 
 export function gallerySections(items: Item[], album?: Album) {
   if (!album) return [{ id: "", title: "", files: items }];

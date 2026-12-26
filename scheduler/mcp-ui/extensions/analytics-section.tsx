@@ -31,12 +31,20 @@ export function WorkspaceAnalytics({ app, workspaceId, canManage }: SectionProps
   const transport = useMemo<AnalyticsData>(
     () => ({
       summary: async (input) => {
-        const { summary, platformSupport } = await callTool<{
+        const { summary, platformSupport, accountInsights } = await callTool<{
           summary: AnalyticsSummary;
+          accountInsights?: Pick<
+            AnalyticsSummary["byAccount"][number],
+            "accountId" | "bestTime" | "observedFollowers"
+          >[];
           platformSupport?: PlatformSupport;
         }>(app, "get_analytics_summary", analyticsArguments(input));
         setSupport(platformSupport);
-        return summary;
+        const insights = new Map(accountInsights?.map((row) => [row.accountId, row]));
+        return {
+          ...summary,
+          byAccount: summary.byAccount.map((row) => ({ ...row, ...insights.get(row.accountId) })),
+        };
       },
       posts: (input) => callTool(app, "list_post_analytics", analyticsArguments(input)),
       refresh: ({ workspace, ...input }) => callTool(app, "refresh_analytics", { ...input, workspaceId: workspace }),

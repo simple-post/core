@@ -107,7 +107,13 @@ export const getAnalyticsSummarySchema = z.object({
 export const getAnalyticsSummaryOutputSchema = z.object({
   kind: z.literal("analytics_summary"),
   youtubeAnalytics: youtubeAnalyticsNoticeSchema.optional(),
-  summary: AnalyticsSummarySchema,
+  // Clients that saved an older strict schema reject even optional extra keys.
+  summary: AnalyticsSummarySchema.extend({
+    filters: AnalyticsSummarySchema.shape.filters.pick({ platforms: true, accountIds: true }),
+    byAccount: z.array(
+      AnalyticsSummarySchema.shape.byAccount.element.omit({ bestTime: true, observedFollowers: true }),
+    ),
+  }),
 });
 
 export const listPostAnalyticsSchema = z.object({
@@ -487,7 +493,22 @@ export async function getAnalyticsSummaryTool(
     supported: support.supported.filter((platform) => platform !== "youtube"),
     comingSoon: support.comingSoon.filter((platform) => platform !== "youtube"),
   };
-  return { result: { kind: "analytics_summary" as const, summary, ...notice }, text, app: { platformSupport } };
+  const { platforms, accountIds } = summary.filters;
+  const accountInsights = summary.byAccount.map(({ accountId, bestTime, observedFollowers }) => ({
+    accountId,
+    bestTime,
+    observedFollowers,
+  }));
+  const byAccount = summary.byAccount.map(({ bestTime: _time, observedFollowers: _movement, ...account }) => account);
+  return {
+    result: {
+      kind: "analytics_summary" as const,
+      summary: { ...summary, filters: { platforms, accountIds }, byAccount },
+      ...notice,
+    },
+    text,
+    app: { platformSupport, accountInsights },
+  };
 }
 
 export async function listPostAnalyticsTool(

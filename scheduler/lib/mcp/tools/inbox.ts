@@ -85,7 +85,7 @@ export function registerInboxTools(
             _meta: security("posts:read"),
           },
           wrap<z.infer<typeof lookup>>("posts:read", async (scope, input) =>
-            readThreads({ ...scope, actorId: context.userId, external: true }, input),
+            readThreads({ ...scope, actorId: context.userId, external: true }, input, "mcp"),
           ),
         );
       }

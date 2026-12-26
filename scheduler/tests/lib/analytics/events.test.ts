@@ -20,3 +20,15 @@ it("cannot turn measurement errors into failed product operations", async () => 
   (prisma.$executeRaw as jest.Mock).mockRejectedValue(new Error("not available"));
   await expect(recordFunnelEvent("u", "checkout_created")).resolves.toBeUndefined();
 });
+it("keeps Threads lookup counts but drops the search target and pagination cursor", () => {
+  expect(
+    funnelProperties({
+      requests: 9,
+      postsChecked: 450,
+      maxPages: 10,
+      permalink: "private",
+      username: "private",
+      after: "cursor",
+    }),
+  ).toEqual({ requests: 9, postsChecked: 450, maxPages: 10 });
+});

@@ -86,6 +86,7 @@ jest.mock("@/components/billing/trial-post-allowance", () => ({
 }));
 jest.mock("@/components/account-selector", () => ({ AccountSelector: () => null }));
 jest.mock("@/components/post-content-editor", () => ({ PostContentEditor: () => null }));
+jest.mock("@/components/schedule-picker", () => ({ SchedulePicker: () => null }));
 jest.mock("@/components/tiktok-settings", () => ({ TikTokSettings: () => null }));
 jest.mock("@/components/post-links-modal", () => ({
   PostLinksModal: (props: ComponentProps<typeof PostLinksModal>) => {
@@ -211,6 +212,69 @@ it.each(["create", "duplicate"])(
     expect(mockModal.postId).toBeUndefined();
   },
 );
+
+it.each(["draft", "schedule", "now"])("clears the last reply and custom version on %s edits", async (postingMode) => {
+  const existingPost = {
+    id: "saved-post",
+    status: "draft",
+    message: "My post",
+    accountIds: ["sent", "failed"],
+    media: [],
+    thread: [{ message: "Removed reply" }],
+    accountOverrides: { sent: { message: "Disabled custom version" } },
+    accountOptions: { sent: { visibility: "CONNECTIONS" } },
+  } as unknown as SocialPost;
+  mockAccounts = fixtureAccounts.map((account) => ({ ...account, platform: "threads" }));
+  const prior = { ...mockDraft };
+  try {
+    Object.assign(mockDraft, { postingMode, scheduledDate: "2099-01-08", scheduledTime: "14:00" });
+    const view = mountForm(createElement(PostForm, { mode: "edit", existingPost }));
+    fireEvent.submit(view.container.querySelector("form")!);
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(1));
+    const submitted = mockSubmit.mock.calls[0][0];
+    expect(submitted).toMatchObject({ mode: "edit", postId: existingPost.id });
+    expect(submitted.body).toMatchObject({ postingMode, thread: [] });
+    expect(submitted.body.accountOverrides).toEqual({});
+    expect(submitted.body.accountOptions).toEqual({});
+  } finally {
+    Object.assign(mockDraft, prior);
+  }
+});
+
+it.each(["clear", "replace"])("can %s only the failed destination's custom content on retry", async (action) => {
+  const saved = {
+    sent: { message: "Already sent", media: [{ type: "image", url: "https://example.com/sent.jpg" }] },
+    pending: { message: "Still scheduled", thread: [{ message: "Scheduled reply" }] },
+  };
+  const existingPost = {
+    id: "saved-post",
+    status: "failed",
+    message: "My post",
+    accountIds: ["sent", "pending", "failed"],
+    media: [],
+    accountOverrides: { ...saved, failed: { message: "Failed version" } },
+    accountOptions: { sent: { visibility: "PUBLIC" }, failed: { visibility: "CONNECTIONS" } },
+  } as unknown as SocialPost;
+  const replacement = { message: "Updated version", media: [] };
+  const prior = { ...mockDraft };
+  try {
+    Object.assign(mockDraft, {
+      selectedAccountIds: ["failed"],
+      accountOverrides: { failed: { ...replacement, enabled: action === "replace" } },
+      accountOptions: action === "replace" ? { failed: { visibility: "PUBLIC" } } : {},
+    });
+    const view = mountForm(createElement(PostForm, { mode: "retry", existingPost }));
+    fireEvent.submit(view.container.querySelector("form")!);
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(1));
+    const { body } = mockSubmit.mock.calls[0][0];
+    expect(body.accountIds).toEqual(["failed"]);
+    expect(body.accountOverrides).toEqual(action === "replace" ? { ...saved, failed: replacement } : saved);
+    // Retry options are merged by account on the server. Only overwrite the selected destination.
+    expect(body.accountOptions).toEqual({ failed: action === "replace" ? { visibility: "PUBLIC" } : {} });
+  } finally {
+    Object.assign(mockDraft, prior);
+  }
+});
 
 it("keeps an existing failed post's retry in its editor and selects only the failed account", async () => {
   const existingPost = {

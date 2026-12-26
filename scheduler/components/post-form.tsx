@@ -498,24 +498,27 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         else if (scheduling.categoryId) body.categoryId = scheduling.categoryId;
       }
 
-      if (Object.keys(accountOptions).length > 0) {
-        body.accountOptions = selectedAccountIds.reduce((acc, accountId) => {
-          const options = accountOptions[accountId];
-          if (options) {
-            acc[accountId] = options;
-          }
-          return acc;
-        }, {} as AccountOptionsMap);
+      const selectedOptions: AccountOptionsMap = {};
+      for (const id of selectedAccountIds) {
+        if (accountOptions[id]) selectedOptions[id] = accountOptions[id];
+        // Retries merge options by account, so clearing saved settings needs an explicit entry.
+        else if (isRetry && existingPost.accountOptions?.[id]) selectedOptions[id] = {};
       }
 
-      body.accountOptions = webAccountOptions(body.accountOptions, selectedAccounts);
-      if (Object.keys(enabledOverrides).length > 0) {
+      // PATCH leaves omitted fields unchanged. Replace the edited collections,
+      // including when the last item was removed.
+      body.accountOptions = webAccountOptions(selectedOptions, selectedAccounts) ?? (isCreating ? undefined : {});
+      if (isRetry) {
+        // The server retains all destinations on retry but replaces the entire override map.
+        body.accountOverrides = { ...enabledOverrides };
+        for (const id of existingPost.accountIds) {
+          const saved = existingPost.accountOverrides?.[id];
+          if (saved && !selectedAccountIds.includes(id)) body.accountOverrides[id] = saved;
+        }
+      } else if (!isCreating || Object.keys(enabledOverrides).length > 0) {
         body.accountOverrides = enabledOverrides;
       }
-
-      if (thread.length > 0) {
-        body.thread = thread;
-      }
+      if (!isCreating || thread.length > 0) body.thread = thread;
 
       if (!isRetry) {
         body.repost = { enabled: repostSettings.enabled, delayHours: normalizeDelayHours(repostSettings.delayHours) };
@@ -864,7 +867,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           advancedHref={(id) => `/posts/${existingPost.id}/${isDuplicate ? "duplicate" : "edit"}/advanced/${id}`}
         />
         {/* Submit Button */}
-        <div className="flex gap-4 pt-4">
+        <div className="flex flex-wrap gap-x-4 gap-y-2 pt-4">
           <Button
             type="button"
             variant="outline"

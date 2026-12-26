@@ -439,10 +439,22 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
   const Picker = mediaEnabled ? mediaService.Picker : PartnerLibrary;
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [partnerImporting, setPartnerImporting] = useState(false);
-  const latestMedia = useRef(media);
+  const latestMedia = useRef<{ media: MediaFile[]; onMediaChange: typeof onMediaChange } | null>(null);
   useLayoutEffect(() => {
-    latestMedia.current = media;
-  }, [media]);
+    latestMedia.current = { media, onMediaChange };
+    return () => {
+      latestMedia.current = null;
+    };
+  }, [media, onMediaChange]);
+
+  // Read both the current attachments and callback. A pending upload can
+  // outlive a removal, a change in reply position, or the editor itself.
+  const appendMedia = useCallback((files: MediaFile[]) => {
+    const current = latestMedia.current;
+    if (!current) return;
+    current.media = [...current.media, ...files];
+    current.onMediaChange(current.media);
+  }, []);
   const privateUploadInFlight = useRef(false);
   const processFiles = useCallback(
     async (files: FileList | File[]) => {
@@ -521,7 +533,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
         const successfulUploads = results.filter((r): r is MediaFile => r !== null);
 
         if (successfulUploads.length > 0) {
-          onMediaChange([...media, ...successfulUploads]);
+          appendMedia(successfulUploads);
         }
       } finally {
         privateUploadInFlight.current = false;
@@ -536,7 +548,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
       saveUploads,
       uploading.length,
       maxFiles,
-      onMediaChange,
+      appendMedia,
       uploadFile,
       validateFile,
       copy,
@@ -796,7 +808,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
             setPartnerImporting(busy);
             onUploadingChange?.(busy);
           }}
-          add={(files) => onMediaChange([...latestMedia.current, ...files])}
+          add={appendMedia}
         />
       )}
       {mediaEnabled && (

@@ -23,6 +23,7 @@ import {
   MUSE_REVIEW_PASSWORD_LENGTH,
 } from "@/lib/auth/test-users";
 import { TRIAL_DURATION_DAYS, TRIAL_POSTS_PER_PLATFORM } from "@/lib/billing/plans";
+import { MCP_SOCIAL_PLATFORMS } from "@/lib/config";
 import { appSettings } from "@/lib/config/runtime";
 import { useUiTranslation } from "@/lib/i18n/client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -227,29 +228,17 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
           <h1 className="text-4xl sm:text-5xl font-semibold tracking-[-0.03em] text-foreground max-w-2xl mx-auto mb-3 text-balance">
             {t("socialHero")}
           </h1>
-          <p className="text-base text-muted-foreground leading-relaxed max-w-lg mx-auto mb-6">{t("socialLead")}</p>
+          <p className="text-base text-muted-foreground leading-relaxed max-w-lg mx-auto mb-6">
+            {MCP_SOCIAL_PLATFORMS.length > 1
+              ? t("socialLead", { networks: MCP_SOCIAL_PLATFORMS.length })
+              : t("socialScheduler")}
+          </p>
 
-          {/* Platform Icons */}
           <div className="flex flex-wrap items-center justify-center gap-5">
-            {(
-              [
-                "x",
-                "telegram",
-                "instagram",
-                "facebook",
-                "threads",
-                "tiktok",
-                "youtube",
-                "pinterest",
-                "linkedin",
-                "bluesky",
-              ] as const
-            ).map((platform) => (
-              <PlatformIcon
-                key={platform}
-                platform={platform}
-                className="!h-6 !w-6 text-[#555555] hover:text-primary transition-colors"
-              />
+            {MCP_SOCIAL_PLATFORMS.map(({ id, name }) => (
+              <span key={id} role="img" aria-label={name} title={name} className="flex">
+                <PlatformIcon platform={id} className="!h-6 !w-6 text-[#555555] hover:text-primary transition-colors" />
+              </span>
             ))}
           </div>
         </div>

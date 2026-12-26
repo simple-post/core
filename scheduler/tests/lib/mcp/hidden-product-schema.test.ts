@@ -40,3 +40,20 @@ it("keeps saved product tags when an update sends them back", async () => {
   const value = { content: [{ productTags: ["123"], locationId: "1" }] };
   await expect(register(false).schema["~standard"].validate(value)).resolves.toEqual({ value });
 });
+
+it("lets clients that keep an output schema accept fields added later", () => {
+  registerMeasuredTool(
+    { userId: "user" },
+    { registerTool: jest.fn() },
+    "fixture_tool",
+    { inputSchema: fields, outputSchema: fields, _meta: {} },
+    jest.fn() as never,
+  );
+  const { outputSchema } = jest.mocked(registerAppTool).mock.lastCall![2] as unknown as Record<
+    "outputSchema",
+    StandardSchemaWithJSON
+  >;
+  const json = outputSchema["~standard"].jsonSchema.output({ target: "draft-2020-12" });
+  expect(json).toMatchObject({ type: "object", required: ["content"] });
+  expect(JSON.stringify(json)).not.toContain("additionalProperties");
+});

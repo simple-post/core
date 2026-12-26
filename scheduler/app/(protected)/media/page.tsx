@@ -7,8 +7,10 @@ import { Navbar } from "@/components/navbar";
 import { MediaContext } from "@/components/partner-context";
 import { useFeatures } from "@/hooks/use-features";
 import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 export default function MediaPage() {
+  const { copy } = useUiCopy();
   const { hasFeature, isPending } = useFeatures();
   const { id, requested } = useWorkspaceScope();
   // Feature observers can settle before the layout mounts the workspace upload queue.
@@ -21,9 +23,9 @@ export default function MediaPage() {
         {allowed && media && media.workspaceId === id ? (
           <Library key={id} />
         ) : isPending || allowed ? (
-          "Loading…"
+          copy("Loading…")
         ) : (
-          "Media is unavailable."
+          copy("Media is unavailable.")
         )}
       </main>
     </>

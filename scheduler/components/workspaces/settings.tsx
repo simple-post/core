@@ -338,7 +338,7 @@ export function TeamSettings({
                 <DialogTitle>{copy("Delete workspace")}</DialogTitle>
                 <DialogDescription>
                   {copy(
-                    "This permanently removes all posts, scheduled deliveries, files, connections and members from this workspace.",
+                    "This permanently removes all drafts and posts, scheduled posts, files, connections and members from this workspace.",
                   )}
                 </DialogDescription>
               </DialogHeader>

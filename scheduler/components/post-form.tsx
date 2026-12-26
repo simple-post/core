@@ -20,15 +20,20 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { useLeaveGuard } from "@/components/unsaved-changes";
+import { ComposerSubmitNotice } from "@/components/visual/composer-submit-notice";
 import { ComposerValidation } from "@/components/visual/composer-validation";
 import { VideoPlacement } from "@/features/platform-options/video-placement";
+import { YouTubeVisibility } from "@/features/platform-options/youtube-visibility";
 import { PlatformPostPreview } from "@/features/platform-preview";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useFeatures } from "@/hooks/use-features";
 import { useSubmitPost } from "@/hooks/use-mutations";
+import { usePostSeries } from "@/hooks/use-post-series";
 import { usePost } from "@/hooks/use-posts";
+import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 import { getAccountDisplayName } from "@/lib/config";
-import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
+import { scheduledMessage, scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { tagPostContent } from "@/lib/link-utm/apply";
 import { normalizeLinkUtm } from "@/lib/link-utm/schema";
@@ -107,10 +112,11 @@ export function PostForm({ mode, existingPost }: PostFormProps) {
  * it and navigating there and back keeps every change.
  */
 function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: ExistingPostMode }) {
-  const { copy } = useUiCopy();
+  const { copy, locale } = useUiCopy();
   const isRetry = mode === "retry";
   const isDuplicate = mode === "duplicate";
   const isCreating = isDuplicate;
+  const formPath = `/posts/${existingPost.id}/${isDuplicate ? "duplicate" : "edit"}`;
   const router = useRouter();
   const queryClient = useQueryClient();
   const {
@@ -149,7 +155,9 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     saveRecoveryDraft,
     clearRecoveryDraft,
     resetDraft,
+    markSaved,
   } = usePostDraft();
+  const leaveGuard = useLeaveGuard();
   const [showPostLinksModal, setShowPostLinksModal] = useState(false);
   const [outcomeUncertain, setOutcomeUncertain] = useState(false);
   const [receipt, setReceipt] = useState<SocialPost>();
@@ -162,11 +170,14 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const [validationLoading, setValidationLoading] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [tiktokConsent, setTikTokConsent] = useState(false);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
   const [saveFailure, setSaveFailure] = useState<string | null>(null);
   const [scheduleError, setScheduleError] = useState<string | null>(null);
 
   const submitPostMutation = useSubmitPost();
   const { repeat, scheduling } = useComposerSchedule();
+  const series = usePostSeries(isCreating ? null : existingPost);
+  const repeats = series && series.others > 0 && !existingPost.repeatRule;
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = hasFeature(Feature.IMAGE_FITTING);
   const bigBangEnabled = hasFeature(Feature.BIGBANG);
@@ -498,24 +509,27 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         else if (scheduling.categoryId) body.categoryId = scheduling.categoryId;
       }
 
-      if (Object.keys(accountOptions).length > 0) {
-        body.accountOptions = selectedAccountIds.reduce((acc, accountId) => {
-          const options = accountOptions[accountId];
-          if (options) {
-            acc[accountId] = options;
-          }
-          return acc;
-        }, {} as AccountOptionsMap);
+      const selectedOptions: AccountOptionsMap = {};
+      for (const id of selectedAccountIds) {
+        if (accountOptions[id]) selectedOptions[id] = accountOptions[id];
+        // Retries merge options by account, so clearing saved settings needs an explicit entry.
+        else if (isRetry && existingPost.accountOptions?.[id]) selectedOptions[id] = {};
       }
 
-      body.accountOptions = webAccountOptions(body.accountOptions, selectedAccounts);
-      if (Object.keys(enabledOverrides).length > 0) {
+      // PATCH leaves omitted fields unchanged. Replace the edited collections,
+      // including when the last item was removed.
+      body.accountOptions = webAccountOptions(selectedOptions, selectedAccounts) ?? (isCreating ? undefined : {});
+      if (isRetry) {
+        // The server retains all destinations on retry but replaces the entire override map.
+        body.accountOverrides = { ...enabledOverrides };
+        for (const id of existingPost.accountIds) {
+          const saved = existingPost.accountOverrides?.[id];
+          if (saved && !selectedAccountIds.includes(id)) body.accountOverrides[id] = saved;
+        }
+      } else if (!isCreating || Object.keys(enabledOverrides).length > 0) {
         body.accountOverrides = enabledOverrides;
       }
-
-      if (thread.length > 0) {
-        body.thread = thread;
-      }
+      if (!isCreating || thread.length > 0) body.thread = thread;
 
       if (!isRetry) {
         body.repost = { enabled: repostSettings.enabled, delayHours: normalizeDelayHours(repostSettings.delayHours) };
@@ -563,6 +577,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       if (data.post?.id) {
         clearRecoveryDraft();
         if (isDuplicate) resetDraft();
+        markSaved();
       }
 
       if (postingMode === "now" && data.post?.status === "scheduled") {
@@ -580,6 +595,8 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         // Navigation will happen when modal closes (see onOpenChange below)
         // If failed, user can close modal and retry
       } else {
+        if (postingMode === "draft") toast.success(copy("Draft saved"));
+        else toast.success(scheduledMessage(data.post?.scheduledFor, copy, locale));
         router.push(postingMode === "draft" ? "/?tab=drafts" : "/?tab=scheduled");
       }
     } catch (error) {
@@ -662,6 +679,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       <form
         onSubmit={(event) => {
           setSaveFailure(null);
+          setSubmitAttempted(true);
           void handleSubmit(event);
         }}
         className="space-y-6">
@@ -696,9 +714,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           onSelectionChange={setSelectedAccountIds}
           title={copy("Post to")}
           showAdvancedButton
-          getAdvancedHref={(accountId) =>
-            `/posts/${existingPost.id}/${isDuplicate ? "duplicate" : "edit"}/advanced/${accountId}`
-          }
+          getAdvancedHref={(accountId) => `${formPath}/advanced/${accountId}`}
           layout="row"
         />
 
@@ -777,6 +793,13 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           instagramPublishing={bigBangEnabled}
         />
 
+        <YouTubeVisibility
+          accounts={selectedAccounts}
+          options={accountOptions}
+          onChange={setAccountOptions}
+          disabled={isRetry}
+        />
+
         {scheduling.enabled && <CategoryPicker value={scheduling.categoryId} onChange={scheduling.setCategoryId} />}
 
         <div className="space-y-4">
@@ -817,7 +840,15 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
               excludePostId={existingPost.id}
               advanced={{ accounts: selectedAccounts, scheduling }}
             />
-            {!isRetry && repeat.picker(scheduledDate, scheduledTime)}
+            {repeats ? (
+              <p className="text-sm text-muted-foreground">
+                {copy("This is one of {{count, number}} scheduled repeats. The others keep their times.", {
+                  count: series.total,
+                })}
+              </p>
+            ) : (
+              !isRetry && repeat.picker(scheduledDate, scheduledTime)
+            )}
             {scheduleError ? (
               <p role="alert" className="text-sm text-destructive">
                 {scheduleError}
@@ -861,16 +892,24 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           overrides={enabledOverrides}
           draft={postingMode === "draft"}
           saved={JSON.stringify(existingPost.accountOverrides ?? {}) === JSON.stringify(enabledOverrides)}
-          advancedHref={(id) => `/posts/${existingPost.id}/${isDuplicate ? "duplicate" : "edit"}/advanced/${id}`}
+          advancedHref={(id) => `${formPath}/advanced/${id}`}
+        />
+        <ComposerSubmitNotice
+          accounts={selectedAccounts}
+          validation={validation}
+          showErrors={submitAttempted}
+          failure={validationError}
+          draft={postingMode === "draft"}
+          reconnectHref={(accountId) => reconnectHref(accountId, formPath)}
+          onReconnect={() => saveRecoveryDraft(formPath, selectedAccountIds)}
+          onRemove={(accountId) => setSelectedAccountIds(selectedAccountIds.filter((id) => id !== accountId))}
         />
         {/* Submit Button */}
-        <div className="flex gap-4 pt-4">
+        <div className="flex flex-wrap gap-x-4 gap-y-2 pt-4">
           <Button
             type="button"
             variant="outline"
-            onClick={() => {
-              router.push(`/posts/${existingPost.id}`);
-            }}
+            onClick={() => leaveGuard(() => router.push(`/posts/${existingPost.id}`))}
             className="flex-1">
             {copy("Cancel")}{" "}
           </Button>
@@ -909,6 +948,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           accountOverrides={previewShown.accountOverrides ?? accountOverrides}
           thread={previewShown.thread ?? thread}
           previewDate={scheduledForPreview}
+          quote={{ post: quotePostId ? quotePost : undefined, accounts }}
           platformTimes={
             postingMode === "schedule" && scheduling.perPlatform && canStaggerPlatforms(selectedAccounts)
               ? scheduling.platformTimes
@@ -920,6 +960,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
 
       <PostLinksModal
         receipt={receipt}
+        accountOptions={accountOptions}
         open={showPostLinksModal}
         posting={submitPostMutation.isPending}
         requestError={postingRequestError}

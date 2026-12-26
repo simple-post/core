@@ -6,6 +6,7 @@ import { requireAuth, requireReadAuth } from "@/lib/middleware/auth";
 import type { PostingResultCallback } from "@/lib/posting";
 import { createPostingProgressStream, wantsPostingProgress } from "@/lib/posting/progress-stream";
 import { executePostUpdate } from "@/lib/posting/update-post";
+import { prisma } from "@/lib/prisma";
 import { assertNoUnresolvedQuotes } from "@/lib/quote/source";
 import { handleApiError, NotFoundError } from "@/lib/utils/errors";
 import { deleteAccountOptionFiles, deleteMediaFiles } from "@/lib/utils/media-cleanup";
@@ -23,6 +24,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       throw new NotFoundError(serverMessage("Post not found"));
     }
 
+    // Reconciliation changes the durable checkpoint, not the historical receipt.
+    if (post.status === "failed") {
+      const unresolved = await prisma.publishCheckpoint.findFirst({
+        where: { postId: post.id, operation: "post", state: { in: ["started", "unknown"] } },
+        select: { postId: true },
+      });
+      return NextResponse.json({ post: { ...post, needsReconciliation: !!unresolved } });
+    }
     return NextResponse.json({ post });
   } catch (error) {
     return handleApiError(error, req);

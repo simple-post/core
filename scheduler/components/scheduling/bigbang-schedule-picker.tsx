@@ -140,7 +140,9 @@ export function BigBangSchedulePicker({
   const replaceTimes = copy("This will replace the individual times for this post.");
   const applyNext = () => {
     if (!nextSchedule) return;
-    if (staggering && !nextIsSelected) confirm(replaceTimes, () => takeNext(nextSchedule));
+    // Only times the user set apart are worth asking about, not ones taken from slots or all the same.
+    const individual = appliedScope === null && new Set(Object.values(times)).size > 1;
+    if (staggering && individual && !nextIsSelected) confirm(replaceTimes, () => takeNext(nextSchedule));
     else takeNext(nextSchedule);
   };
   const takeNext = (nextSchedule: NonNullable<ReturnType<typeof scheduleFromNextSlots>>) => {

@@ -11,7 +11,7 @@ export function recoveryReturnPath(value: string | null | undefined): string | n
     path === "/analytics" ||
     path === "/inbox" ||
     path === "/schedule" ||
-    /^\/posts\/[^/?#]+(\/edit)?$/.test(path)
+    /^\/posts\/[^/?#]+(\/(edit|duplicate))?$/.test(path)
     ? value
     : null;
 }
@@ -24,6 +24,6 @@ export function reconnectHref(accountId: string, returnTo: string, workspaceId?:
 
 export function resumeRecoveryHref(returnTo: string): string {
   const path = recoveryReturnPath(returnTo) ?? "/accounts";
-  if (path !== "/schedule" && !/^\/posts\/[^/]+\/edit$/.test(path)) return path;
+  if (path !== "/schedule" && !/^\/posts\/[^/]+\/(edit|duplicate)$/.test(path)) return path;
   return `${path}?resumeDraft=1`;
 }

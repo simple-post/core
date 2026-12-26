@@ -18,16 +18,19 @@ import {
 } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { UiCopy } from "@/components/ui-copy";
+import { youtubeVisibilityLabel } from "@/features/platform-options/youtube-visibility";
 import { useAccounts } from "@/hooks/use-accounts";
 import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 import { getPlatformById } from "@/lib/config";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
-import type { PostingProgressResult } from "@/lib/posting/progress-client";
-import type { SocialPost } from "@/types";
+import { isUncertainPostingResult, type PostingProgressResult } from "@/lib/posting/progress-client";
+import type { AccountOptionsMap, SocialPost } from "@/types";
 
 import { PlatformIcon } from "./platform-icons";
 
 interface PostLinksModalProps {
+  /** The submitted options, to say who can watch a YouTube video. */
+  accountOptions?: AccountOptionsMap;
   receipt?: SocialPost;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -52,6 +55,7 @@ function getPrimaryPostUrl(result: PostingProgressResult): string | undefined {
 }
 
 export function PostLinksModal({
+  accountOptions,
   receipt,
   open,
   onOpenChange,
@@ -66,11 +70,12 @@ export function PostLinksModal({
   const { copy } = useUiCopy();
   const [recoveryError, setRecoveryError] = useState(false);
   const { data: accounts = [] } = useAccounts();
-  const successfulPosts = results.filter((result) => result.success === true);
-  const uncertainPosts = results.filter((result) => result.uncertain);
+  const uncertainPosts = results.filter((result) => isUncertainPostingResult(result));
+  const knownPosts = results.filter((result) => !isUncertainPostingResult(result));
+  const successfulPosts = knownPosts.filter((result) => result.success === true);
   const hasUncertainOutcome = outcomeUncertain || uncertainPosts.length > 0;
-  const failedPosts = results.filter((result) => result.success === false && !result.uncertain);
-  const pendingPosts = results.filter((result) => result.success === undefined);
+  const failedPosts = knownPosts.filter((result) => result.success === false);
+  const pendingPosts = knownPosts.filter((result) => result.success === undefined);
   const completedPosts = successfulPosts.length + failedPosts.length + uncertainPosts.length;
   const isPosting = posting || pendingPosts.length > 0;
   const progress = results.length > 0 ? (completedPosts / results.length) * 100 : 0;
@@ -140,6 +145,17 @@ export function PostLinksModal({
           )}
 
           {results.map((result) => {
+            const uncertain = isUncertainPostingResult(result);
+            const warning = uncertain
+              ? result.placementResults?.find(isUncertainPostingResult)?.message ||
+                result.threadResults?.find(isUncertainPostingResult)?.message ||
+                result.message ||
+                (result.uncertain
+                  ? copy(
+                      "We lost the connection while publishing. Open Posts to check whether it published before trying again.",
+                    )
+                  : copy("Final posting status could not be confirmed. Check Posts before retrying."))
+              : undefined;
             const isThread = result.threadResults && result.threadResults.length > 0;
             const totalSegments = isThread ? result.threadResults!.length : 1;
             const succeededSegments = isThread
@@ -158,7 +174,7 @@ export function PostLinksModal({
                 key={result.accountId}
                 className="flex min-h-14 min-w-0 items-start gap-3 overflow-hidden rounded-lg border border-border bg-secondary/40 px-3 py-2">
                 <div className="flex w-5 flex-shrink-0 items-center justify-center pt-1.5">
-                  {result.uncertain ? (
+                  {uncertain ? (
                     <AlertCircle className="h-5 w-5 text-amber-500" />
                   ) : result.success === undefined ? (
                     <LoaderCircle className="h-5 w-5 animate-spin text-muted-foreground" />
@@ -190,7 +206,7 @@ export function PostLinksModal({
                     </div>
 
                     <div className="flex h-8 w-20 flex-shrink-0 items-center justify-end">
-                      {result.uncertain ? (
+                      {uncertain ? (
                         <span className="text-xs text-amber-500">{copy("Check status")}</span>
                       ) : result.success === undefined ? (
                         <span className="text-xs text-muted-foreground">{copy("Posting…")}</span>
@@ -230,43 +246,50 @@ export function PostLinksModal({
                                   : copy("Reel")
                                 : copy("Page video")}
                           </span>
-                          <span className={placement.success ? "text-primary" : "text-destructive"}>
-                            {placement.success ? copy("Posted") : copy("Failed")}
-                          </span>
+                          {isUncertainPostingResult(placement) ? (
+                            <span className="text-amber-500">{copy("Check status")}</span>
+                          ) : (
+                            <span className={placement.success ? "text-primary" : "text-destructive"}>
+                              {placement.success ? copy("Posted") : copy("Failed")}
+                            </span>
+                          )}
                           {placement.postUrl && (
                             <a href={placement.postUrl} target="_blank" rel="noopener noreferrer" className="underline">
                               {copy("View")}
                             </a>
                           )}
-                          {!placement.success && placement.message && (
+                          {!placement.success && placement.message && placement.message !== warning && (
                             <span className="break-words text-muted-foreground">{placement.message}</span>
                           )}
                         </li>
                       ))}
                     </ul>
                   ) : null}
-                  {result.success && result.message && (
+                  {result.platform === "youtube" && result.success && !uncertain && accountOptions && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {copy("YouTube visibility")} · {youtubeVisibilityLabel(accountOptions[result.accountId], copy)}
+                    </p>
+                  )}
+                  {result.success && !uncertain && result.message && (
                     <p className="mt-1 text-xs text-muted-foreground">{result.message}</p>
                   )}
-                  {result.success === false && (
+                  {(result.success === false || uncertain) && (
                     <div className="mt-2 space-y-2">
                       <p className="break-words text-sm text-foreground">
-                        {result.uncertain
-                          ? copy(
-                              "We lost the connection while publishing. Open Posts to check whether it published before trying again.",
-                            )
-                          : result.message ||
-                            (result.error && !/^[A-Z][A-Z_0-9]+$/.test(result.error)
-                              ? result.error
-                              : needsReconnect
-                                ? copy("Reconnect this account before trying again.")
-                                : copy("Publishing failed. Review this post before trying again."))}
+                        {warning ||
+                          result.message ||
+                          (result.error && !/^[A-Z][A-Z_0-9]+$/.test(result.error)
+                            ? result.error
+                            : needsReconnect
+                              ? copy("Reconnect this account before trying again.")
+                              : copy("Publishing failed. Review this post before trying again."))}
                       </p>
                       {!isPosting && !hasUncertainOutcome && (
                         <div className="flex flex-wrap gap-2">
                           {needsReconnect && (
                             <Button asChild size="sm">
                               <Link
+                                data-keeps-draft=""
                                 href={reconnectHref(result.accountId, editHref)}
                                 onClick={(event) => {
                                   if (

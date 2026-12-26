@@ -1,6 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
 
+import Link from "next/link";
+
+import { PublicPreviewStatus } from "@/components/public-preview-status";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { PlatformPostPreview } from "@/features/platform-preview/platform-post-preview";
@@ -18,6 +21,7 @@ function request(token: string, action?: unknown) {
 export function GuestPreview() {
   const { copy } = useUiCopy();
   const [data, setData] = useState<SharedPreview>();
+  const [loadError, setLoadError] = useState<"missing" | "retry">();
   const [token, setToken] = useState("");
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,38 +31,56 @@ export function GuestPreview() {
     const key = window.location.hash.slice(1);
     const reload = () => window.location.reload();
     window.addEventListener("hashchange", reload);
-    void request(key)
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Preview request failed");
+    async function load() {
+      try {
+        const response = key ? await request(key) : null;
+        if (!current) return;
+        if (!response || !response.ok) {
+          setLoadError(!response || [400, 403, 404].includes(response.status) ? "missing" : "retry");
+          return;
+        }
         const preview = await response.json();
         if (current) {
           setData(preview);
           setToken(key);
         }
-      })
-      .catch(() => {
-        if (current) setStatus(copy("Post not found"));
-      });
+      } catch {
+        if (current) setLoadError("retry");
+      }
+    }
+    void load();
     return () => {
       current = false;
       window.removeEventListener("hashchange", reload);
     };
-  }, [copy]);
-  if (!data)
+  }, []);
+  if (!data) {
+    const message =
+      loadError === "missing"
+        ? copy("Post not found")
+        : loadError === "retry"
+          ? copy("Something went wrong")
+          : copy("Loading…");
     return (
-      <p className="p-12 text-center" role="status">
-        {status || copy("Loading…")}
-      </p>
+      <PublicPreviewStatus title={copy("Shared post")} message={message}>
+        {loadError === "missing" && (
+          <Button asChild>
+            <Link href="/">{copy("Go home")}</Link>
+          </Button>
+        )}
+        {loadError === "retry" && <Button onClick={() => window.location.reload()}>{copy("Try again")}</Button>}
+      </PublicPreviewStatus>
     );
+  }
   const { variants, fallback, permission, approved } = data;
-  const accounts = variants.map(({ platform, displayName, username }, index) => ({
+  const accounts = variants.map(({ platform, displayName, username, profilePicture }, index) => ({
     id: String(index),
     platform,
     displayName,
     username,
     platformAccountId: platform,
     email: null,
-    profilePicture: null,
+    profilePicture,
   }));
   async function send(kind: "approve" | "comment") {
     setBusy(true);

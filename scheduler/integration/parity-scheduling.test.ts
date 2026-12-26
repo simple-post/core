@@ -625,20 +625,23 @@ describe("timezone", () => {
     expect(createdOnWeb.scheduledFor).toBe(at("2030-03-25", "13:00"));
   });
 
-  it("lets an explicit timeZone override the saved one identically on both clients", async () => {
+  it("keeps the saved timezone when an assistant suggests another, while the web editor may choose", async () => {
     const s = await setup("tz-explicit");
     await s.w.patch("/api/v1/publishing-preferences", { timeZone: "America/New_York" });
     await s.w.put("/api/v1/posting-slots", { slots: [{ time: "09:00", weekdays: ALL_DAYS }] });
 
     // The web editor sends the browser timezone.
     const { web: fromWeb, mcp: fromMcp } = await nextOnBoth(s, [s.x], { timeZone: "Asia/Tokyo" });
-    expect(fromMcp).toEqual(fromWeb);
+    // A model's timezone is a guess. Slots are wall-clock times in the user's saved timezone.
+    expect(fromMcp).toMatchObject({
+      timeZone: "America/New_York",
+      accounts: [{ scheduledFor: at("2030-03-25", "13:00") }],
+    });
     // 09:00 JST (UTC+9) on the 26th; the 25th's 09:00 JST is already past.
     expect(fromWeb).toMatchObject({ timeZone: "Asia/Tokyo", accounts: [{ scheduledFor: at("2030-03-26", "00:00") }] });
   });
 
-  // CURRENT BEHAVIOR (decision pending): should get_schedule default to the saved publishing timezone like get_next_posting_slots?
-  it("reads get_schedule slots in UTC without a timeZone even when a publishing timezone is saved", async () => {
+  it("reads get_schedule slots in the saved publishing timezone, like the next free slot", async () => {
     const s = await setup("tz-schedule");
     await s.w.patch("/api/v1/publishing-preferences", { timeZone: "America/New_York" });
     await s.w.put("/api/v1/posting-slots", { slots: [{ time: "09:00", weekdays: ALL_DAYS }] });
@@ -647,15 +650,16 @@ describe("timezone", () => {
       schedule.days.find((day) => day.date === "2030-03-25")!.entries.filter((entry) => entry.kind === "slot");
 
     const implicit = await s.m.call<Schedule>("get_schedule", { view: "day", date: "2030-03-25" });
-    expect(implicit.timeZone).toBe("UTC");
-    expect(openSlots(implicit).map((entry) => entry.at)).toEqual([at("2030-03-25", "09:00")]);
+    expect(implicit.timeZone).toBe("America/New_York");
+    expect(openSlots(implicit).map((entry) => entry.at)).toEqual([at("2030-03-25", "13:00")]);
 
-    // With the saved zone passed explicitly, the open slot matches the next slot.
+    // Another display timezone changes the labels, not the moment of the slot.
     const explicit = await s.m.call<Schedule>("get_schedule", {
       view: "day",
       date: "2030-03-25",
-      timeZone: "America/New_York",
+      timeZone: "Europe/Berlin",
     });
+    expect(explicit.timeZone).toBe("Europe/Berlin");
     const { mcp: next } = await nextOnBoth(s, [s.x]);
     expect(openSlots(explicit).map((entry) => entry.at)).toEqual([next.accounts[0].scheduledFor]);
   });

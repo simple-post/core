@@ -33,6 +33,9 @@ jest.mock("@/lib/oauth/credential-health", () => ({
     account.credentialRefreshBlockedAt
       ? { account, error: "Reconnect this account", status: { state: "reauth_required" } }
       : { account },
+  getConnectedAccountCredentialStatus: (account: { credentialRefreshBlockedAt: Date | null }) => ({
+    state: account.credentialRefreshBlockedAt ? "reauth_required" : "active",
+  }),
 }));
 
 const userId = "social-review-owner";
@@ -787,6 +790,8 @@ it("backs off reconnect errors in the browser and reads immediately after reconn
   await refreshSocialInbox(userId, { automatic: true });
   const sync = await prisma.socialActivitySync.findUniqueOrThrow({ where: { accountId } });
   expect(sync.lastErrorCode).toBe("authentication");
+  // The inbox names the account, so an empty list is not mistaken for no activity.
+  await expect(getSocialInbox(userId)).resolves.toMatchObject({ accounts: [{ id: accountId, needsReconnect: true }] });
   await prisma.socialActivitySync.update({
     where: { accountId },
     data: { lastAttemptAt: new Date(Date.now() - 29 * 60_000) },

@@ -11,6 +11,7 @@ import { MediaContext } from "@/components/partner-context";
 import { type PartnerLibrary, usePartnerStatus } from "@/components/partner-library";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { newPlan, type SavedDays } from "@/lib/media-series/days";
 import type { PlanSummary } from "@/lib/media-series/plan";
 import { cn } from "@/lib/utils";
@@ -32,6 +33,7 @@ import { visibleAlbums } from "./visible-albums";
 
 type Picker = ComponentProps<typeof PartnerLibrary> & { postText?: string; attachPdf?: (file: File) => void };
 export function Library({ picker }: { picker?: Picker }) {
+  const { copy, locale } = useUiCopy();
   const mediaRequest = useMediaRequest();
   const router = useRouter();
   const client = useQueryClient();
@@ -151,7 +153,9 @@ export function Library({ picker }: { picker?: Picker }) {
   ];
   const items = (discovery.active ? discovery.items : allItems).map((item) => ({
     ...item,
-    usage: discovery.counts ? (discovery.counts[item.id] ?? { published: 0, scheduled: 0 }) : undefined,
+    usage: discovery.counts
+      ? { ...(discovery.counts[item.id] ?? { published: 0, scheduled: 0 }), drafts: discovery.drafts?.[item.id] }
+      : undefined,
   }));
   const album = data?.albums.find((a) => a.id === albumId);
   const max = picker?.remaining ?? 35;
@@ -172,7 +176,7 @@ export function Library({ picker }: { picker?: Picker }) {
       ? discovery.groups
           .map((ids, index) => ({
             id: "",
-            title: "Match group " + (index + 1),
+            title: copy("Match group {{number, number}}", { number: index + 1 }),
             files: ids.flatMap((id) => byId.get(id) ?? []),
           }))
           .filter((s) => s.files.length)
@@ -189,7 +193,7 @@ export function Library({ picker }: { picker?: Picker }) {
   function createSeries() {
     // Respect explicit selections and the assistant’s visible matches.
     if (chosen.length === 0 && discovery.active && (discovery.loading || hasNextPage || discovery.error)) {
-      setError("Select the photos you want or finish loading the matches first.");
+      setError(copy("Select the photos you want or finish loading the matches first."));
       return;
     }
     const candidates =
@@ -201,13 +205,13 @@ export function Library({ picker }: { picker?: Picker }) {
             )
           : [];
     if (candidates.length === 0 && discovery.active) {
-      setError("Choose ready photos or clear the current filter first.");
+      setError(copy("Choose ready photos or clear the current filter first."));
       return;
     }
     if (
       candidates.some((i) => i.status !== "ready" || !["image/jpeg", "image/png", "image/webp"].includes(i.mimeType))
     ) {
-      setError("For a post series, select ready JPEG, PNG or WebP photos.");
+      setError(copy("For a post series, select ready JPEG, PNG or WebP photos."));
       return;
     }
     setError("");
@@ -269,7 +273,7 @@ export function Library({ picker }: { picker?: Picker }) {
       try {
         await client.fetchInfiniteQuery(shelfOptions(id));
       } catch (error_) {
-        if (request === navigationId.current) setError((error_ as Error).message);
+        if (request === navigationId.current) setError(copy((error_ as Error).message));
         return;
       } finally {
         if (request === navigationId.current) setSwitching(false);
@@ -308,13 +312,13 @@ export function Library({ picker }: { picker?: Picker }) {
     setPrompt({
       title,
       value,
-      label: value ? "Save" : title,
+      label: value ? copy("Save") : title,
       save: (next) => mutate(action, { title: next, sectionId, requestKey }),
     });
   }
   function file(sectionId: string, move: boolean, assetIds = chosen, beforeAssetId?: string) {
     const target = data?.albums.find((a) => a.sections.some((s) => s.id === sectionId));
-    if (!target) throw new Error("Choose a destination.");
+    if (!target) throw new Error(copy("Choose a destination."));
     return mutate("file", {
       sectionId,
       assetIds,
@@ -327,9 +331,9 @@ export function Library({ picker }: { picker?: Picker }) {
   function newAlbumWithSelection() {
     const requestKey = crypto.randomUUID();
     setPrompt({
-      title: "New album",
+      title: copy("New album"),
       value: "",
-      label: "Create and add",
+      label: copy("Create and add"),
       save: async (title) => {
         const { galleryId } = await mediaRequest<{ galleryId: string }>({
           action: "createAlbum",
@@ -341,7 +345,7 @@ export function Library({ picker }: { picker?: Picker }) {
         // response must reuse the album, never create a second one.
         const result = await mediaRequest<Shelf>({ action: "list", albumId: galleryId });
         const target = result.albums.find((a) => a.id === galleryId);
-        if (!target) throw new Error("Refresh the library to see the new album.");
+        if (!target) throw new Error(copy("Refresh the library to see the new album."));
         await mutate("file", { albumId: target.id, version: target.version, assetIds: chosen });
         navigate(target.id);
       },
@@ -364,7 +368,7 @@ export function Library({ picker }: { picker?: Picker }) {
       const imported = await attachMedia(chosen, workspaceId);
       attachFiles(imported.media);
     } catch (error_) {
-      setError((error_ as Error).message);
+      setError(copy((error_ as Error).message));
     } finally {
       picker?.setImporting(false);
       setBusy(false);
@@ -383,11 +387,11 @@ export function Library({ picker }: { picker?: Picker }) {
   if (!data)
     return (
       <div className="p-6 text-sm">
-        {query.error?.message ?? "Loading media…"}
-        {query.isError && <Button onClick={() => query.refetch()}>Retry</Button>}
+        {query.error?.message ?? copy("Loading media…")}
+        {query.isError && <Button onClick={() => query.refetch()}>{copy("Retry")}</Button>}
         {picker && (
           <Button variant="ghost" onClick={() => picker.close()}>
-            Cancel
+            {copy("Cancel")}
           </Button>
         )}
       </div>
@@ -395,13 +399,13 @@ export function Library({ picker }: { picker?: Picker }) {
   if (albumId && !album)
     return (
       <Button variant="ghost" onClick={() => navigate("")}>
-        Back to All media
+        {copy("Back to All media")}
       </Button>
     );
   const pending = picker
     ? []
     : uploads.tasks.filter((t) => !album || t.albumId === album.id || (!t.albumId && album.unsorted));
-  const create = chosen.length > 0 ? newAlbumWithSelection : () => name("createAlbum", "New album");
+  const create = chosen.length > 0 ? newAlbumWithSelection : () => name("createAlbum", copy("New album"));
   const navigation = {
     album,
     albums: visible,
@@ -412,7 +416,7 @@ export function Library({ picker }: { picker?: Picker }) {
     <div
       className="min-w-0 text-sm"
       role="region"
-      aria-label="Media library"
+      aria-label={copy("Media library")}
       onKeyDown={(e) => {
         if (
           e.target instanceof HTMLElement &&
@@ -442,28 +446,28 @@ export function Library({ picker }: { picker?: Picker }) {
           </div>
           {!picker && (
             <span className="hidden truncate text-xl font-semibold tracking-tight lg:block">
-              {album?.name ?? "All media"}
+              {album?.name ?? copy("All media")}
             </span>
           )}
           {album?.connected && (
             <span
-              title="Edits are saved to the original gallery"
+              title={copy("Edits are saved to the original gallery")}
               className="hidden shrink-0 rounded bg-muted px-2 py-1 text-xs font-medium text-muted-foreground sm:inline">
               Simple Photo
             </span>
           )}
           <span className="hidden font-mono text-xs text-muted-foreground sm:inline">
-            {discovery.active ? discovery.total : data.total}
+            {new Intl.NumberFormat(locale).format(discovery.active ? discovery.total : data.total)}
           </span>
         </h1>
         {picker?.attachPdf && (
           <Button asChild size="sm" variant="outline">
             <label className="relative cursor-pointer">
-              <Upload /> LinkedIn PDF
+              <Upload /> {copy("LinkedIn PDF")}
               <input
                 type="file"
                 accept=".pdf,application/pdf"
-                aria-label="LinkedIn PDF"
+                aria-label={copy("LinkedIn PDF")}
                 className="absolute inset-0 w-full cursor-pointer opacity-0"
                 onChange={(event) => {
                   const file = event.target.files?.[0];
@@ -475,7 +479,7 @@ export function Library({ picker }: { picker?: Picker }) {
         )}
         {picker && (
           <Button
-            aria-label="Close picker"
+            aria-label={copy("Close picker")}
             type="button"
             className="size-8"
             variant="ghost"
@@ -494,7 +498,7 @@ export function Library({ picker }: { picker?: Picker }) {
                 variant="ghost"
                 onClick={create}>
                 <FolderPlus />
-                New album
+                {copy("New album")}
               </Button>
             )}
             <Button
@@ -502,11 +506,11 @@ export function Library({ picker }: { picker?: Picker }) {
               className="px-2 sm:px-3"
               size="sm"
               variant={assistant ? "secondary" : "ghost"}
-              aria-label="Assistant"
+              aria-label={copy("Assistant")}
               aria-expanded={assistant}
               onClick={() => setAssistant(!assistant)}>
               <Sparkles />
-              <span className="hidden sm:inline">Assistant</span>
+              <span className="hidden sm:inline">{copy("Assistant")}</span>
             </Button>
             <input
               hidden
@@ -521,21 +525,21 @@ export function Library({ picker }: { picker?: Picker }) {
             />
             <Button type="button" variant="outline" size="sm" onClick={() => choose()}>
               <Upload />
-              <span className="hidden sm:inline">Upload files</span>
-              <span className="sm:hidden">Upload</span>
+              <span className="hidden sm:inline">{copy("Upload files")}</span>
+              <span className="sm:hidden">{copy("Upload")}</span>
             </Button>
             {!planner.active && !album?.series && (
               <Button className="hidden px-5 lg:inline-flex" onClick={createSeries}>
                 <Layers3 />
-                Create Post Series
+                {copy("Create Post Series")}
               </Button>
             )}
             <Button
               className="size-8 lg:hidden"
               size="icon"
               variant="ghost"
-              aria-label="Series history"
-              title="Series history"
+              aria-label={copy("Series history")}
+              title={copy("Series history")}
               onClick={() => showSeries()}>
               <History className="size-4" />
             </Button>
@@ -543,14 +547,16 @@ export function Library({ picker }: { picker?: Picker }) {
               <Options
                 album={album}
                 settings={() => setSettings(true)}
-                rename={() => name("rename", "Rename album", album?.name)}
+                rename={() => name("rename", copy("Rename album"), album?.name)}
                 remove={() =>
                   setPrompt({
-                    title: "Delete album?",
+                    title: copy("Delete album?"),
                     description: album?.connected
-                      ? "This deletes the original Simple Photo gallery and its public link. The files stay in Simple Photo."
-                      : "All files will stay in your library.",
-                    label: "Delete album",
+                      ? copy(
+                          "This deletes the original Simple Photo gallery and its public link. The files stay in Simple Photo.",
+                        )
+                      : copy("All files will stay in your library."),
+                    label: copy("Delete album"),
                     save: () => mutate("deleteAlbum", { galleryName: album?.name }),
                   })
                 }
@@ -563,7 +569,7 @@ export function Library({ picker }: { picker?: Picker }) {
         <div className="mb-3 flex justify-end lg:hidden">
           <Button onClick={createSeries}>
             <Layers3 />
-            Create Post Series
+            {copy("Create Post Series")}
           </Button>
         </div>
       )}
@@ -586,6 +592,7 @@ export function Library({ picker }: { picker?: Picker }) {
                 {seriesStatus(
                   d,
                   plans.find((p) => p.id === d.runId),
+                  copy,
                 )}
               </span>
             </button>
@@ -610,7 +617,7 @@ export function Library({ picker }: { picker?: Picker }) {
                 type="button"
                 className="cursor-pointer px-2 py-1 text-xs text-destructive"
                 onClick={() => linked.refetch()}>
-                Retry Simple Photo
+                {copy("Retry Simple Photo")}
               </button>
             )}
             {planner.drafts
@@ -629,6 +636,7 @@ export function Library({ picker }: { picker?: Picker }) {
                       {seriesStatus(
                         d,
                         plans.find((p) => p.id === d.runId),
+                        copy,
                       )}
                     </span>
                   </span>
@@ -656,7 +664,7 @@ export function Library({ picker }: { picker?: Picker }) {
             <div role="status" className="absolute inset-0 z-20 rounded-[inherit] bg-background/45 backdrop-blur-[2px]">
               <div className="sticky top-1/3 mx-auto flex w-fit max-w-full items-center gap-2 rounded-full border bg-card px-4 py-2 text-sm shadow-lg">
                 <LoaderCircle className="size-4 text-primary motion-safe:animate-spin" />
-                Loading album…
+                {copy("Loading album…")}
               </div>
             </div>
           )}
@@ -667,12 +675,15 @@ export function Library({ picker }: { picker?: Picker }) {
               <div role="status" className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
                 {isError ? (
                   <Button type="button" variant="outline" size="sm" onClick={() => void fetchNextPage()}>
-                    Retry loading photos
+                    {copy("Retry loading photos")}
                   </Button>
                 ) : (
                   <LoaderCircle className="size-3 motion-safe:animate-spin" />
                 )}
-                {items.length} of {discovery.active ? discovery.total : data.total} loaded
+                {copy("{{loaded, number}} of {{total, number}} loaded", {
+                  loaded: items.length,
+                  total: discovery.active ? discovery.total : data.total,
+                })}
               </div>
             )}
             {!planner.active && (!album?.series || discovery.active || picker) && (
@@ -700,7 +711,7 @@ export function Library({ picker }: { picker?: Picker }) {
               <p className="mb-2 text-sm text-destructive" role="alert">
                 {discovery.error.message}{" "}
                 <button type="button" onClick={() => navigate("")}>
-                  Back to all media
+                  {copy("Back to all media")}
                 </button>
               </p>
             )}
@@ -708,31 +719,31 @@ export function Library({ picker }: { picker?: Picker }) {
               <div className="mb-3 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span role="status" className="min-w-0 break-words">
                   {discovery.loading
-                    ? "Searching…"
+                    ? copy("Searching…")
                     : view.assistant
-                      ? "Assistant matches · " +
-                        (data.albums.find((a) => a.id === view.assistant?.albumId)?.name ?? "Album") +
-                        " · " +
-                        discovery.total
+                      ? copy("Assistant matches · {{album}} · {{total, number}}", {
+                          album: data.albums.find((a) => a.id === view.assistant?.albumId)?.name ?? copy("Album"),
+                          total: discovery.total,
+                        })
                       : view.filter === "duplicates"
-                        ? "Possible duplicates · Review before deleting"
+                        ? copy("Possible duplicates · Review before deleting")
                         : discovery.textOnly && data.consent
-                          ? "Text matches only · AI search unavailable"
+                          ? copy("Text matches only · AI search unavailable")
                           : view.suggest
-                            ? "Suggestions for this post"
-                            : "Results across all albums"}
+                            ? copy("Suggestions for this post")
+                            : copy("Results across all albums")}
                 </span>
                 <button
                   type="button"
                   onClick={view.assistant ? clearAssistantFilter : () => navigate(live ? albumId : "")}
                   className="shrink-0 cursor-pointer underline">
-                  {view.assistant ? "Clear assistant filter" : "Clear filters"}
+                  {view.assistant ? copy("Clear assistant filter") : copy("Clear filters")}
                 </button>
               </div>
             )}
             {discovery.active && items.length === 0 ? (
               <div role="status" className="p-10 text-center text-muted-foreground">
-                {discovery.error ? "" : discovery.loading ? "Finding files…" : "No matching files."}
+                {discovery.error ? "" : discovery.loading ? copy("Finding files…") : copy("No matching files.")}
               </div>
             ) : (
               <Studio
@@ -767,21 +778,22 @@ export function Library({ picker }: { picker?: Picker }) {
                       if (!shift || !anchor.current) anchor.current = id;
                     }}
                     onMove={(ids, sectionId, before) => {
-                      if (!busy) void file(sectionId, true, ids, before).catch((error_) => setError(error_.message));
+                      if (!busy)
+                        void file(sectionId, true, ids, before).catch((error_) => setError(copy(error_.message)));
                     }}
                     onSection={(action, s, index) => {
-                      if (action === "renameSection") name(action, "Rename section", s.title, s.id);
+                      if (action === "renameSection") name(action, copy("Rename section"), s.title, s.id);
                       else if (action === "deleteSection")
                         setPrompt({
-                          title: "Remove section?",
-                          description: "Its files will move to another section in this album.",
-                          label: "Remove section",
+                          title: copy("Remove section?"),
+                          description: copy("Its files will move to another section in this album."),
+                          label: copy("Remove section"),
                           save: () => mutate(action, { sectionId: s.id }),
                         });
                       else {
                         const sectionIds = sections.map((section) => section.id);
                         sectionIds.splice(index + (action === "up" ? -1 : 1), 0, ...sectionIds.splice(index, 1));
-                        void mutate("reorder", { sectionIds }).catch((error_) => setError(error_.message));
+                        void mutate("reorder", { sectionIds }).catch((error_) => setError(copy(error_.message)));
                       }
                     }}
                   />
@@ -795,7 +807,7 @@ export function Library({ picker }: { picker?: Picker }) {
                   variant="outline"
                   disabled={pagination.isFetching}
                   onClick={() => pagination.fetchNextPage()}>
-                  {isError ? "Retry loading photos" : "Show more"}
+                  {isError ? copy("Retry loading photos") : copy("Show more")}
                 </Button>
               </div>
             )}
@@ -805,9 +817,9 @@ export function Library({ picker }: { picker?: Picker }) {
                   type="button"
                   variant="ghost"
                   className="text-muted-foreground"
-                  onClick={() => name("addSection", "Add section")}>
+                  onClick={() => name("addSection", copy("Add section"))}>
                   <Plus />
-                  Add section
+                  {copy("Add section")}
                 </Button>
               </div>
             )}
@@ -853,17 +865,19 @@ export function Library({ picker }: { picker?: Picker }) {
           file={file}
           remove={() =>
             setPrompt({
-              title: "Remove from album?",
-              description: "These files will stay in your library.",
-              label: "Remove",
+              title: copy("Remove from album?"),
+              description: copy("These files will stay in your library."),
+              label: copy("Remove"),
               save: () => mutate("remove", { assetIds: chosen }),
             })
           }
           erase={() =>
             setPrompt({
-              title: "Delete selected files?",
-              description: "This permanently deletes " + chosen.length + " selected files from every album.",
-              label: "Delete files",
+              title: copy("Delete selected files?"),
+              description: copy("This permanently deletes {{count, number}} selected files from every album.", {
+                count: chosen.length,
+              }),
+              label: copy("Delete files"),
               save: () => mutate("deleteFiles", { assetIds: chosen }),
             })
           }
@@ -896,6 +910,7 @@ export function Library({ picker }: { picker?: Picker }) {
 }
 
 export function MediaPicker(props: Picker) {
+  const { copy } = useUiCopy();
   return (
     <Dialog
       open
@@ -903,8 +918,8 @@ export function MediaPicker(props: Picker) {
         if (!v) props.close();
       }}>
       <DialogContent showCloseButton={false} className="block max-h-[90dvh] overflow-y-auto p-4 sm:max-w-5xl">
-        <DialogTitle className="sr-only">Choose media</DialogTitle>
-        <DialogDescription className="sr-only">Select files in order</DialogDescription>
+        <DialogTitle className="sr-only">{copy("Choose media")}</DialogTitle>
+        <DialogDescription className="sr-only">{copy("Select files in order")}</DialogDescription>
         <Library picker={props} />
       </DialogContent>
     </Dialog>

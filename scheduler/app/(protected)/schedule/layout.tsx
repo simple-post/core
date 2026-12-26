@@ -1,17 +1,11 @@
-"use client";
+import type { ReactNode } from "react";
 
-import type React from "react";
+import { pageMetadata } from "@/lib/i18n/page-metadata";
 
-import { PostDraftProvider } from "@/components/post-draft-context";
-import { ComposerScheduleProvider } from "@/components/scheduling/composer-schedule";
-import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
+import { ScheduleDraftLayout } from "./draft-layout";
 
-export default function ScheduleLayout({ children }: { children: React.ReactNode }) {
-  // Personal and each team workspace keep their own new-post draft.
-  const workspace = useWorkspaceScope().id ?? null;
-  return (
-    <PostDraftProvider key={workspace ?? "personal"} workspaceId={workspace}>
-      {workspace ? children : <ComposerScheduleProvider>{children}</ComposerScheduleProvider>}
-    </PostDraftProvider>
-  );
+export const generateMetadata = () => pageMetadata((t) => t("createPost"));
+
+export default function ScheduleLayout({ children }: { children: ReactNode }) {
+  return <ScheduleDraftLayout>{children}</ScheduleDraftLayout>;
 }

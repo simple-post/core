@@ -955,7 +955,7 @@ function ScopedAccountsPage({
               {copy(
                 "Published posts stay in your history. Disconnecting removes access to analytics and Inbox for this account.",
               )}{" "}
-              {copy("Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.")}
+              {copy("Scheduled posts may fail if you disconnect this account. Published posts stay live.")}
             </DialogDescription>
           </DialogHeader>
           {accountToDisconnect && (

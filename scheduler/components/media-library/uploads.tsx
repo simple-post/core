@@ -6,6 +6,7 @@ import { LoaderCircle, RotateCw, X } from "lucide-react";
 import { MediaContext } from "@/components/partner-context";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 import { useMediaRequest, saveToMedia, type Item } from "./client";
 
@@ -17,6 +18,8 @@ export type UploadTask = {
   sectionId?: string;
   assetId?: string;
   error?: string;
+  /** Waiting for the first-upload AI choice; nothing is transferring yet. */
+  held?: boolean;
 };
 
 // Own transfers at the signed-in layout boundary, so navigating to the
@@ -24,6 +27,7 @@ export type UploadTask = {
 const UploadContext = createContext<ReturnType<typeof useQueue> | null>(null);
 export function MediaUploads({ userId, children }: { userId: string; children: ReactNode }) {
   const client = useQueryClient();
+  const { copy } = useUiCopy();
   const queue = useQueue(() => client.invalidateQueries({ queryKey: ["media-library", userId] }));
   return (
     <UploadContext.Provider value={queue}>
@@ -31,14 +35,17 @@ export function MediaUploads({ userId, children }: { userId: string; children: R
       {queue.remaining > 0 && (
         <div className="pointer-events-none fixed right-4 bottom-24 z-40 w-56 rounded-xl border bg-card p-3 text-xs shadow-xl lg:right-auto lg:bottom-5 lg:left-5 lg:w-48 xl:left-8 xl:w-52">
           <div className="mb-2 flex justify-between">
-            <span>Uploading</span>
+            <span>{copy("Uploading")}</span>
             <span className="font-mono tabular-nums">
-              {queue.remaining} of {queue.total} left
+              {copy("{{remaining, number}} of {{total, number}} left", {
+                remaining: queue.remaining,
+                total: queue.total,
+              })}
             </span>
           </div>
           <div
             role="progressbar"
-            aria-label="Media uploads"
+            aria-label={copy("Media uploads")}
             aria-valuenow={queue.total - queue.remaining}
             aria-valuemin={0}
             aria-valuemax={queue.total}
@@ -63,6 +70,7 @@ export function MediaUploads({ userId, children }: { userId: string; children: R
 }
 
 function useQueue(refresh: () => void) {
+  const { copy } = useUiCopy();
   const mediaRequest = useMediaRequest();
   const scope = useContext(MediaContext)?.workspaceId;
   const [tasks, setTasks] = useState<UploadTask[]>([]);
@@ -140,7 +148,7 @@ function useQueue(refresh: () => void) {
     const batch = files.map((file) => {
       const src = URL.createObjectURL(file);
       urls.current.add(src);
-      return { key: crypto.randomUUID(), file, src, albumId, sectionId };
+      return { key: crypto.randomUUID(), file, src, albumId, sectionId, held: consent === null };
     });
     setTasks((old) => [...batch, ...old]);
     if (consent === null) {
@@ -154,10 +162,12 @@ function useQueue(refresh: () => void) {
     try {
       await mediaRequest({ action: "consent", enabled, firstUpload: true });
       setAsk(false);
-      enqueue(waiting.current.splice(0));
+      const batch = waiting.current.splice(0);
+      setTasks((old) => old.map((t) => (t.held ? { ...t, held: false } : t)));
+      enqueue(batch.map((t) => ({ ...t, held: false })));
       refresh();
     } catch (error_) {
-      setError((error_ as Error).message);
+      setError(copy((error_ as Error).message));
     } finally {
       setSaving(false);
     }
@@ -166,29 +176,33 @@ function useQueue(refresh: () => void) {
     setTasks((old) => old.map((t) => (t === task ? { ...t, error: undefined } : t)));
     enqueue([task]);
   }
+  function cancel() {
+    discard(waiting.current.splice(0));
+    setAsk(false);
+  }
+  // Closing by accident would drop the chosen files, so only the buttons answer.
   const dialog = ask && (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !saving) {
-          discard(waiting.current.splice(0));
-          setAsk(false);
-        }
-      }}>
-      <DialogContent showCloseButton={!saving}>
-        <DialogTitle>Let AI help organize your uploads?</DialogTitle>
+    <Dialog open>
+      <DialogContent
+        showCloseButton={false}
+        onEscapeKeyDown={(e) => e.preventDefault()}
+        onInteractOutside={(e) => e.preventDefault()}>
+        <DialogTitle>{copy("Let AI help organize your uploads?")}</DialogTitle>
         <DialogDescription>
-          AI providers can analyze photos and sampled video frames to write descriptions and suggest sections. You
-          review the arrangement before it changes. This choice also applies to future uploads. Change it in Media
-          settings.
+          {copy(
+            "AI providers can analyze photos and sampled video frames to write descriptions and suggest sections. You review the arrangement before it changes. This choice also applies to future uploads. Change it in Media settings.",
+          )}
         </DialogDescription>
         {error && <p role="alert">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="ghost" className="mr-auto" disabled={saving} onClick={cancel}>
+            {copy("Cancel upload")}
+          </Button>
           <Button variant="outline" disabled={saving} onClick={() => decide(false)}>
-            Upload without AI
+            {copy("Upload without AI")}
           </Button>
           <Button disabled={saving} onClick={() => decide(true)}>
-            Enable AI and upload
+            {copy("Enable AI and upload")}
           </Button>
         </div>
       </DialogContent>
@@ -221,6 +235,7 @@ export function UploadTile({
   retry: (t: UploadTask) => void;
   dismiss: (t: UploadTask) => void;
 }) {
+  const { copy } = useUiCopy();
   const [ratio, setRatio] = useState(1.33);
   const [failed, setFailed] = useState(false);
   return (
@@ -249,19 +264,31 @@ export function UploadTile({
       {task.error ? (
         <div className="absolute inset-0 overflow-auto bg-black/80 p-2 text-xs text-white" role="alert">
           <p className="break-words">
-            {task.file.name} · {task.error}
+            {task.file.name} · {copy(task.error)}
           </p>
-          <button type="button" className="p-2" onClick={() => retry(task)} aria-label={"Retry " + task.file.name}>
+          <button
+            type="button"
+            className="p-2"
+            onClick={() => retry(task)}
+            aria-label={copy("Retry {{name}}", { name: task.file.name })}>
             <RotateCw className="size-4" />
           </button>
-          <button type="button" className="p-2" onClick={() => dismiss(task)} aria-label={"Dismiss " + task.file.name}>
+          <button
+            type="button"
+            className="p-2"
+            onClick={() => dismiss(task)}
+            aria-label={copy("Dismiss {{name}}", { name: task.file.name })}>
             <X className="size-4" />
           </button>
         </div>
+      ) : task.held ? (
+        <span className="absolute bottom-1 left-1 rounded bg-black/70 p-1 text-xs text-white">
+          {copy("Waiting for your choice")}
+        </span>
       ) : (
         <span className="absolute bottom-1 left-1 flex items-center gap-1 rounded bg-black/70 p-1 text-xs text-white">
           <LoaderCircle className="size-3 motion-safe:animate-spin" />
-          {task.assetId ? "Processing" : "Uploading"}
+          {task.assetId ? copy("Processing") : copy("Uploading")}
         </span>
       )}
     </div>

@@ -66,14 +66,14 @@ function CategoryRow({
   const panelId = `category-panel-${category.id}`;
 
   return (
-    <li className="rounded-lg border border-border bg-background/40">
-      <div className="flex items-center gap-1 p-1.5">
+    <li className="@container rounded-lg border border-border bg-background/40">
+      <div className="flex flex-col p-1.5 @md:flex-row @md:items-center @md:gap-1">
         <button
           type="button"
           aria-expanded={expanded}
           aria-controls={panelId}
           onClick={() => setExpanded((value) => !value)}
-          className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-start outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-primary/30">
+          className="flex min-h-9 min-w-0 flex-1 flex-wrap items-center gap-2 rounded-md px-2 text-start outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-primary/30">
           <ChevronRight
             className={cn(
               "size-4 shrink-0 text-muted-foreground transition-transform rtl:rotate-180",
@@ -82,7 +82,7 @@ function CategoryRow({
             aria-hidden
           />
           <CategoryDot color={category.color} />
-          <span className="min-w-0 truncate text-sm font-medium">{category.name}</span>
+          <span className="min-w-0 max-w-full truncate text-sm font-medium">{category.name}</span>
           {category.paused ? (
             <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
               {copy("Paused")} · {category.postCounts?.scheduled ?? 0}
@@ -100,7 +100,7 @@ function CategoryRow({
           ) : null}
         </button>
         {canEdit ? (
-          <div className="flex shrink-0 items-center">
+          <div className="flex shrink-0 items-center justify-end">
             <Button
               type="button"
               variant="ghost"

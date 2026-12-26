@@ -84,13 +84,13 @@ test("types a same-day time even when its first hour digit would be in the past"
   await openPicker(page);
   const field = page.getByLabel("Time", { exact: true });
   const acceptedTime = page.getByLabel("Accepted time");
-  await expect(field).toHaveValue("18:45");
+  await expect(field).toHaveValue("6:45 PM");
 
   await field.click({ position: { x: 8, y: 7 } });
   await page.keyboard.press("1");
   await expect(acceptedTime).toHaveText("18:45");
   await page.keyboard.type("753");
-  await expect(field).toHaveValue("17:53");
+  await expect(field).toHaveValue("5:53 PM");
   await expect(acceptedTime).toHaveText("17:53");
 
   await field.click({ position: { x: 8, y: 7 } });
@@ -101,7 +101,7 @@ test("types a same-day time even when its first hour digit would be in the past"
   await field.click({ position: { x: 8, y: 7 } });
   await page.keyboard.press("1");
   await page.getByText("Time", { exact: true }).click();
-  await expect(field).toHaveValue("17:54");
+  await expect(field).toHaveValue("5:54 PM");
   await expect(acceptedTime).toHaveText("17:54");
 });
 
@@ -192,7 +192,7 @@ test("enters an exact time in the approved post dialog with the keyboard", async
   const clock = page.getByLabel("Time", { exact: true });
   await clock.click({ position: { x: 16, y: 17 } });
   await page.keyboard.type("1743");
-  await expect(clock).toHaveValue("17:43");
+  await expect(clock).toHaveValue("5:43 PM");
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await page.getByRole("button", { name: "Schedule", exact: true }).click();
   await expect(page.getByLabel("Release")).toHaveText("2027-07-14T17:43:00.000Z");
@@ -210,4 +210,8 @@ test("rejects past and invalid times without replacing a valid selection", async
   await clock.fill("21:07");
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByLabel("Accepted time")).toHaveText("21:07");
+  await clock.click({ position: { x: 16, y: 17 } });
+  await page.keyboard.type("5:30 pm");
+  await expect(clock).toHaveValue("5:30 PM");
+  await expect(page.getByLabel("Accepted time")).toHaveText("17:30");
 });

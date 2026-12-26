@@ -19,10 +19,12 @@ import { PlatformIconBadge } from "@/components/platform-icons";
 import { QuoteCoverageNotice } from "@/components/quote-coverage-notice";
 import { SchedulePostDialog } from "@/components/schedule-post-dialog";
 import { CategoryBadge } from "@/components/scheduling/category-dot";
+import { RepeatBadge } from "@/components/scheduling/repeat-badge";
 import { SharePost } from "@/components/share-post";
 import { TikTokRecoveryNotice } from "@/components/tiktok-recovery-notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm";
 import { UiCopy } from "@/components/ui-copy";
 import { ComposerValidation } from "@/components/visual/composer-validation";
 import { ScheduleButton, DeletePostAction } from "@/components/visual/post-actions";
@@ -33,6 +35,7 @@ import { useWorkspaceReadOnly } from "@/hooks/use-billing";
 import { useFeatures } from "@/hooks/use-features";
 import { useMoveToDraft } from "@/hooks/use-move-to-draft";
 import { useDeletePost, useSubmitPost } from "@/hooks/use-mutations";
+import { useDeletePostSeries, usePostSeries } from "@/hooks/use-post-series";
 import { usePost } from "@/hooks/use-posts";
 import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
 import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
@@ -40,11 +43,14 @@ import { getAccountDisplayName, getPlatformById } from "@/lib/config";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { tagPostContent } from "@/lib/link-utm/apply";
 import { logClientError } from "@/lib/logger/client";
-import { isInstagramPhoto } from "@/lib/posting/progress-client";
+import { failureReasons } from "@/lib/posting/failure-display";
+import { postNowQuestion } from "@/lib/posting/post-now-question";
+import { isInstagramPhoto, isUncertainPostingResult } from "@/lib/posting/progress-client";
 import { publishedDestinations } from "@/lib/posting/published-destinations";
 import { disconnectedPublications } from "@/lib/posting/published-links";
 import { platformsMissingQuoteSource } from "@/lib/quote/targets";
 import { webAccountOptions } from "@/lib/scheduling/web-options";
+import { cn } from "@/lib/utils";
 import { validatePostForResolvedAccounts } from "@/lib/validation/post-validation";
 import type { ConnectedAccount } from "@/types";
 
@@ -74,7 +80,10 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
   const { data: quotePost } = usePost(post?.quotePostId ?? "");
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
   const moveToDraft = useMoveToDraft(post);
+  const confirm = useConfirm();
   const deletePostMutation = useDeletePost();
+  const deleteSeriesMutation = useDeletePostSeries();
+  const series = usePostSeries(post);
   const submitPostMutation = useSubmitPost();
   const requestedAction = useSearchParams().get("action");
   const [showDeleteDialog, setShowDeleteDialog] = useState(requestedAction === "delete");
@@ -91,6 +100,15 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
       toast.error(copy("Failed to delete post. Please try again."));
     }
   };
+
+  const deleteSeries = () =>
+    deleteSeriesMutation.mutate(id, {
+      onSuccess: ({ deleted }) => {
+        toast.success(copy("{{count, number}} scheduled posts deleted", { count: deleted }));
+        router.push("/?tab=scheduled");
+      },
+      onError: (error) => toast.error(error.message),
+    });
 
   const handlePostNow = async () => {
     if (!post) return;
@@ -145,6 +163,20 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
     }
   };
 
+  const confirmPostNow = () =>
+    confirm(
+      postNowQuestion(
+        accounts.filter((a) => post?.accountIds.includes(a.id)),
+        copy,
+        locale,
+      ),
+      () => void handlePostNow(),
+      {
+        title: copy("Publish this draft now?"),
+        action: copy("Post Now"),
+      },
+    );
+
   if (loading) {
     return (
       <div className="min-h-screen bg-background">
@@ -186,6 +218,8 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
   const isDraft = post.status === "draft";
   const isScheduled = post.status === "scheduled";
   const isFailed = post.status === "failed";
+  const needsReconciliation = isFailed && post.needsReconciliation;
+  const failedLabel = needsReconciliation ? copy("Check status") : copy("Failed");
   const isPublished = post.status === "published";
   const isPublishing = post.status === "pending";
   const results = Object.values(post.accountResults ?? {});
@@ -212,6 +246,18 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
   const failedPlatforms: FailedPlatform[] = Array.isArray(post.errorDetails?.failedPlatforms)
     ? (post.errorDetails.failedPlatforms as FailedPlatform[])
     : [];
+  const reasons = failureReasons(post, copy);
+  // Accounts can have their own times, so the header names each one.
+  const scheduledTimes = [
+    ...new Set(
+      (bigBang && isScheduled && post.accountSchedules?.length
+        ? post.accountSchedules.map((row) => row.scheduledFor)
+        : post.scheduledFor
+          ? [post.scheduledFor]
+          : []
+      ).map((at) => new Date(at).getTime()),
+    ),
+  ].sort((a, b) => a - b);
 
   return (
     <>
@@ -229,7 +275,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                     : isScheduled
                       ? copy("Scheduled")
                       : isFailed
-                        ? copy("Failed")
+                        ? failedLabel
                         : isPublishing
                           ? copy("Publishing")
                           : processingFailed
@@ -258,21 +304,41 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                         date: new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(
                           new Date(post.updatedAt ?? post.createdAt),
                         ),
-                      })
-                    : (isScheduled || isPublishing) && post.scheduledFor
-                      ? new Intl.DateTimeFormat(locale, {
-                          weekday: "long",
-                          year: "numeric",
-                          month: "long",
-                          day: "numeric",
-                          hour: "numeric",
-                          minute: "numeric",
-                        }).format(new Date(post.scheduledFor))
-                      : new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(
-                          new Date(post.publishedAt || post.createdAt),
-                        )}
+                      }) +
+                      (post.scheduledFor
+                        ? " · " +
+                          copy("Planned for {{date}}", {
+                            date: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
+                              new Date(post.scheduledFor),
+                            ),
+                          })
+                        : "")
+                    : scheduledTimes.length > 1
+                      ? scheduledTimes
+                          .map((at) =>
+                            new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(at),
+                          )
+                          .join(" · ")
+                      : (isScheduled || isPublishing) && post.scheduledFor
+                        ? new Intl.DateTimeFormat(locale, {
+                            weekday: "long",
+                            year: "numeric",
+                            month: "long",
+                            day: "numeric",
+                            hour: "numeric",
+                            minute: "numeric",
+                          }).format(new Date(post.scheduledFor))
+                        : new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(
+                            new Date(post.publishedAt || post.createdAt),
+                          )}
                 </span>
               </div>
+              {series && (
+                <>
+                  <span className="h-3 w-px bg-border" />
+                  <RepeatBadge {...series} />
+                </>
+              )}
               {bigBang && post.category ? (
                 <>
                   <span className="h-3 w-px bg-border" />
@@ -290,7 +356,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
               <div className="flex flex-wrap items-center gap-2" aria-label={copy("Post actions")}>
                 {!post.workspaceReviewId && <SharePost key={post.id} postId={post.id} />}
                 {isDraft && (
-                  <Button size="sm" onClick={handlePostNow} disabled={submitPostMutation.isPending}>
+                  <Button size="sm" onClick={confirmPostNow} disabled={submitPostMutation.isPending}>
                     <Send className="h-4 w-4" />
                     {submitPostMutation.isPending ? copy("Posting...") : copy("Post Now")}
                   </Button>
@@ -307,7 +373,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                     {copy("Move to draft")}
                   </Button>
                 )}
-                {!post.workspaceReviewId && (isScheduled || isDraft || isFailed) && (
+                {!post.workspaceReviewId && !needsReconciliation && (isScheduled || isDraft || isFailed) && (
                   <Button asChild variant={isFailed ? "default" : "outline"} size="sm">
                     <Link href={`/posts/${id}/edit`}>
                       <Edit className="h-4 w-4" />
@@ -337,8 +403,11 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                     onOpenChange={setShowDeleteDialog}
                     isDraft={isDraft}
                     hasMedia={post.media.length > 0}
-                    busy={deletePostMutation.isPending}
+                    busy={deletePostMutation.isPending || deleteSeriesMutation.isPending}
                     onDelete={handleDelete}
+                    series={
+                      series && series.others > 0 ? { total: series.total, onDeleteAll: deleteSeries } : undefined
+                    }
                   />
                 )}
               </div>
@@ -368,45 +437,57 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
               </Link>
             ) : null}
 
-            <TikTokRecoveryNotice posts={[post]} />
+            {!needsReconciliation && <TikTokRecoveryNotice posts={[post]} />}
             {/* Error Message for Failed Posts */}
             {isFailed && (post.errorMessage || post.errorDetails) && (
-              <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4">
+              <div
+                className={cn(
+                  "rounded-2xl border p-4",
+                  needsReconciliation
+                    ? "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                    : "border-destructive/30 bg-destructive/10 text-destructive",
+                )}>
                 <div className="flex items-start gap-3">
-                  <AlertCircle className="h-5 w-5 text-destructive flex-shrink-0 mt-0.5" />
+                  <AlertCircle className="h-5 w-5 flex-shrink-0 mt-0.5" />
                   <div className="space-y-2 flex-1 min-w-0">
-                    <p className="text-sm font-medium text-destructive">{copy("Post failed")}</p>
-                    <HelpLink path="/troubleshooting#failed-or-partially-published-posts">
-                      {copy("Fix and retry this post safely")}{" "}
-                    </HelpLink>
-                    {post.errorMessage && <p className="text-sm text-muted-foreground">{post.errorMessage}</p>}
-                    {failedPlatforms.length > 0 && (
-                      <ul className="space-y-1.5 text-sm">
-                        {failedPlatforms.map((fp, i) => {
-                          const platformConfig = getPlatformById(
-                            (fp.platform || "").toLowerCase() === "twitter" ? "x" : (fp.platform || "").toLowerCase(),
-                          );
-                          const platformName = platformConfig?.name || fp.platform || "Unknown";
-                          const errMsg = fp.message || fp.error || copy("Unknown error");
-                          return (
-                            <li key={i} className="flex items-start gap-2 text-muted-foreground">
-                              <span className="font-medium text-foreground">{platformName}:</span>
-                              <span>{errMsg}</span>
-                            </li>
-                          );
-                        })}
+                    <p className="text-sm font-medium">
+                      {needsReconciliation ? copy("Check status") : copy("Post failed")}
+                    </p>
+                    {!needsReconciliation && (
+                      <HelpLink path="/troubleshooting#failed-or-partially-published-posts">
+                        {copy("Fix and retry this post safely")}{" "}
+                      </HelpLink>
+                    )}
+                    {reasons.length > 0 && (
+                      <ul className="space-y-2 text-sm">
+                        {reasons.map((reason, i) => (
+                          <li key={i} className="text-muted-foreground wrap-anywhere">
+                            {reason.platformName && (
+                              <span className="font-medium text-foreground">{reason.platformName}: </span>
+                            )}
+                            {needsReconciliation ? (reason.detail ?? reason.text) : reason.text}
+                            {!needsReconciliation && reason.detail && (
+                              <details className="mt-1 text-xs">
+                                <summary className="cursor-pointer">{copy("Technical details")}</summary>
+                                <p className="mt-1">{reason.detail}</p>
+                              </details>
+                            )}
+                          </li>
+                        ))}
                       </ul>
                     )}
-                    <PublishFailedReport
-                      postId={post.id}
-                      errorCode={
-                        failedPlatforms.find((failure) => failure.error)?.error ??
-                        (post.errorDetails?.code as string | undefined) ??
-                        "PUBLISH_FAILED"
-                      }
-                      platform={failedPlatforms[0]?.platform?.toLowerCase()}
-                    />
-                    {!readOnly && (
+                    {!needsReconciliation && (
+                      <PublishFailedReport
+                        postId={post.id}
+                        errorCode={
+                          failedPlatforms.find((failure) => failure.error)?.error ??
+                          (post.errorDetails?.code as string | undefined) ??
+                          "PUBLISH_FAILED"
+                        }
+                        platform={failedPlatforms[0]?.platform?.toLowerCase()}
+                      />
+                    )}
+                    {!readOnly && !needsReconciliation && (
                       <div className="flex flex-wrap gap-2">
                         {postAccounts
                           .filter(
@@ -482,6 +563,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
               accountOptions={preview.accountOptions}
               accountOverrides={tagged.accountOverrides}
               thread={tagged.thread}
+              quote={{ post: post.quotePostId ? quotePost : undefined, accounts }}
               accountSchedules={post.status === "scheduled" ? post.accountSchedules : undefined}
               byAccount={!!post.accountSchedules?.length}
               previewDate={
@@ -620,7 +702,11 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                               <li key={result.placement}>
                                 {result.placement === "story" ? copy("Story") : regularLabel}
                                 {" · "}
-                                {result.success ? copy("Posted") : copy("Failed")}
+                                {result.success
+                                  ? copy("Posted")
+                                  : needsReconciliation && isUncertainPostingResult(result)
+                                    ? copy("Check status")
+                                    : copy("Failed")}
                               </li>
                             ))}
                           </ul>

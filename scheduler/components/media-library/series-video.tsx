@@ -5,6 +5,7 @@ import { MediaContext } from "@/components/partner-context";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { depthPreview } from "@/components/video-depth-preview";
+import { sourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { Batch } from "@/lib/media-series/plan";
 import { cutFor, saveCut } from "@/lib/media-series/video";
@@ -48,7 +49,7 @@ function Editor({ rows, index, items, close, save, embedded, workspaceId }: Prop
     row.assetIds.map((assetId, i) => ({
       assetId,
       id: "photo-" + (i + 1),
-      name: items.find((item) => item.id === assetId)?.name || "Photo " + (i + 1),
+      name: items.find((item) => item.id === assetId)?.name || copy("Photo {{number, number}}", { number: i + 1 }),
     })),
   );
   const [assets, setAssets] = useState<Record<string, EditorAsset>>({});
@@ -73,7 +74,7 @@ function Editor({ rows, index, items, close, save, embedded, workspaceId }: Prop
         });
         if (!response.ok || response.headers.get("content-type") !== "image/jpeg") {
           const info = await response.json().catch(() => null);
-          throw new Error(info?.error || "Could not load a photo for this video.");
+          throw new Error(info?.error || sourceCopy("Could not load a photo for this video."));
         }
         const blob = await response.blob();
         signal.throwIfAborted();
@@ -111,7 +112,7 @@ function Editor({ rows, index, items, close, save, embedded, workspaceId }: Prop
     try {
       await save(saveCut(rows, index, cut, all), all);
     } catch (error_) {
-      fail((error_ as Error).message);
+      fail(copy((error_ as Error).message));
     } finally {
       setSaving(false);
     }
@@ -131,11 +132,13 @@ function Editor({ rows, index, items, close, save, embedded, workspaceId }: Prop
         )}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3 pr-12">
           <div className="mr-auto">
-            <DialogTitle className="text-base">Video for post {index + 1}</DialogTitle>
+            <DialogTitle className="text-base">
+              {copy("Video for post {{number, number}}", { number: index + 1 })}
+            </DialogTitle>
             <p className="mt-0.5 text-xs text-muted-foreground">
               {all
-                ? "Each video keeps its own photos. Timing, framing, motion and text are shared."
-                : "Only this post’s video will change."}
+                ? copy("Each video keeps its own photos. Timing, framing, motion and text are shared.")
+                : copy("Only this post’s video will change.")}
             </p>
           </div>
           {count > 1 && (
@@ -147,11 +150,11 @@ function Editor({ rows, index, items, close, save, embedded, workspaceId }: Prop
                 onChange={(e) => setAll(e.target.checked)}
                 disabled={saving}
               />
-              Apply to all {count} videos
+              {copy("Apply to all {{count, number}} videos", { count })}
             </label>
           )}
           <Button size="sm" disabled={!ready || saving} onClick={apply}>
-            {saving ? "Saving…" : all ? "Save all videos" : "Save video"}
+            {saving ? copy("Saving…") : all ? copy("Save all videos") : copy("Save video")}
           </Button>
         </div>
         {error && (
@@ -163,7 +166,7 @@ function Editor({ rows, index, items, close, save, embedded, workspaceId }: Prop
           {problem ? (
             <div className="m-auto flex flex-col items-center gap-3 p-6">
               <p role="alert" className="text-sm text-destructive">
-                {problem}
+                {copy(problem)}
               </p>
               <Button
                 variant="outline"
@@ -172,7 +175,7 @@ function Editor({ rows, index, items, close, save, embedded, workspaceId }: Prop
                   setDone(0);
                   retry((n) => n + 1);
                 }}>
-                Retry preview
+                {copy("Retry preview")}
               </Button>
             </div>
           ) : ready ? (

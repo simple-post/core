@@ -72,6 +72,10 @@ interface PostDraftContextValue extends PostDraftState {
   /** The team workspace this draft belongs to, or null for Personal. */
   workspaceId: string | null;
   hasDraftContent: boolean;
+  /** An existing post differs from its last saved version. New posts are kept in the browser instead. */
+  isDirty: boolean;
+  /** The current content was saved, so leaving loses nothing. */
+  markSaved: () => void;
   /** True once the draft has been loaded from localStorage; writes before that are dropped. */
   isHydrated: boolean;
   storageError: string | null;
@@ -372,6 +376,27 @@ function storageErrorCopy(message: string | null, copy: SourceCopy): string | nu
   }
 }
 
+/** What the user would lose. Empty option objects and unused account versions are not edits. */
+function draftFingerprint(draft: PostDraftState): string {
+  const { ownerId, dueAt, categoryId, mode } = draft.planning ?? {};
+  return JSON.stringify([
+    draft.message,
+    draft.media,
+    draft.thread,
+    draft.selectedAccountIds,
+    draft.postingMode,
+    draft.scheduledDate,
+    draft.scheduledTime,
+    draft.repostSettings,
+    draft.linkUtm ?? null,
+    draft.firstComment ?? DEFAULT_DRAFT.firstComment,
+    draft.quotePostId ?? null,
+    [ownerId, dueAt, categoryId, mode],
+    Object.entries(draft.accountOptions).filter(([, options]) => Object.keys(options ?? {}).length > 0),
+    Object.entries(draft.accountOverrides).filter(([, override]) => override.enabled),
+  ]);
+}
+
 /**
  * Holds the composer's draft across the composer and its per-account pages.
  *
@@ -551,6 +576,12 @@ export function PostDraftProvider({
     ],
   );
 
+  const [savedDraft, setSavedDraft] = useState(() => draftFingerprint(initial));
+  const isDirty = useMemo(
+    () => initialDraft !== undefined && draftFingerprint(draft) !== savedDraft,
+    [draft, initialDraft, savedDraft],
+  );
+  const markSaved = useCallback(() => setSavedDraft(draftFingerprint(draftRef.current)), []);
   const hasDraftContent = useMemo(() => hasPersistableDraft(draft, defaultAccountIdsRef.current), [draft]);
 
   const clearRecoveryDraft = useCallback(() => {
@@ -781,6 +812,8 @@ export function PostDraftProvider({
       workspaceId,
       expectedUpdatedAt,
       hasDraftContent,
+      isDirty,
+      markSaved,
       isHydrated,
       storageError: storageErrorCopy(storageError, copy),
       message,
@@ -835,6 +868,8 @@ export function PostDraftProvider({
       accountOptions,
       accountOverrides,
       hasDraftContent,
+      isDirty,
+      markSaved,
       isHydrated,
       message,
       media,

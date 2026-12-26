@@ -33,6 +33,8 @@ export interface SchedulingState {
   lockedAccountIds: ReadonlySet<string>;
   /** The post's stored times, so untouched platforms keep them on save. Null for new or non-staggered posts. */
   original: OriginalSchedule | null;
+  /** True once the user changed the category or the per-platform times. */
+  edited?: boolean;
   /** Back to "no category, one time" (used when the draft is cleared). */
   reset: () => void;
 }
@@ -61,6 +63,7 @@ export function useSchedulingState({
   const [platformTimes, setPlatformTimes] = useState<PlatformTimes>({});
   const [original, setOriginal] = useState<OriginalSchedule | null>(null);
   const prefilled = useRef(false);
+  const [edited, setEdited] = useState(false);
 
   const postId = post?.id;
   const postCategoryId = post?.categoryId ?? null;
@@ -70,6 +73,7 @@ export function useSchedulingState({
     setPerPlatform(false);
     setPlatformTimes({});
     setOriginal(null);
+    setEdited(false);
     prefilled.current = false;
   }, [active, postCategoryId, postId]);
 
@@ -94,7 +98,22 @@ export function useSchedulingState({
     [accountResults, enabled, prefillSchedule, schedules],
   );
 
+  const byUser = useMemo(() => {
+    const mark =
+      <T>(set: (value: T) => void) =>
+      (value: T) => {
+        setEdited(true);
+        set(value);
+      };
+    return {
+      setCategoryId: mark(setCategoryId),
+      setPerPlatform: mark(setPerPlatform),
+      setPlatformTimes: mark(setPlatformTimes),
+    };
+  }, []);
+
   const reset = useCallback(() => {
+    setEdited(false);
     setCategoryId(null);
     setPerPlatform(false);
     setPlatformTimes({});
@@ -104,13 +123,12 @@ export function useSchedulingState({
   return {
     enabled,
     categoryId,
-    setCategoryId,
     perPlatform,
-    setPerPlatform,
     platformTimes,
-    setPlatformTimes,
+    ...byUser,
     lockedAccountIds,
     original,
+    edited,
     reset,
   };
 }

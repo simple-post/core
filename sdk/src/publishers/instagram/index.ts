@@ -646,6 +646,17 @@ export class InstagramPublisher extends Publisher {
       const message = this.failureMessage(error);
       this.logger.error(`Failed to publish Instagram post: ${message}`);
 
+      const details = this.diagnostic(error, { phase: publishSubmitted ? "publish" : "processing", containerId });
+      // A missing media ID after submission does not establish whether the post went live.
+      if (
+        publishSubmitted &&
+        details.httpStatus === 400 &&
+        details.error?.code === 24 &&
+        details.error.error_subcode === 2_207_006
+      ) {
+        throw new PostError(PostErrorType.API_ERROR, "Instagram could not find the prepared media.", details);
+      }
+
       const publishError =
         _options?.instagram?.placement === "story" && isMetaPublishRejection(error)
           ? PostErrorType.PUBLISH_REJECTED
@@ -653,7 +664,7 @@ export class InstagramPublisher extends Publisher {
       throw new PostError(
         publishSubmitted ? publishError : PostErrorType.PREPARATION_ERROR,
         `Failed to publish post: ${message}`,
-        this.diagnostic(error, { phase: publishSubmitted ? "publish" : "processing", containerId }),
+        details,
       );
     } finally {
       await this.cleanupS3Files();

@@ -1,8 +1,9 @@
-import { replyToSocialComment, searchSocialPosts } from "@simple-post/sdk";
+import { lookupThreads, replyToSocialComment, searchSocialPosts } from "@simple-post/sdk";
 
+import { recordFunnelEvent } from "@/lib/analytics/events";
 import { prisma } from "@/lib/prisma";
 import { refreshedAccount } from "@/lib/social/activity";
-import { monitors, refreshMonitors } from "@/lib/social/monitors";
+import { monitors, readThreads, refreshMonitors } from "@/lib/social/monitors";
 jest.mock("@/lib/billing/subscriptions", () => ({ assertActiveSubscription: jest.fn() }));
 jest.mock("@/lib/feature-platforms", () => ({
   platformGrantWhere: () => [],
@@ -18,7 +19,10 @@ jest.mock("@/lib/social/activity", () => ({
   refreshedAccount: jest.fn(),
   socialAccount: jest.fn(),
 }));
+jest.mock("@/lib/analytics/events", () => ({ recordFunnelEvent: jest.fn() }));
 jest.mock("@simple-post/sdk", () => ({
+  ...jest.requireActual("@simple-post/sdk"),
+  lookupThreads: jest.fn(),
   searchSocialPosts: jest.fn(),
   replyToSocialComment: jest.fn(),
   socialSearchQuery: (_: string, q: string) => q,
@@ -128,4 +132,53 @@ it("releases a definitive rejection but keeps a lost receipt locked", async () =
 it("does not undo dismissal on seen", async () => {
   await monitors(scope, { accountId, id: "row", action: "seen" });
   expect(prisma.socialDiscovery.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { seen: true } }));
+});
+
+it("requires a scoped Threads account and fresh consent before public lookups", async () => {
+  const input = { accountId, action: "profile" as const, username: "threads" };
+  useAccount("x");
+  await expect(readThreads(scope, input)).rejects.toThrow("unavailable");
+  expect(refreshedAccount).not.toHaveBeenCalled();
+  useAccount("threads");
+  await expect(readThreads(scope, input)).rejects.toThrow("Reconnect");
+  expect(lookupThreads).not.toHaveBeenCalled();
+  jest.mocked(refreshedAccount).mockResolvedValue({
+    platform: "threads",
+    accessToken: "fixture",
+    scope: "threads_basic,threads_profile_discovery",
+  } as never);
+  jest
+    .mocked(lookupThreads)
+    .mockResolvedValue({ found: false, after: null, reason: "not_found", requests: 1, postsChecked: 0 });
+  await readThreads(scope, input);
+  expect(lookupThreads).toHaveBeenCalledWith("fixture", input);
+  expect(replyToSocialComment).not.toHaveBeenCalled();
+});
+
+it("measures lookup cost and outcome without storing links, IDs, authors or queries in event properties", async () => {
+  jest
+    .mocked(prisma.$queryRaw)
+    .mockResolvedValue([
+      { source: "monitor", postId: "12345", permalink: "https://threads.net/@alice/post/XyZ", author: "alice" },
+    ]);
+  const result = await readThreads(
+    scope,
+    { accountId, action: "resolve", permalink: "https://threads.com/@alice/post/XyZ", maxPages: 15 },
+    "mcp",
+  );
+  expect(result).toMatchObject({ found: true, source: "monitor", requests: 0 });
+  expect(refreshedAccount).not.toHaveBeenCalled();
+  expect(recordFunnelEvent).toHaveBeenCalledWith(scope.actorId, "threads_lookup", {
+    channel: "mcp",
+    internalAccounts: "flag",
+    properties: {
+      method: "resolve",
+      outcome: "succeeded",
+      source: "monitor",
+      maxPages: 15,
+      requests: 0,
+      postsChecked: 0,
+      durationMs: expect.any(Number),
+    },
+  });
 });

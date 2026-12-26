@@ -83,6 +83,33 @@ it("renders a separate post link for every post at the same time in compact and 
   expect(html.match(/title="Instagram"/g)).toHaveLength(6);
 });
 
+it("starts the phone week at today and keeps the earlier days one tap away", () => {
+  // Wednesday: Monday and Tuesday are over.
+  jest.useFakeTimers().setSystemTime(new Date(2026, 8, 9, 9));
+  jest.mocked(usePostingSlots).mockReturnValue({ data: [], isLoading: false } as never);
+  jest.mocked(useCalendarPosts).mockReturnValue({
+    data: [7, 9].map((day) => ({
+      id: `day-${day}`,
+      message: `Post on ${day}`,
+      status: "scheduled",
+      scheduledFor: new Date(2026, 8, day, 12),
+      createdAt: new Date(2026, 8, 6),
+      accountIds: ["one"],
+      media: [],
+    })),
+    isLoading: false,
+  } as never);
+
+  const html = renderToStaticMarkup(
+    createElement(ScheduleCalendarProvider, { children: createElement(ScheduleCalendar) }),
+  );
+
+  expect(html).toContain("Earlier this week");
+  // The desktop week still shows both; only the phone list leaves out the past day.
+  expect(html.split('href="/posts/day-7"')).toHaveLength(2);
+  expect(html.split('href="/posts/day-9"')).toHaveLength(3);
+});
+
 it("uses the series name only for captionless posts in the agenda and compact calendar", () => {
   jest.useFakeTimers().setSystemTime(new Date(2026, 8, 7, 9));
   const posts = [

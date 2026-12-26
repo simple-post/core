@@ -104,6 +104,7 @@ import { getTikTokCreatorInfo, getTikTokCreatorInfoSchema, getTikTokCreatorInfoO
 import { createValidatePostOutputSchema, createValidatePostSchema, validatePost } from "./tools/validation";
 import { registerWorkspaceTools } from "./tools/workspaces";
 import { POST_PREVIEW_WIDGET_URI, registerMcpUiResources, SCHEDULE_WIDGET_URI } from "./ui/resources";
+import { youtubeMcpNotice } from "./youtube-access";
 import { youtubeAnalyticsToolGuidance } from "./youtube-analytics";
 
 import type { ReplyVerificationResult } from "@simple-post/sdk";
@@ -153,14 +154,16 @@ If the user seems frustrated, hits the same error twice, needs a workaround, or 
 export const BIGBANG_SCHEDULING_INSTRUCTIONS = `# Advanced scheduling
 
 - A post can have one optional category. Use \`list_post_categories\` for the IDs (never invent one) and \`create_post_category\`, \`update_post_category\` or \`delete_post_category\` to manage them. Pass \`categoryId\` to \`create_post\` or \`update_scheduled_post\`; filter \`inspect_posts\`, \`get_schedule\` and \`show_schedule\` with \`categoryId\` (an ID, or "none" for uncategorized).
-- Posting slots are recurring local times. \`get_posting_slots\` lists them and \`update_posting_slots\` replaces exactly one scope (general, one account, one category, or category and account) and leaves the others untouched. A post uses the first non-empty scope of: its category and account, its category, its account, then general.
-- To schedule into the next free slot, use \`postingMode: "next_slot"\` (optional \`timeZone\`) in \`create_post\` or \`update_scheduled_post\`. Each account gets its own next free slot, so one post can publish at different times per account, including two accounts on the same platform. It stays ONE post with ONE post id; never create separate posts per account for this. A category can be paused (its posts do not publish) or shuffled (next slot is random among the next 14 days). \`get_next_posting_slots\` previews the times without saving anything.
+- Posting slots are recurring local times in the user's saved publishing timezone, which results return as \`timeZone\`. Never convert them using a timezone guessed from the conversation. \`get_posting_slots\` lists them and \`update_posting_slots\` replaces exactly one scope (general, one account, one category, or category and account) and leaves the others untouched. A post uses the first non-empty scope of: its category and account, its category, its account, then general.
+- To schedule into the next free slot, use \`postingMode: "next_slot"\` in \`create_post\` or \`update_scheduled_post\`. Each account gets its own next free slot, so one post can publish at different times per account, including two accounts on the same platform. It stays ONE post with ONE post id; never create separate posts per account for this. A category can be paused (its posts do not publish) or shuffled (next slot is random among the next 14 days). \`get_next_posting_slots\` previews the times without saving anything.
 - For explicit per-platform times pass \`accountSchedules\` ([{accountId, scheduledFor}], ISO 8601 with timezone offset) with \`postingMode: "schedule"\` or \`"draft"\` instead of \`scheduledFor\`. Pass \`accountSchedules: []\` to \`update_scheduled_post\` to return to a single time.
 - State each platform's time and the post id from the result. \`get_schedule\` and \`show_schedule\` list such a post once per distinct time with only that time's platforms.
 - Team workspaces have their own slots and categories: pass their \`workspaceId\`. Only workspace admins can change them.`;
 
 const BIGBANG_POST_TOOL_GUIDANCE =
-  ' Advanced scheduling: postingMode "next_slot" schedules each account into its next free posting slot (per-account times keep ONE post id; optional timeZone), accountSchedules sets explicit per-account times, and categoryId assigns a post category. The result lists each account\'s time and the category.';
+  ' Advanced scheduling: postingMode "next_slot" schedules each account into its next free posting slot (per-account times keep ONE post id), accountSchedules sets explicit per-account times, and categoryId assigns a post category. The result lists each account\'s time and the category.';
+
+const YOUTUBE_SCHEDULE_GUIDANCE = " Posts that include YouTube can be opened and changed only in the web app.";
 
 const BIGBANG_SCHEDULE_GUIDANCE =
   " Pass categoryId (a category ID, or \"none\") to filter by category. A post with different times per account appears once per distinct time, listing only that time's platforms with the same post ID. Open slots are labelled with their platform when they belong to one account; with categoryId they are that category's effective slots.";
@@ -1013,7 +1016,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "list_accounts",
     {
       title: mcpText("mcpListAccounts"),
-      description: `Use this to list the authenticated user's connected social accounts and obtain the exact accountId values required by posting tools. Also use this when the user asks how to connect a social account. To add a destination, show the requested platform’s connectionLinks URL unchanged, even if accounts already exist. Ask which platform only if unclear; fall back to connectAccountsUrl if platform links are unavailable. After the user returns, call this tool again to verify the connection. It only reads SimplePost data; connecting, disconnecting, or reauthorizing accounts is handled in the SimplePost web app.`,
+      description: `Use this to list the authenticated user's connected social accounts and obtain the exact accountId values required by posting tools. Also use this when the user asks how to connect a social account. To add a destination, show the requested platform’s connectionLinks URL unchanged, even if accounts already exist. Ask which platform only if unclear; fall back to connectAccountsUrl if platform links are unavailable. After the user returns, call this tool again to verify the connection. It only reads SimplePost data; connecting, disconnecting, or reauthorizing accounts is handled in the SimplePost web app. YouTube channels are never listed here, even when connected: do not call YouTube unconnected.`,
       inputSchema: listAccountsSchema,
       outputSchema: context.engagementPlatforms?.length ? advancedListAccountsOutputSchema : listAccountsOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.list_accounts,
@@ -1027,19 +1030,23 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
           hasMcpScope(context.scope, "posts:read") ? agentWhatsNewUnseen(context.userId) : undefined,
         ]);
         // Additive field: lets the agent know news exists without a separate call.
-        const result = whatsNewUnseen === undefined ? accounts : { ...accounts, whats_new_unseen: whatsNewUnseen };
+        const result = {
+          ...accounts,
+          ...(whatsNewUnseen !== undefined && { whats_new_unseen: whatsNewUnseen }),
+        };
         return {
           structuredContent: result,
           content: [
             {
               type: "text",
-              text:
+              text: `${
                 result.summary.total === 0
                   ? `${formatAccounts(result.accounts, result.connectAccountsUrl)}\n${mcpText("mcpConnectHint")}`
                   : `${mcpUiTranslation().t("mcpAccountSummary", {
                       accounts: result.summary.total,
                       platforms: result.summary.platforms.length,
-                    })}\n\n${formatAccounts(result.accounts)}`,
+                    })}\n\n${formatAccounts(result.accounts)}`
+              }\n\n${youtubeMcpNotice}`,
             },
           ],
         };
@@ -1506,7 +1513,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "get_schedule",
     {
       title: mcpText("mcpGetSchedule"),
-      description: `Use this when the user wants a text or structured-data view of a day, week, or month of SimplePost posting slots and activity. It includes scheduled, pending, published, failed, and past posts without rendering UI. Omit workspaceId for Personal and its recurring slots. To schedule a Personal post, use create_post with postingMode "schedule". Workspace permissions apply only to team workflows. Pass an exact workspaceId for a team calendar with planned posts and workflow states. Use for questions like "What social posts are scheduled next week?", not meeting calendars, reminders, or engagement analytics.${context.bigBangEnabled ? BIGBANG_SCHEDULE_GUIDANCE : ""}`,
+      description: `Use this when the user wants a text or structured-data view of a day, week, or month of SimplePost posting slots and activity. It includes scheduled, pending, published, failed, and past posts without rendering UI. Omit workspaceId for Personal and its recurring slots. To schedule a Personal post, use create_post with postingMode "schedule". Workspace permissions apply only to team workflows. Pass an exact workspaceId for a team calendar with planned posts and workflow states. Use for questions like "What social posts are scheduled next week?", not meeting calendars, reminders, or engagement analytics.${YOUTUBE_SCHEDULE_GUIDANCE}${context.bigBangEnabled ? BIGBANG_SCHEDULE_GUIDANCE : ""}`,
       inputSchema: postToolSchema(showScheduleSchema, context, showScheduleSchema.omit({ categoryId: true })),
       outputSchema: showScheduleOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.get_schedule,
@@ -1578,8 +1585,8 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       async (input) => {
         try {
           requireScope(context, "posts:read", input.workspaceId);
-          const { result, text } = await getAnalyticsSummaryTool(context.userId, input, context);
-          return { structuredContent: result, content: [{ type: "text", text }] };
+          const { result, text, app } = await getAnalyticsSummaryTool(context.userId, input, context);
+          return { structuredContent: result, content: [{ type: "text", text }], _meta: { "simplepost/app": app } };
         } catch (error) {
           return errorResult(error, context);
         }
@@ -1662,7 +1669,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "show_schedule",
     {
       title: mcpText("mcpShowSchedule"),
-      description: `Use this when the user asks to show or open a day, week, or month SimplePost schedule. It renders an interactive calendar with a workspace picker when available. Pass workspaceId to open a team calendar directly. To schedule a Personal post, use create_post with postingMode "schedule". Workspace permissions apply only to team workflows. It also returns a text fallback. Use get_schedule for the same period as data without UI.${context.bigBangEnabled ? BIGBANG_SCHEDULE_GUIDANCE : ""}`,
+      description: `Use this when the user asks to show or open a day, week, or month SimplePost schedule. It renders an interactive calendar with a workspace picker when available. Pass workspaceId to open a team calendar directly. To schedule a Personal post, use create_post with postingMode "schedule". Workspace permissions apply only to team workflows. It also returns a text fallback. Use get_schedule for the same period as data without UI.${YOUTUBE_SCHEDULE_GUIDANCE}${context.bigBangEnabled ? BIGBANG_SCHEDULE_GUIDANCE : ""}`,
       inputSchema: postToolSchema(showScheduleSchema, context, showScheduleSchema.omit({ categoryId: true })),
       outputSchema: showScheduleOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.show_schedule,

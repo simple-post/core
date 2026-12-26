@@ -6,6 +6,7 @@ import { Trash2 } from "lucide-react";
 
 import { ComposerColumns } from "@/components/composer-columns";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { UiCopy } from "@/components/ui-copy";
@@ -36,6 +37,8 @@ export function ComposerHeading({ edit = false, actions }: { edit?: boolean; act
 }
 
 export function ComposerClearButton({ enabled, onClick }: { enabled?: boolean; onClick: () => void }) {
+  const { copy } = useUiCopy();
+  const confirm = useConfirm();
   return (
     <Button
       type="button"
@@ -43,7 +46,12 @@ export function ComposerClearButton({ enabled, onClick }: { enabled?: boolean; o
       size="sm"
       disabled={!enabled}
       className="h-8 gap-1.5 px-2 text-xs text-muted-foreground"
-      onClick={onClick}>
+      onClick={() =>
+        confirm(copy("This removes the text, media, accounts and settings you've added."), onClick, {
+          title: copy("Clear this post?"),
+          action: copy("Clear all"),
+        })
+      }>
       <UiCopy source="<part1></part1>Clear all" components={{ part1: <Trash2 className="h-3.5 w-3.5" /> }} />
     </Button>
   );
@@ -71,6 +79,7 @@ export function PostComposer({
   scheduleLabel,
   addons,
   feedback,
+  submitNotice,
   preview,
   children,
   postingMode,
@@ -98,6 +107,8 @@ export function PostComposer({
   /** Extra sections after the platform options, e.g. team planning. */
   addons?: ReactNode;
   feedback?: ReactNode;
+  /** What stops this post from going out, right above the submit button. */
+  submitNotice?: ReactNode;
   preview: ReactNode;
   children?: ReactNode;
   postingMode: PostingMode;
@@ -134,8 +145,9 @@ export function PostComposer({
           {postingMode === "schedule" && schedule}
           {platformOptions}
           {addons}
+          {submitNotice}
 
-          <div className="flex gap-4 pt-4">
+          <div className="flex flex-wrap gap-x-4 gap-y-2 pt-4">
             <Button type="button" variant="outline" onClick={onCancel} disabled={cancelDisabled} className="flex-1">
               {copy("Cancel")}
             </Button>

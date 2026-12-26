@@ -1,6 +1,6 @@
 jest.mock("@/lib/youtube/api-access", () => ({
   ...jest.requireActual("@/lib/youtube/api-access"),
-  externalPostListFilter: jest.fn(async () => ({})),
+  youtubePostIds: jest.fn(async () => new Set()),
   assertSupportedAccounts: jest.fn(),
   assertSupportedPost: jest.fn(),
 }));
@@ -12,11 +12,13 @@ import { prisma } from "@/lib/prisma";
 import { requireBigBangScheduling } from "@/lib/scheduling/access";
 import { resolveSchedulingWorkspace } from "@/lib/scheduling/workspace-scope";
 import { ForbiddenError } from "@/lib/utils/errors";
+import { youtubePostIds } from "@/lib/youtube/api-access";
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
     threadsScheduleMarker: { findMany: jest.fn().mockResolvedValue([]) },
     connectedAccount: { count: jest.fn(), findMany: jest.fn() },
+    userPublishingPreferences: { findUnique: jest.fn() },
   },
 }));
 jest.mock("@/lib/db", () => ({ PostsModel: jest.fn() }));
@@ -56,6 +58,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(PostsModel).mockImplementation(() => ({ getPostsBetween }) as never);
   getPostsBetween.mockResolvedValue([]);
+  jest.mocked(prisma.userPublishingPreferences.findUnique).mockResolvedValue(null);
   jest.mocked(getUserPostingSlots).mockResolvedValue([{ time: "09:00", weekdays: EVERY_DAY }]);
   jest.mocked(loadWorkspaceSlotScopes).mockResolvedValue([]);
   jest.mocked(requireBigBangScheduling).mockResolvedValue(undefined);
@@ -70,6 +73,16 @@ it("advertises categoryId on the schedule input", () => {
   expect(showScheduleSchema.shape).toHaveProperty("categoryId");
 });
 
+it.each([
+  ["2027-01-12", "Jan 11–17, 2027"],
+  ["2026-07-28", "Jul 27–Aug 2, 2026"],
+  ["2026-12-30", "Dec 28, 2026–Jan 3, 2027"],
+])("labels the inclusive Monday–Sunday week containing %s", async (date, label) => {
+  const result = await getSchedule("user", { view: "week", date, timeZone: "Europe/Sofia" });
+  // ICU versions vary in the spacing around the range separator.
+  expect(result.periodLabel.replaceAll(/\s*–\s*/g, "–")).toBe(label);
+});
+
 describe("without advanced scheduling", () => {
   it("keeps the general slots and the original post query", async () => {
     const result = await getSchedule("user", DAY);
@@ -81,6 +94,38 @@ describe("without advanced scheduling", () => {
       expect.objectContaining({ id: "slot:2099-01-05T09:00", kind: "slot", platforms: [], status: "open" }),
     ]);
     expect(showScheduleOutputSchema.safeParse(result).success).toBe(true);
+  });
+
+  it("marks a post with YouTube and keeps YouTube's errors out", async () => {
+    getPostsBetween.mockResolvedValue([
+      post({ id: "video", status: "failed", errorMessage: "Said by YouTube" }),
+      post({ id: "post-2", status: "failed", errorMessage: "Said by X" }),
+    ]);
+    jest.mocked(youtubePostIds).mockResolvedValueOnce(new Set(["video"]));
+
+    const result = await getSchedule("user", DAY);
+
+    expect(youtubePostIds).toHaveBeenCalledWith("user", ["video", "post-2"]);
+    expect(entries(result)).toEqual([
+      expect.objectContaining({
+        postId: "video",
+        platforms: ["x", "youtube"],
+        errorMessage: null,
+      }),
+      expect.objectContaining({ postId: "post-2", platforms: ["x"], errorMessage: "Said by X" }),
+    ]);
+    expect(showScheduleOutputSchema.safeParse(result).success).toBe(true);
+  });
+
+  it("shows a published post at the moment it went out", async () => {
+    getPostsBetween.mockResolvedValue([
+      post({ status: "published", publishedAt: new Date("2099-01-05T09:07:00Z") }),
+      post({ id: "post-2", scheduledFor: new Date("2099-01-05T11:00:00Z") }),
+    ]);
+
+    const posts = entries(await getSchedule("user", DAY)).filter((entry) => entry.kind === "post");
+
+    expect(posts.map((entry) => entry.at)).toEqual(["2099-01-05T09:07:00.000Z", "2099-01-05T11:00:00.000Z"]);
   });
 
   it("does not show slots for a team workspace", async () => {

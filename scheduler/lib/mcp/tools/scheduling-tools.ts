@@ -20,7 +20,11 @@ import { hasMcpScope, type McpScope } from "@/lib/mcp/config";
 import { registerMeasuredTool } from "@/lib/mcp/registration";
 import { mcpWorkspaceId, resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
 import { localDateTime } from "@/lib/posting/local-date-time";
-import { computeNextSlotTimes, hasSingleNextSlotTime, resolveSchedulingTimeZone } from "@/lib/posting-slots/next-slot";
+import {
+  computeNextSlotTimes,
+  hasSingleNextSlotTime,
+  resolveAssistantSlotTimeZone,
+} from "@/lib/posting-slots/next-slot";
 import {
   listPostingSlotScopes,
   MAX_POSTING_SLOTS,
@@ -132,7 +136,7 @@ export const getNextPostingSlotsSchema = z.object({
     .min(1)
     .max(100)
     .optional()
-    .describe("IANA timezone. Defaults to the publishing timezone preference, then UTC."),
+    .describe("Used only when the user has no saved publishing timezone; the saved one always wins."),
   excludePostId: z.string().min(1).max(100).optional(),
   after: z.iso.datetime({ offset: true }).optional(),
   sharedTime: z
@@ -187,7 +191,7 @@ export const updatePostCategorySchema = z.object({
   name: categoryNameSchema.optional().describe("New name, 1-40 characters, unique within the workspace."),
   color: categoryColorSchema.optional(),
   position: z.number().int().min(0).max(1000).optional().describe("Display order, 0 first."),
-  paused: z.boolean().optional().describe("Pause or resume publishing for this category."),
+  paused: z.boolean().optional().describe("True holds posts. False resumes publishing to connected social accounts."),
   shuffle: z.boolean().optional().describe("Turn random upcoming-slot selection on or off."),
   timeZone: z
     .string()
@@ -266,7 +270,7 @@ export function registerSchedulingTools(
     {
       title: "Get posting slots",
       description:
-        "Use this when the user asks when they usually post, what their posting slots or schedule times are, or before changing them. Returns every posting-slot scope with slots: general slots for all accounts, account-specific slots, and category slots. A post uses the first non-empty scope of category+account, category, account, then general. Omit workspaceId for Personal; pass a team workspaceId from list_workspaces for that workspace's slots. Slot times are local wall-clock times in the timezone used when scheduling. It only reads SimplePost data.",
+        "Use this when the user asks when they usually post, what their posting slots or schedule times are, or before changing them. Returns every posting-slot scope with slots: general slots for all accounts, account-specific slots, and category slots. A post uses the first non-empty scope of category+account, category, account, then general. Omit workspaceId for Personal; pass a team workspaceId from list_workspaces for that workspace's slots. Slot times are local wall-clock times in the user's saved publishing timezone, which get_next_posting_slots returns. It only reads SimplePost data.",
       inputSchema: getPostingSlotsSchema,
       outputSchema: getPostingSlotsOutputSchema,
       annotations: read,
@@ -274,9 +278,10 @@ export function registerSchedulingTools(
     },
     (input) =>
       run("posts:read", input.workspaceId, async () => {
-        const [scopes, categories] = await Promise.all([
+        const [scopes, categories, timeZone] = await Promise.all([
           listPostingSlotScopes(context.userId, input.workspaceId, true),
           listCategories(context.userId, input.workspaceId),
+          resolveAssistantSlotTimeZone(context.userId),
         ]);
         const names = new Map(categories.map((category) => [category.id, category.name]));
         const withNames: Array<PostingSlotScopeSlots & { categoryName: string | null }> = scopes.map((scope) => ({
@@ -288,6 +293,7 @@ export function registerSchedulingTools(
         }
         const text = [
           input.workspaceId ? `Posting slots for workspace ${input.workspaceId}:` : "Posting slots (Personal):",
+          `Times are in ${timeZone}.`,
           ...withNames.map((scope) => `- ${scopeLabel(scope)}: ${describeSlots(scope.slots)}`),
         ].join("\n");
         return { result: { workspaceId: input.workspaceId ?? null, scopes: withNames }, text };
@@ -367,7 +373,7 @@ export function registerSchedulingTools(
     },
     (input) =>
       run("posts:read", input.workspaceId, async () => {
-        const timeZone = await resolveSchedulingTimeZone(context.userId, input.timeZone);
+        const timeZone = await resolveAssistantSlotTimeZone(context.userId, input.timeZone);
         const results = await computeNextSlotTimes({
           userId: context.userId,
           workspaceId: input.workspaceId,
@@ -470,7 +476,8 @@ export function registerSchedulingTools(
         "Use this when the user asks to rename, recolor, reorder, pause, resume, or shuffle a post category. Pass categoryId and only the fields that change. Pausing holds scheduled posts until you resume the category, which moves overdue ones to the next free slots. Shuffle makes next-slot scheduling pick a random upcoming slot. In a team workspace only workspace admins can change categories.",
       inputSchema: updatePostCategorySchema,
       outputSchema: postCategoryResultSchema,
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: true },
+      // Resuming makes queued posts eligible for delivery to external social networks.
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true, idempotentHint: true },
       _meta: meta("posts:write"),
     },
     (input) =>
@@ -482,7 +489,12 @@ export function registerSchedulingTools(
           if (Object.values(changes).every((value) => value === undefined)) {
             throw new BadRequestError("Provide at least one of name, color, position, paused, or shuffle to update.");
           }
-          const category = await updateCategory(context.userId, categoryId, { ...changes, timeZone });
+          const category = await updateCategory(context.userId, categoryId, {
+            ...changes,
+            // Resuming moves overdue posts into slots, which follow the saved timezone.
+            timeZone:
+              changes.paused === false ? await resolveAssistantSlotTimeZone(context.userId, timeZone) : timeZone,
+          });
           return { result: { category }, text: `Updated category ${describeCategory(category)}.` };
         },
       ),

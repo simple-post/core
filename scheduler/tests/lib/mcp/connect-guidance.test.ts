@@ -1,6 +1,7 @@
 jest.mock("@/lib/youtube/api-access", () => ({
   ...jest.requireActual("@/lib/youtube/api-access"),
   externalPostListFilter: jest.fn(async () => ({})),
+  youtubePostIds: jest.fn(async () => new Set()),
   assertSupportedAccounts: jest.fn(),
   assertSupportedPost: jest.fn(),
 }));
@@ -21,6 +22,7 @@ jest.mock("@/lib/prisma", () => ({
   prisma: {
     threadsScheduleMarker: { findMany: jest.fn().mockResolvedValue([]) },
     connectedAccount: { count: jest.fn(), findMany: jest.fn() },
+    userPublishingPreferences: { findUnique: jest.fn().mockResolvedValue(null) },
   },
 }));
 jest.mock("@/lib/db", () => ({ PostsModel: jest.fn() }));

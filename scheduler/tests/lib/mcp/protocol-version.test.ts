@@ -62,7 +62,7 @@ jest.mock("@/lib/prisma", () => ({
     teamPost: { findFirst: jest.fn() },
     teamMember: { findUnique: jest.fn() },
     userFeature: { findUnique: jest.fn() },
-    connectedAccount: { findFirst: jest.fn() },
+    connectedAccount: { findMany: jest.fn() },
     post: { findMany: jest.fn() },
   },
 }));
@@ -82,7 +82,7 @@ jest.mock("@/lib/mcp/review-logging", () => ({ shouldLogReviewMcpExchange: () =>
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.mocked(prisma.connectedAccount.findFirst).mockResolvedValue(null);
+  jest.mocked(prisma.connectedAccount.findMany).mockResolvedValue([]);
   jest
     .mocked(hasFeature)
     .mockImplementation(
@@ -193,6 +193,21 @@ it.each([
     inbox ? ["list_inbox_items", "refresh_inbox", "reply_to_inbox_item", "like_inbox_item"] : [],
   );
 });
+
+it.each([modernRequest, legacyRequest])(
+  "discloses that resuming a category enables external publication",
+  async (request) => {
+    jest.mocked(hasFeature).mockImplementation(async (_user, feature) => feature === Feature.BIGBANG);
+    const response = await POST(request("tools/list"));
+    const body = await response.json();
+    const update = body.result.tools.find((tool: { name: string }) => tool.name === "update_post_category");
+    expect(update).toMatchObject({
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true, idempotentHint: true },
+      inputSchema: { properties: { paused: { description: expect.stringContaining("connected social accounts") } } },
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["posts:write"] }] },
+    });
+  },
+);
 
 it.each([modernRequest, legacyRequest])("publishes explicit Social Inbox read annotations", async (request) => {
   jest.mocked(hasFeature).mockImplementation(async (_user, feature) => feature === Feature.SOCIAL_INBOX);
@@ -427,7 +442,7 @@ it("adds a workspace-specific handoff when the agent requests analytics without 
     role: "Viewer",
     workspace: { creatorId: "owner" },
   } as never);
-  jest.mocked(prisma.connectedAccount.findFirst).mockResolvedValue({ id: "youtube-account" } as never);
+  jest.mocked(prisma.connectedAccount.findMany).mockResolvedValue([{ platform: "youtube" }] as never);
   jest.mocked(getAccountsAnalytics).mockResolvedValue([]);
 
   const result = await callTool("get_account_analytics", { workspaceId: "team-a", refresh: "none" });
@@ -439,10 +454,21 @@ it("adds a workspace-specific handoff when the agent requests analytics without 
     },
   });
   expect(JSON.stringify(result.content)).toContain("Chat agents can’t access YouTube analytics");
-  expect(prisma.connectedAccount.findFirst).toHaveBeenCalledWith({
-    where: { userId: "owner", workspaceId: "team-a", platform: "youtube" },
-    select: { id: true },
+  expect(prisma.connectedAccount.findMany).toHaveBeenCalledWith({
+    where: { userId: "owner", workspaceId: "team-a" },
+    select: { platform: true },
   });
+});
+
+it("says which connected platforms the numbers leave out", async () => {
+  jest.mocked(prisma.connectedAccount.findMany).mockResolvedValue([{ platform: "telegram" }] as never);
+  jest.mocked(getAccountsAnalytics).mockResolvedValue([]);
+
+  const result = await callTool("get_account_analytics", { refresh: "none" });
+
+  expect(result.structuredContent).toEqual({ kind: "account_analytics", accounts: [] });
+  expect(JSON.stringify(result.content)).toContain("Not included: Telegram");
+  expect(JSON.stringify(result.content)).toContain("This does not mean nothing was published");
 });
 
 it("hands off YouTube-only post IDs without giving the agent empty metric rows", async () => {
@@ -790,5 +816,5 @@ it("rejects a reply without a numeric parent before looking up an account", asyn
     expect(body.error?.code === -32_602 || body.result?.isError === true).toBe(true);
     expect(JSON.stringify(body)).toContain("parentPostId");
   }
-  expect(prisma.connectedAccount.findFirst).not.toHaveBeenCalled();
+  expect(prisma.connectedAccount.findMany).not.toHaveBeenCalled();
 });

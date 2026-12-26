@@ -586,6 +586,7 @@ export function SocialInbox({
                   account.needsMentionPermission ||
                   account.permissionUrl ||
                   account.needsLikePermission ||
+                  account.needsReconnect ||
                   account.noTrackedPosts,
               )
               .map((account) => (
@@ -598,6 +599,7 @@ export function SocialInbox({
                     {(account.error ||
                       account.needsMentionPermission ||
                       account.permissionUrl ||
+                      account.needsReconnect ||
                       account.needsLikePermission) && (
                       <>
                         <bdi>
@@ -608,7 +610,7 @@ export function SocialInbox({
                       </>
                     )}
                     {account.error ??
-                      (account.permissionUrl || account.needsMentionPermission
+                      (account.needsReconnect || account.permissionUrl || account.needsMentionPermission
                         ? copy("Reconnect to enable inbox activity.")
                         : account.needsLikePermission
                           ? copy("Reconnect to sync likes from X.")
@@ -616,7 +618,10 @@ export function SocialInbox({
                             ? copy("Activity is available for tweets published through SimplePost.")
                             : copy("Activity is available for posts published through SimplePost."))}
                   </span>
-                  {(account.permissionUrl || account.needsMentionPermission || account.needsLikePermission) &&
+                  {(account.permissionUrl ||
+                    account.needsReconnect ||
+                    account.needsMentionPermission ||
+                    account.needsLikePermission) &&
                     canManage && (
                       <Button asChild variant="outline" size="sm">
                         <Link

@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { postCardDateLabel } from "@/components/visual/post-card-summary";
 import { PlatformPostPreview } from "@/features/platform-preview";
 import { sourceCopy } from "@/lib/i18n/source-copy";
-import type { ConnectedAccount, MediaFile, ThreadSegment } from "@/types";
+import type { ConnectedAccount, MediaFile, SocialPost, ThreadSegment } from "@/types";
 
 import type { PostPreviewData } from "@simple-post/preview-react";
 
@@ -156,4 +156,20 @@ it("shows only the active account's attribution in a visual preview", () => {
   );
   expect(markup).toContain("Media tag · 789");
   expect(markup).not.toContain("otherperson");
+});
+
+it("shows the quoted post as it went out on the same platform", () => {
+  const bluesky = { ...account, id: "bsky", platform: "bluesky" } as ConnectedAccount;
+  const post = {
+    message: "Original",
+    media: [],
+    accountIds: ["account-1", "bsky"],
+    accountOverrides: { "account-1": { message: "Original on X" } },
+  } as unknown as SocialPost;
+  const quote = { post, accounts: [account, bluesky] };
+
+  expect(JSON.stringify(renderPreview({ quote }))).toContain("Original on X");
+  // Instagram has no quotes, so nothing is promised there.
+  const instagram = { ...account, id: "ig", platform: "instagram" } as ConnectedAccount;
+  expect(JSON.stringify(renderPreview({ quote, selectedAccounts: [instagram] }))).not.toContain("Original");
 });

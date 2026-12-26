@@ -2,6 +2,7 @@ import axios from "axios";
 
 import { getMetaCredentialRejection, isMetaCredentialPlatform, metaPlatformLabel } from "./meta-credential-rejection";
 
+import { platformLabel } from "../platform-names";
 import { validateThreadsReplyTarget } from "../publishers/threads/validation";
 import { getXTextLength } from "../publishers/x/validation";
 import { PostError, PostErrorType } from "../types";
@@ -26,7 +27,7 @@ export function readinessFailure(platform: Platform, error: unknown): Validation
   let severity: "error" | "warning" = "warning";
   let message: string | DisplayMessage = displayMessage(
     "{{platform}}: current account permissions and limits could not be verified. The provider may still reject this post; check the account connection and retry validation.",
-    { platform },
+    { platform: platformLabel(platform) },
   );
   if (credentialRejection && isMetaCredentialPlatform(platform)) {
     code = "account_unauthorized";
@@ -42,12 +43,14 @@ export function readinessFailure(platform: Platform, error: unknown): Validation
     code = "account_unauthorized";
     severity = "error";
     message = displayMessage("{{platform}}: the connection is no longer authorized. Reconnect the account.", {
-      platform,
+      platform: platformLabel(platform),
     });
   } else if (response?.status === 429) {
     code = "account_rate_limited";
     severity = "error";
-    message = displayMessage("{{platform}}: account checks are rate limited. Wait before retrying.", { platform });
+    message = displayMessage("{{platform}}: account checks are rate limited. Wait before retrying.", {
+      platform: platformLabel(platform),
+    });
   }
   return withDisplayMessage(
     {
@@ -91,7 +94,10 @@ export async function checkAccountReadiness(
     case "threads": {
       const credentials = platform === "instagram" ? options?.instagram?.credentials : options?.threads?.credentials;
       if (!credentials)
-        throw new PostError(PostErrorType.CREDENTIALS_ERROR, `Connect your ${platform} account before publishing.`);
+        throw new PostError(
+          PostErrorType.CREDENTIALS_ERROR,
+          `Connect your ${platformLabel(platform)} account before publishing.`,
+        );
       const instagram = options?.instagram?.credentials;
       let base = "https://graph.instagram.com/v25.0";
       if (platform === "threads") base = "https://graph.threads.net/v1.0";
@@ -129,7 +135,7 @@ export async function checkAccountReadiness(
           block(
             displayMessage(
               "{{platform}}: the account has used its current publishing quota. Wait for the rolling limit to reset.",
-              { platform: String(platform) },
+              { platform: platformLabel(platform) },
             ),
             "publishing_quota_exhausted",
             usage.quota_usage,
@@ -139,7 +145,7 @@ export async function checkAccountReadiness(
         warning(
           displayMessage(
             "{{platform}}: the provider did not return a usable publishing quota. Remaining capacity is unverified.",
-            { platform: String(platform) },
+            { platform: platformLabel(platform) },
           ),
         );
       break;

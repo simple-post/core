@@ -35,7 +35,7 @@ import { useRepostSettings } from "@/hooks/use-repost-settings";
 import { useSession } from "@/lib/auth/auth-client";
 import { getAccountDisplayName } from "@/lib/config";
 import { rememberFeedbackMoment } from "@/lib/feedback/client";
-import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
+import { scheduledMessage, scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { normalizeLinkUtm } from "@/lib/link-utm/schema";
 import { logClientError } from "@/lib/logger/client";
@@ -86,7 +86,7 @@ function normalizeDelayHours(value: number) {
 }
 
 export function CreatePostForm() {
-  const { copy } = useUiCopy();
+  const { copy, locale } = useUiCopy();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { data: session } = useSession();
@@ -526,8 +526,10 @@ export function CreatePostForm() {
         setShowPostLinksModal(true);
       } else if (postingMode === "draft") {
         resetDraftToDefaults();
+        toast.success(copy("Draft saved"));
         router.push("/?tab=drafts");
       } else {
+        toast.success(scheduledMessage(data.post?.scheduledFor, copy, locale));
         for (const warning of data.warnings ?? []) toast.warning(warning.message);
         resetDraftToDefaults();
         rememberFeedbackMoment("post_scheduled");
@@ -708,14 +710,19 @@ export function CreatePostForm() {
           {composer.sections.summary()}
         </div>
       }
+      submitNotice={composer.sections.submitNotice("/schedule", () =>
+        saveRecoveryDraft("/schedule", selectedAccountIds),
+      )}
       preview={composer.sections.preview(
         scheduledForPreview,
         postingMode === "schedule" && scheduling.perPlatform && canStaggerPlatforms(selectedAccounts)
           ? scheduling.platformTimes
           : undefined,
+        quotePostId ? quotePost : undefined,
       )}>
       <PostLinksModal
         receipt={receipt}
+        accountOptions={accountOptions}
         open={showPostLinksModal}
         posting={submitPostMutation.isPending}
         outcomeUncertain={outcomeUncertain}

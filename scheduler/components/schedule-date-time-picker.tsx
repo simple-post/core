@@ -264,6 +264,7 @@ function SchedulePickerContent({
   const activeTimeRef = useRef<HTMLButtonElement>(null);
 
   const [typedTime, setTypedTime] = useState<string | null>(null);
+  const timeText = editableTime(scheduledTime, locale);
   const [month, setMonth] = useState(selectedDate ?? now);
   const [typedDate, setTypedDate] = useState<string | null>(null);
   const [timeError, setTimeError] = useState("");
@@ -415,11 +416,11 @@ function SchedulePickerContent({
                 <input
                   type="text"
                   dir="ltr"
-                  inputMode="numeric"
+                  inputMode={timeText === scheduledTime ? "numeric" : "text"}
                   placeholder="HH:mm"
                   aria-label={copy("Time")}
                   aria-invalid={!!timeError}
-                  value={typedTime ?? scheduledTime}
+                  value={typedTime ?? timeText}
                   onMouseDown={(event) => {
                     if (event.button !== 0) return;
                     event.preventDefault();
@@ -437,7 +438,8 @@ function SchedulePickerContent({
                     event.preventDefault();
                     const current = parseTimeValue(scheduledTime);
                     if (!current) return;
-                    const step = (event.currentTarget.selectionStart ?? 5) < 3 ? 60 : 1;
+                    const { selectionStart, value: text } = event.currentTarget;
+                    const step = (selectionStart ?? 5) <= text.indexOf(":") ? 60 : 1;
                     const minutes =
                       (current.hour24 * 60 + current.minute + (event.key === "ArrowUp" ? step : -step) + 1440) % 1440;
                     commitTime(
@@ -449,7 +451,9 @@ function SchedulePickerContent({
                     setTypedTime(text);
                     setTimeError("");
                     const time = normalizeTypedTime(text);
-                    if (time) commitTime(time);
+                    // "5:30" may still become "5:30 PM", so it waits for the end of typing. "17:30" is clear.
+                    const open = timeText !== scheduledTime && /^(0?[1-9]|1[0-2]):?\d{2}$/.test(text.trim());
+                    if (time && !open) commitTime(time);
                   }}
                   onBlur={() => {
                     if (typedTime === null) return;
@@ -527,9 +531,14 @@ function SchedulePickerContent({
 function normalizeTypedTime(text: string, finishing = false) {
   const value = text.trim();
   if (!finishing && /^\d{3}$/.test(value)) return;
-  const match = /^(\d{1,2}):?(\d{2})$/.exec(value);
+  const match = /^(\d{1,2}):?(\d{2})(?:\s*([ap])\.?m\.?)?$/i.exec(value);
   if (!match) return;
-  const normalized = match[1].padStart(2, "0") + ":" + match[2];
+  let hour = Number(match[1]);
+  if (match[3]) {
+    if (hour < 1 || hour > 12) return;
+    hour = (hour % 12) + (match[3].toLowerCase() === "p" ? 12 : 0);
+  }
+  const normalized = String(hour).padStart(2, "0") + ":" + match[2];
   return parseTimeValue(normalized) ? normalized : undefined;
 }
 
@@ -570,6 +579,12 @@ function formatTimeValue(date: Date): string {
 function formatTimeLabel(timeValue: string, locale: string): string {
   const dateTime = combineDateAndTime("2000-01-01", timeValue);
   return dateTime ? new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(dateTime) : timeValue;
+}
+
+/** The time as people write it here. Only AM/PM can be typed back, so other clock styles stay HH:mm. */
+function editableTime(timeValue: string, locale: string): string {
+  const label = formatTimeLabel(timeValue, locale);
+  return /^\d{1,2}:\d{2}\s*[ap]m$/i.test(label) ? label.replaceAll(/\s+/g, " ") : timeValue;
 }
 
 function getTriggerLabel(
@@ -675,7 +690,7 @@ function getDateValueForTime(timeValue: string, now: Date): string {
 }
 
 function getPresetOptions(now: Date, copy: SourceCopy): Array<{ id: string; label: string; dateTime: Date }> {
-  const inOneHour = getRecommendedDateTime(now);
+  const inOneHour = roundUpToMinutes(new Date(now.getTime() + 60 * 60 * 1000), 5);
   const todayEvening = atTime(now, 18);
   const evening = todayEvening > now ? todayEvening : atTime(addCalendarDays(now, 1), 18);
   const tomorrowMorning = atTime(addCalendarDays(now, 1), 9);

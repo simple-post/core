@@ -1,4 +1,8 @@
-import { computeNextSlotTimes, expandSlotOccurrences } from "@/lib/posting-slots/next-slot";
+import {
+  computeNextSlotTimes,
+  expandSlotOccurrences,
+  resolveAssistantSlotTimeZone,
+} from "@/lib/posting-slots/next-slot";
 import { prisma } from "@/lib/prisma";
 import { ValidationError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
@@ -338,5 +342,24 @@ describe("expandSlotOccurrences DST handling in Europe/Berlin", () => {
       10,
     ).map((date) => date.toISOString());
     expect(occurrences[0]).toBe("2026-06-07T22:30:00.000Z");
+  });
+});
+
+describe("resolveAssistantSlotTimeZone", () => {
+  const saved = (timeZone: string | null) =>
+    jest
+      .mocked(prisma.userPublishingPreferences.findUnique)
+      .mockResolvedValue({ timeZone, defaultAccountIds: [] } as never);
+
+  it("uses the saved timezone over a model's guess", async () => {
+    saved("Europe/Berlin");
+    await expect(resolveAssistantSlotTimeZone("u1", "UTC")).resolves.toBe("Europe/Berlin");
+  });
+
+  it("uses the suggestion only while nothing is saved, and rejects an unknown one", async () => {
+    saved(null);
+    await expect(resolveAssistantSlotTimeZone("u1", "Asia/Tokyo")).resolves.toBe("Asia/Tokyo");
+    await expect(resolveAssistantSlotTimeZone("u1")).resolves.toBe("UTC");
+    await expect(resolveAssistantSlotTimeZone("u1", "Mars/Base")).rejects.toThrow("valid IANA timezone");
   });
 });

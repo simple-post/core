@@ -13,10 +13,12 @@ import {
   type CalendarActionProps,
   type DayEntry,
 } from "../../components/visual/schedule-calendar";
+import { workspaceHref } from "../../components/workspaces/workspace-href";
 import { getCalendarRange, getPeriodLabel } from "../../lib/calendar-range";
 import { useUiTranslation } from "../../lib/i18n/client";
 import { useUiCopy } from "../../lib/i18n/use-ui-copy";
 import { cn } from "../../lib/utils";
+import { widgetOrigin } from "../widget-origin";
 
 import type { ScheduleData, ScheduleEntry } from "../schedule";
 export function PlatformBadge({ platform }: { platform: string }) {
@@ -45,6 +47,10 @@ export function Calendar({
 }) {
   const { locale, t } = useUiTranslation();
   const { copy } = useUiCopy();
+  const webUrlOf = (entry: ScheduleEntry) =>
+    entry.postId && entry.platforms.includes("youtube")
+      ? `${widgetOrigin}${workspaceHref(`/posts/${entry.postId}`, data.workspace?.id ?? undefined)}`
+      : undefined;
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const entriesByDay = new Map<string, DayEntry[]>();
   const entries = new Map<string, ScheduleEntry>();
@@ -84,6 +90,7 @@ export function Calendar({
                       ...threadsSchedule,
                       open: onOpenLink && (() => onOpenLink(threadsSchedule.url)),
                     },
+                    hint: webUrlOf(entry) && onOpenLink ? copy("Open the web app") : undefined,
                     details: entry.workflowState && (
                       <span className="block truncate text-[10px] text-muted-foreground">{entry.workflowState}</span>
                     ),
@@ -96,7 +103,9 @@ export function Calendar({
   const date = (value: string) => new Date(`${value}T12:00:00`);
   const Action = ({ target, children, className, title }: CalendarActionProps) => {
     const entry = "id" in target ? entries.get(target.id) : undefined;
-    if (entry && !onSelect)
+    // Posts with YouTube can only be opened in the web app.
+    const webUrl = entry && webUrlOf(entry);
+    if (entry && !(webUrl ? onOpenLink : onSelect))
       return (
         <div className={className} title={title}>
           {children}
@@ -113,9 +122,10 @@ export function Calendar({
           target.kind !== "settings" && "w-full text-start",
           entry && entry.id === selectedId && "ring-2 ring-primary",
         )}
-        aria-pressed={entry ? entry.id === selectedId : undefined}
+        aria-pressed={entry && !webUrl ? entry.id === selectedId : undefined}
         onClick={() => {
-          if (entry) onSelect?.(entry);
+          if (webUrl) onOpenLink?.(webUrl);
+          else if (entry) onSelect?.(entry);
           else if (target.kind === "settings") onSettings?.();
           else if (target.kind === "create") onCreate?.();
         }}>

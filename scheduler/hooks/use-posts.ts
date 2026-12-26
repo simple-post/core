@@ -188,6 +188,7 @@ const DUE_WINDOW_MS = 15 * 60_000;
 /** Poll while a post is publishing, and wake up when a scheduled one becomes due. */
 export function livePostInterval(post: SocialPost | null | undefined, now = Date.now()): number | false {
   if (post?.status === "pending") return 3000;
+  if (post?.status === "failed" && post.needsReconciliation) return 30_000;
   if (post?.status !== "scheduled" || !post.scheduledFor || post.category?.paused) return false;
   const wait = post.scheduledFor.getTime() - now;
   if (wait <= -DUE_WINDOW_MS) return false;

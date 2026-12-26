@@ -4,9 +4,11 @@ import * as z from "zod";
 
 import { intersectPlatforms } from "@/lib/feature-platforms";
 import { serverMessage } from "@/lib/i18n/server";
+import { splitPlatformSupport } from "@/lib/platform-support";
 import { canRefreshAnalytics, requirePostAnalytics } from "@/lib/post-analytics/access";
 import { ANALYTICS_GRANULARITIES, resolvePeriod } from "@/lib/post-analytics/periods";
 import { analyticsPlatforms } from "@/lib/post-analytics/platform-access";
+import { analyticsImplemented, withoutAnalytics } from "@/lib/post-analytics/platform-support";
 import {
   getAccountsAnalytics,
   getAnalyticsSummary,
@@ -315,7 +317,11 @@ type RefreshMode = z.infer<typeof RefreshSchema>;
 async function analyticsScope(context: McpToolAuthContext, id?: string, write = false) {
   await requirePostAnalytics(context.userId);
   const scope = await resolveMcpWorkspace(context, id, write);
-  return { ...scope, allowedPlatforms: await analyticsPlatforms(context.userId, scope.userId) };
+  const [allowedPlatforms, granted] = await Promise.all([
+    analyticsPlatforms(context.userId, scope.userId),
+    analyticsPlatforms(context.userId, scope.userId, true),
+  ]);
+  return { ...scope, allowedPlatforms, granted, youtubeAvailable: !granted || granted.includes("youtube") };
 }
 
 type AnalyticsScope = Awaited<ReturnType<typeof analyticsScope>>;
@@ -373,7 +379,8 @@ export async function getPostAnalyticsTool(
       : [];
   const youtubePostIds = new Set(youtubePosts.map((post) => post.id));
   const visiblePosts = posts.filter((post) => post.accounts.length > 0 || !youtubePostIds.has(post.postId));
-  const youtubeAnalytics = youtubePostIds.size > 0 ? youtubeAnalyticsNotice(workspaceId) : undefined;
+  const youtubeAnalytics =
+    youtubePostIds.size > 0 && scope.youtubeAvailable ? youtubeAnalyticsNotice(workspaceId) : undefined;
   const result = {
     kind: "post_analytics" as const,
     posts: visiblePosts,
@@ -381,13 +388,19 @@ export async function getPostAnalyticsTool(
     ...(youtubeAnalytics && { youtubeAnalytics }),
   };
   const text = [
-    ...(youtubeAnalytics ? [youtubeAnalyticsMessage(workspaceId)] : []),
+    ...(youtubePostIds.size > 0 ? [youtubeAnalyticsMessage(workspaceId, scope.youtubeAvailable)] : []),
     ...visiblePosts.map((post) => formatPostAnalytics(post)),
     ...(result.notFound.length > 0 ? [`Not found: ${result.notFound.join(", ")}.`] : []),
   ].join("\n\n");
   return { result, text };
 }
 
+function missingPlatformsMessage(platforms: string[]) {
+  const names = new Intl.ListFormat("en", { type: "conjunction" }).format(platforms.map((name) => platformLabel(name)));
+  return `Not included: ${names}. SimplePost has no analytics for ${platforms.length === 1 ? "this platform" : "these platforms"} yet, so posts published there are not counted here. This does not mean nothing was published. Use inspect_posts with status posted to list them.`;
+}
+
+/** Explains what the numbers leave out: YouTube, and connected platforms without analytics. */
 async function analyticsHandoff(
   scope: AnalyticsScope,
   filters: { platforms?: readonly string[]; accountIds?: string[] },
@@ -395,26 +408,26 @@ async function analyticsHandoff(
   hasOtherResults: boolean,
 ) {
   const { platforms, accountIds } = filters;
-  if (platforms && platforms.length > 0 && !platforms.includes("youtube")) return { text };
-  const selectedYouTube = platforms?.includes("youtube");
-  const includesYouTube =
-    selectedYouTube ||
-    (await prisma.connectedAccount.findFirst({
-      where: {
-        userId: scope.userId,
-        workspaceId: scope.workspaceId,
-        platform: "youtube",
-        ...(accountIds?.length ? { id: { in: accountIds } } : {}),
-      },
-      select: { id: true },
-    }));
-  if (!includesYouTube) return { text };
+  const accounts = await prisma.connectedAccount.findMany({
+    where: {
+      userId: scope.userId,
+      workspaceId: scope.workspaceId,
+      ...(accountIds?.length ? { id: { in: accountIds } } : {}),
+    },
+    select: { platform: true },
+  });
+  const requested = platforms?.length ? platforms : accounts.map((account) => account.platform);
+  const missing = withoutAnalytics(
+    requested.filter((platform) => platform !== "youtube"),
+    scope.granted,
+  );
+  const body = missing.length > 0 ? `${text}\n\n${missingPlatformsMessage(missing)}` : text;
+  if (!requested.includes("youtube")) return { text: body };
 
-  const youtubeAnalytics = youtubeAnalyticsNotice(scope.workspaceId);
-  const message = youtubeAnalyticsMessage(scope.workspaceId);
+  const message = youtubeAnalyticsMessage(scope.workspaceId, scope.youtubeAvailable);
   return {
-    youtubeAnalytics,
-    text: hasOtherResults ? `${message}\n\n${text}` : message,
+    ...(scope.youtubeAvailable && { youtubeAnalytics: youtubeAnalyticsNotice(scope.workspaceId) }),
+    text: hasOtherResults || missing.length > 0 ? `${message}\n\n${body}` : message,
   };
 }
 
@@ -464,7 +477,12 @@ export async function getAnalyticsSummaryTool(
     formatSummary(summary),
     summary.byAccount.length > 0,
   );
-  return { result: { kind: "analytics_summary" as const, summary, ...notice }, text };
+  const support = splitPlatformSupport(scope.granted, analyticsImplemented, "analytics");
+  const platformSupport = {
+    supported: support.supported.filter((platform) => platform !== "youtube"),
+    comingSoon: support.comingSoon.filter((platform) => platform !== "youtube"),
+  };
+  return { result: { kind: "analytics_summary" as const, summary, ...notice }, text, app: { platformSupport } };
 }
 
 export async function listPostAnalyticsTool(
@@ -495,7 +513,7 @@ export async function listPostAnalyticsTool(
   const offset = (list.pagination.page - 1) * list.pagination.limit;
   const text =
     list.posts.length === 0
-      ? "No published posts in this period."
+      ? "No posts with analytics in this period."
       : [
           `Posts ranked by ${input.sortBy} (${input.order === "desc" ? "highest first" : "lowest first"}), page ${list.pagination.page} of ${list.pagination.totalPages}, ${list.pagination.total} posts:`,
           ...list.posts.map((post, index) => postLine(post, offset + index, list.period.timeZone)),

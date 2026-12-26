@@ -5,18 +5,22 @@ import { AlertCircle, LoaderCircle, Sparkles } from "lucide-react";
 
 import { MediaContext } from "@/components/partner-context";
 import { Button } from "@/components/ui/button";
+import { sourceCopy } from "@/lib/i18n/source-copy";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 import { useMediaRequest, type Item, type Shelf } from "./client";
 
 const badges = {
-  ready: ["Analyzed with AI", Sparkles],
-  missing: ["Not analyzed with AI", null],
-  pending: ["AI analysis in progress", LoaderCircle],
-  failed: ["AI analysis failed", AlertCircle],
+  ready: [sourceCopy("Analyzed with AI"), Sparkles],
+  missing: [sourceCopy("Not analyzed with AI"), null],
+  pending: [sourceCopy("AI analysis in progress"), LoaderCircle],
+  failed: [sourceCopy("AI analysis failed"), AlertCircle],
 } as const;
 
 export function AnalysisBadge({ state }: { state: NonNullable<Item["analysisState"]> }) {
-  const [label, Icon] = badges[state];
+  const { copy } = useUiCopy();
+  const [source, Icon] = badges[state];
+  const label = copy(source);
   if (!Icon) return <span className="sr-only">{label}</span>;
   return (
     <span
@@ -41,15 +45,14 @@ function total(counts: Counts) {
 }
 
 function AnalysisProgress({ counts, label }: { counts: Counts; label: string }) {
+  const { copy, locale } = useUiCopy();
   const count = total(counts);
   const percent = Math.floor((100 * counts.ready) / count);
   return (
     <div className="min-w-0 flex-1 space-y-1.5 text-xs text-muted-foreground">
       <div className="flex items-center justify-between gap-2 tabular-nums">
-        <span>
-          {counts.ready} of {count} analyzed
-        </span>
-        <span>{percent}%</span>
+        <span>{copy("{{ready, number}} of {{total, number}} analyzed", { ready: counts.ready, total: count })}</span>
+        <span>{new Intl.NumberFormat(locale, { style: "percent" }).format(percent / 100)}</span>
       </div>
       <div
         role="progressbar"
@@ -68,6 +71,7 @@ function AnalysisProgress({ counts, label }: { counts: Counts; label: string }) 
 }
 
 function useAnalyzeMissing(albumId: string, refresh: () => void | Promise<void>) {
+  const { copy } = useUiCopy();
   const mediaRequest = useMediaRequest();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -79,7 +83,7 @@ function useAnalyzeMissing(albumId: string, refresh: () => void | Promise<void>)
       await mediaRequest({ action: "analyze", missingOnly: true, albumId: albumId || undefined });
       await refresh();
     } catch (error_) {
-      setError((error_ as Error).message);
+      setError(copy((error_ as Error).message));
     } finally {
       setBusy(false);
     }
@@ -102,6 +106,7 @@ export function AssistantAnalysis({
 }) {
   const mediaRequest = useMediaRequest();
   const scope = useContext(MediaContext);
+  const { copy } = useUiCopy();
   const [skip, setSkip] = useState(false);
   const { busy, error, analyze } = useAnalyzeMissing(albumId, refresh);
   // In All media the chat targets just one album. Never queue the whole
@@ -127,15 +132,15 @@ export function AssistantAnalysis({
     return (
       <div className="space-y-3 p-4 text-sm">
         {scoped && album.isPending ? (
-          <p role="status">Checking analysis…</p>
+          <p role="status">{copy("Checking analysis…")}</p>
         ) : (
           <>
-            <p>Couldn’t check which files have been analyzed.</p>
+            <p>{copy("Couldn’t check which files have been analyzed.")}</p>
             <Button type="button" className="w-full" onClick={() => (scoped ? void album.refetch() : void refresh())}>
-              Retry
+              {copy("Retry")}
             </Button>
             <Button type="button" variant="outline" className="w-full" onClick={() => setSkip(true)}>
-              Continue without analysis
+              {copy("Continue without analysis")}
             </Button>
           </>
         )}
@@ -145,7 +150,7 @@ export function AssistantAnalysis({
   if (!counts) return children;
   const missing = counts.missing + counts.failed;
   const available = Math.min(missing, data.ai.monthlyRemaining);
-  const progress = <AnalysisProgress label="Album analysis" counts={counts} />;
+  const progress = <AnalysisProgress label={copy("Album analysis")} counts={counts} />;
   if (skip)
     return (
       <>
@@ -159,25 +164,27 @@ export function AssistantAnalysis({
         <Sparkles className="size-5 text-primary" aria-hidden />
         <div className="space-y-1.5">
           <h3 className="text-base font-semibold leading-snug">
-            {missing ? "Not all files are analyzed" : "Analyzing your album"}
+            {missing ? copy("Not all files are analyzed") : copy("Analyzing your album")}
           </h3>
           <p className="text-sm leading-relaxed text-muted-foreground">
             {missing
-              ? "Analyze the remaining files to help the assistant find the right photos. It may miss matches if you skip this step."
-              : "Analysis is running in the background. The assistant may miss matches until it finishes."}
+              ? copy(
+                  "Analyze the remaining files to help the assistant find the right photos. It may miss matches if you skip this step.",
+                )
+              : copy("Analysis is running in the background. The assistant may miss matches until it finishes.")}
           </p>
         </div>
         {progress}
         {counts.failed > 0 && (
           <p className="text-xs text-muted-foreground">
-            Analysis failed for {counts.failed} {counts.failed === 1 ? "file" : "files"}.
+            {copy("Analysis failed for {{count, number}} files.", { count: counts.failed })}
           </p>
         )}
         {missing > available && (
           <p className="text-xs text-muted-foreground">
             {available
-              ? "Your monthly allowance covers " + available + (available === 1 ? " more file." : " more files.")
-              : "Monthly AI limit reached."}
+              ? copy("Your monthly allowance covers {{count, number}} more files.", { count: available })
+              : copy("Monthly AI limit reached.")}
           </p>
         )}
         <div className="space-y-2">
@@ -185,14 +192,14 @@ export function AssistantAnalysis({
             <Button type="button" className="w-full" disabled={busy || !available} onClick={analyze}>
               {busy ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
               {busy
-                ? "Queuing…"
+                ? copy("Queuing…")
                 : available && available < missing
-                  ? "Analyze " + available + (available === 1 ? " file" : " files")
-                  : "Analyze all"}
+                  ? copy("Analyze {{count, number}} files", { count: available })
+                  : copy("Analyze all")}
             </Button>
           )}
           <Button type="button" variant="outline" className="w-full px-2" onClick={() => setSkip(true)}>
-            Continue without analysis
+            {copy("Continue without analysis")}
           </Button>
         </div>
         {error && (
@@ -216,6 +223,7 @@ export function AnalysisNotice({
   settings: () => void;
   refresh: () => Promise<void>;
 }) {
+  const { copy } = useUiCopy();
   const { busy, error, analyze } = useAnalyzeMissing(albumId, refresh);
   const counts = data.coverage;
   if (!counts) return null;
@@ -227,14 +235,14 @@ export function AnalysisNotice({
     <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
       {pending && (
         <div className="w-full">
-          <AnalysisProgress label={albumId ? "Album analysis" : "All media analysis"} counts={counts} />
+          <AnalysisProgress label={albumId ? copy("Album analysis") : copy("All media analysis")} counts={counts} />
         </div>
       )}
       {n > 0 && (
         <>
           <span className="inline-flex items-center gap-2">
             <Sparkles className="size-3.5" />
-            {n} {n === 1 ? "file" : "files"} without AI analysis
+            {copy("{{count, number}} files without AI analysis", { count: n })}
           </span>
           {data.consent ? (
             data.ai.configured ? (
@@ -245,23 +253,23 @@ export function AnalysisNotice({
                   onClick={analyze}
                   className="font-medium text-foreground underline underline-offset-4 enabled:cursor-pointer disabled:opacity-60">
                   {busy
-                    ? "Queuing…"
+                    ? copy("Queuing…")
                     : available < n
-                      ? "Analyze " + available + " remaining this month"
-                      : "Analyze missing"}
+                      ? copy("Analyze {{count, number}} remaining this month", { count: available })
+                      : copy("Analyze missing")}
                 </button>
               ) : (
-                <span>Monthly AI limit reached</span>
+                <span>{copy("Monthly AI limit reached")}</span>
               )
             ) : (
-              <span>AI unavailable</span>
+              <span>{copy("AI unavailable")}</span>
             )
           ) : (
             <button
               type="button"
               className="cursor-pointer font-medium text-foreground underline underline-offset-4"
               onClick={settings}>
-              AI settings
+              {copy("AI settings")}
             </button>
           )}
         </>

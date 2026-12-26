@@ -72,7 +72,7 @@ export default async function PrivacyPage() {
             <p className="text-muted-foreground leading-relaxed mb-3">
               {copy("We collect information that you provide directly to us, including:")}{" "}
             </p>
-            <ul className="list-disc list-inside space-y-2 text-muted-foreground ms-4">
+            <ul className="list-disc list-outside ps-6 space-y-2 text-muted-foreground">
               <li>{copy("Account information (email address, name)")}</li>
               <li>{copy("Social media account credentials and access tokens")}</li>
               <li>{copy("Content you create, upload, or schedule (text, images, videos)")}</li>
@@ -90,7 +90,7 @@ export default async function PrivacyPage() {
             <p className="text-muted-foreground leading-relaxed mb-3">
               {copy("When you use our Service, we automatically collect:")}{" "}
             </p>
-            <ul className="list-disc list-inside space-y-2 text-muted-foreground ms-4">
+            <ul className="list-disc list-outside ps-6 space-y-2 text-muted-foreground">
               <li>{copy("Log data (IP address, browser type, pages visited, time and date of visits)")}</li>
               <li>{copy("Device information (device type, operating system)")}</li>
               <li>{copy("Usage information (features used, actions taken)")}</li>
@@ -173,7 +173,7 @@ export default async function PrivacyPage() {
             <p className="text-muted-foreground leading-relaxed mb-3">
               {copy("We use the information we collect to:")}
             </p>
-            <ul className="list-disc list-inside space-y-2 text-muted-foreground ms-4">
+            <ul className="list-disc list-outside ps-6 space-y-2 text-muted-foreground">
               <li>{copy("Provide, maintain, and improve the Service")}</li>
               <li>{copy("Schedule and publish your content to connected social media platforms")}</li>
               <li>{copy("Operate authorized MCP integrations such as a SimplePost connector in ChatGPT or Claude")}</li>
@@ -270,7 +270,7 @@ export default async function PrivacyPage() {
                 "Depending on your location, you may have certain rights regarding your personal information:",
               )}{" "}
             </p>
-            <ul className="list-disc list-inside space-y-2 text-muted-foreground ms-4">
+            <ul className="list-disc list-outside ps-6 space-y-2 text-muted-foreground">
               <li>{copy("Access and receive a copy of your personal information")}</li>
               <li>{copy("Correct inaccurate or incomplete information")}</li>
               <li>{copy("Request deletion of your information")}</li>

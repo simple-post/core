@@ -15,7 +15,7 @@ const account = (platform) => ({
   accountId: platform,
   platform,
   displayName: `Test ${platform}`,
-  username: "simplepost",
+  username: platform === "threads" ? "wildflowerstudio" : "simplepost",
   profilePicture: null,
   trialAllowance: { limit: 10, remaining: 10, used: 0, expiresAt: "2026-10-06T00:00:00Z" },
   credentialStatus:
@@ -146,6 +146,10 @@ if (location.search.includes('week') || location.search.includes('month')) {
  launch.posts.posts=[{id:'example',message:'A little behind the scenes from today’s launch.',status:'draft',accounts:[{accountId:'x',platform:'x'},{accountId:'linkedin',platform:'linkedin'}],scheduledFor:null}];
 
 }
+if (location.search.includes('youtube-post')) {
+ const day=launch.schedule.days.find(item=>item.isToday);
+ day.entries.push({...day.entries[0],id:'post:video',kind:'post',postId:'video',message:'Studio tour',platforms:['youtube','x'],status:'scheduled'});
+}
 if (location.search.includes('guess-zone')) { launch.preferences.timeZoneConfirmed=false; launch.preferences.timeZone='UTC'; }
 if (location.search.includes('localized-times')) {
  for (const day of launch.schedule.days) for (const entry of day.entries) {
@@ -253,9 +257,12 @@ if(query.has('review')) {
 window.addEventListener('message', async event => {
  const req=event.data; if(req.jsonrpc!=='2.0') return;
  const send=(result)=>event.source.postMessage({jsonrpc:'2.0',id:req.id,result},'*');
- if(req.method==='ui/initialize') {
+ if(req.method==='ui/notifications/size-changed' && query.has('inline')) {
+   document.querySelector('iframe').style.height=req.params.height+'px';
+ }
+ else if(req.method==='ui/initialize') {
    if(query.has('slow-bridge')) await new Promise(resolve=>{ window.resumeBridge=resolve; });
-   send({protocolVersion:req.params.protocolVersion,hostInfo:{name:'SimplePost smoke host',version:'1'},hostCapabilities:{serverTools:{},openLinks:{},updateModelContext:{text:{},structuredContent:{}},message:{text:{}}},hostContext:{theme:'dark',locale:new URLSearchParams(location.search).get('locale') || 'en',displayMode:'fullscreen',availableDisplayModes:['fullscreen']}});
+   send({protocolVersion:req.params.protocolVersion,hostInfo:{name:'SimplePost smoke host',version:'1'},hostCapabilities:{serverTools:{},openLinks:{},updateModelContext:{text:{},structuredContent:{}},message:{text:{}}},hostContext:{theme:'dark',locale:new URLSearchParams(location.search).get('locale') || 'en',displayMode:query.has('inline')?'inline':'fullscreen',availableDisplayModes:['inline','fullscreen']}});
  }
  else if(req.method==='ui/notifications/initialized') {
    if(query.has('photo-video')) event.source.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{content:[],structuredContent:query.has('pick')?{kind:'photo_video_start'}:photoVideo}},'*');
@@ -425,8 +432,10 @@ const server = createServer(async (req, res) => {
         res.setHeader("content-security-policy", "img-src 'self' data: http://localhost:" + server.address().port);
       }
       res.setHeader("content-type", "text/html; charset=utf-8");
+      // Match the production widget's standards mode. Quirks mode forces
+      // the SDK's max-content measurement to include the old iframe height.
       res.end(
-        `<link rel="stylesheet" href="/mcp-widgets/${assets[name].stylesheet}"><div id="root"></div><script type="module">${initialGlobals}import {${mount}} from '/mcp-widgets/${assets[name].script}'; ${mount}();</script>`,
+        `<!doctype html><link rel="stylesheet" href="/mcp-widgets/${assets[name].stylesheet}"><div id="root"></div><script type="module">${initialGlobals}import {${mount}} from '/mcp-widgets/${assets[name].script}'; ${mount}();</script>`,
       );
     } else {
       res.setHeader("content-type", "text/html; charset=utf-8");
@@ -583,6 +592,30 @@ try {
   await expect(
     page.frameLocator("iframe").getByText("4:30 PM", { exact: true }).filter({ visible: true }).first(),
   ).toBeVisible();
+  // A post with YouTube opens in the web app from both calendars, never in the chat editor.
+  for (const query of ["youtube-post", "week&youtube-post", "legacy-schedule&week&youtube-post"]) {
+    await page.goto(`${base}/?${query}`);
+    const video = page.frameLocator("iframe").getByRole("button", { name: /Studio tour.*Open the web app/ });
+    await video.filter({ visible: true }).first().click();
+    await expect.poll(() => page.evaluate(() => window.links.at(-1)?.url)).toBe(`${base}/posts/video`);
+    await expect(page.frameLocator("iframe").getByRole("button", { name: "Edit selected post" })).toHaveCount(0);
+    await page.screenshot({
+      path: path.resolve(root, `../e2e/test-results/extensions-smoke/${query.replaceAll("&", "-")}.png`),
+    });
+  }
+  // An inline host adopts the size reported by the widget. The tall, stacked
+  // week must shrink again when the user opens a day or widens the chat.
+  await page.setViewportSize({ width: 740, height: 900 });
+  await page.goto(`${base}/?legacy-schedule&week&inline`);
+  const inlineCalendar = page.frameLocator("iframe");
+  const frameHeight = () => page.locator("iframe").evaluate((frame) => frame.clientHeight);
+  await expect.poll(frameHeight).toBeGreaterThan(900);
+  await inlineCalendar.getByRole("button", { name: "Open Tuesday, September 29 in day view" }).click();
+  await expect.poll(frameHeight).toBeLessThan(900);
+  await inlineCalendar.getByRole("radio", { name: "Week view", exact: true }).click();
+  await expect.poll(frameHeight).toBeGreaterThan(900);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await expect.poll(frameHeight).toBeLessThan(900);
   await page.goto(`${base}/?localized-times`);
   await page
     .frameLocator("iframe")
@@ -693,6 +726,12 @@ try {
     path: path.resolve(root, "../e2e/test-results/extensions-smoke/editor-two-platforms.png"),
     fullPage: true,
   });
+  // A typical long handle fits on one line in the desktop composer.
+  const threadsPicker = ui.getByTestId("account-toggle-threads-threads");
+  await expect(threadsPicker).toHaveAttribute("title", "Threads: @wildflowerstudio");
+  const handle = threadsPicker.locator("bdi");
+  await expect(handle).toHaveCSS("white-space", "nowrap");
+  assert.ok(await handle.evaluate((element) => element.scrollWidth <= element.clientWidth));
   // Removing and restoring a destination must keep its custom copy.
   const linkedinPicker = ui.getByTestId("account-toggle-linkedin-linkedin");
   await linkedinPicker.click();
@@ -1165,7 +1204,7 @@ try {
   await ui.getByLabel("Message", { exact: true }).fill("Parity test draft");
   // Like the web composer, a team draft needs a destination before it can be saved.
   await expect(ui.getByRole("button", { name: "Save draft", exact: true })).toBeDisabled();
-  await ui.getByRole("button", { name: "LinkedIn: Launch Studio LinkedIn", exact: true }).click();
+  await ui.getByRole("button", { name: "LinkedIn: Launch Studio LinkedIn (launchstudio)", exact: true }).click();
   await ui.getByLabel("Attach an existing file").selectOption("private-image");
   await expect
     .poll(() =>

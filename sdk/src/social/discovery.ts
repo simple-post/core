@@ -40,15 +40,23 @@ export function queryFor(platform: string, input: string) {
   }
   return term;
 }
-async function get(endpoint: string, params: Record<string, string>, token?: string) {
+async function get(endpoint: string, params: Record<string, string>, token?: string, lookup?: { timeoutMs: number }) {
   const url = new URL(endpoint);
   url.search = new URLSearchParams(params).toString();
   const response = await fetch(url, {
     headers: token ? { Authorization: "Bearer " + token } : {},
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(lookup?.timeoutMs ?? 10_000),
     redirect: "error",
     cache: "no-store",
   });
+  if (!response.ok && lookup) {
+    const body = await response.json().catch(() => null);
+    const code = body?.error?.code;
+    if (response.status === 429 || [4, 17, 32, 613].includes(code)) throw new ThreadsProviderError("rate_limited");
+    if (response.status === 401 || code === 190) throw new ThreadsProviderError("reconnect_required");
+    if (response.status === 403 || [10, 200].includes(code)) throw new ThreadsProviderError("provider_restricted");
+    throw new ThreadsProviderError("provider_error");
+  }
   if (!response.ok) throw new DiscoveryError("Search failed. Check account permissions and provider limits.");
   return response.json() as Promise<unknown>;
 }
@@ -180,4 +188,167 @@ export async function searchSocialPosts(
       throw new DiscoveryError("Unsupported search platform.");
     }
   }
+}
+
+const threadsHandle = z.string().regex(/^[a-zA-Z0-9._]{1,30}$/u);
+const publicProfile = z.object({
+  username: threadsHandle,
+  name: text,
+  biography: text,
+  profile_picture_url: text,
+  is_verified: z.boolean().optional(),
+  follower_count: z.number().optional(),
+});
+const publicPosts = z.object({
+  data: z.array(
+    z.object({
+      id: z.string().regex(/^[1-9]\d*$/u),
+      username: threadsHandle,
+      permalink: z.string(),
+      text,
+      timestamp: text,
+    }),
+  ),
+  paging: z
+    .object({
+      next: z.string().optional(),
+      cursors: z.object({ after: z.string().optional() }).optional(),
+    })
+    .optional(),
+});
+
+// A shortcode identifies a link, but is not a Graph media ID. Only return IDs supplied by Meta.
+function threadsLink(value: string) {
+  const match =
+    /^https:\/\/(?:www\.)?threads\.(?:net|com)\/(?:@([a-z0-9._]{1,30})\/post|t)\/([a-z0-9_-]{1,64})\/?(?:[?#].*)?$/iu.exec(
+      value,
+    );
+  if (!match) return;
+  return { username: match[1]?.toLowerCase(), code: match[2] };
+}
+
+export const THREADS_DEFAULT_PAGES = 10;
+export const THREADS_MAX_PAGES = 20;
+const THREADS_PAGE_SIZE = 50;
+const LOOKUP_BUDGET_MS = 20_000;
+
+export type ThreadsLookup = {
+  action: "profile" | "posts" | "resolve";
+  username?: string;
+  permalink?: string;
+  after?: string;
+  maxPages?: number;
+};
+
+type ProviderFailure =
+  | "rate_limited"
+  | "reconnect_required"
+  | "provider_restricted"
+  | "provider_error"
+  | "timeout"
+  | "invalid_response";
+export class ThreadsProviderError extends DiscoveryError {
+  constructor(readonly reason: ProviderFailure) {
+    super("Threads lookup failed: " + reason);
+  }
+}
+
+export function threadsLookupTarget(input: ThreadsLookup) {
+  const link = input.action === "resolve" ? threadsLink(input.permalink ?? "") : undefined;
+  if (input.action === "resolve" && !link) throw new DiscoveryError("Use a Threads post permalink.");
+  const handle = input.username?.replace(/^@/u, "").toLowerCase();
+  const username = link?.username ?? handle;
+  if (!username || !threadsHandle.safeParse(username).success || (handle && handle !== username))
+    throw new DiscoveryError("Supply the exact Threads username. For a short link, include its author.");
+  return { username, code: link?.code };
+}
+
+// A stored URL must prove the author itself or be paired with the provider's username.
+export function matchesThreadsLink(target: { username: string; code?: string }, permalink: string, author?: string) {
+  const candidate = threadsLink(permalink);
+  const handle = author?.replace(/^@/u, "").toLowerCase();
+  return Boolean(
+    candidate &&
+    candidate.code === target.code &&
+    (candidate.username || handle) === target.username &&
+    (!handle || handle === target.username),
+  );
+}
+
+export async function lookupThreads(token: string, input: ThreadsLookup) {
+  const target = threadsLookupTarget(input);
+  const { username } = target;
+  const maxPages = input.maxPages ?? THREADS_DEFAULT_PAGES;
+  if (!Number.isInteger(maxPages) || maxPages < 1 || maxPages > THREADS_MAX_PAGES)
+    throw new DiscoveryError("Invalid Threads page limit.");
+  const base = "https://graph.threads.com/v1.0/";
+  const deadline = Date.now() + LOOKUP_BUDGET_MS;
+  let after = input.after;
+  let requests = 0;
+  let postsChecked = 0;
+  const seen = new Set<string>();
+  const progress = () => ({ requests, postsChecked });
+  try {
+    if (input.action === "profile") {
+      requests++;
+      const profile = publicProfile.parse(
+        await get(base + "profile_lookup", { username }, token, { timeoutMs: 10_000 }),
+      );
+      if (profile.username.toLowerCase() !== username) throw new ThreadsProviderError("invalid_response");
+      return { profile, ...progress() };
+    }
+    // Never follow paging URLs, which may contain the access token.
+    for (;;) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new ThreadsProviderError("timeout");
+      if (after) seen.add(after);
+      requests++;
+      const result = publicPosts.parse(
+        await get(
+          base + "profile_posts",
+          {
+            username,
+            fields: "id,username,permalink,text,timestamp",
+            limit: String(THREADS_PAGE_SIZE),
+            ...(after ? { after } : {}),
+          },
+          token,
+          { timeoutMs: Math.min(remaining, 10_000) },
+        ),
+      );
+      const posts = result.data.map(({ id, ...post }) => ({ ...post, postId: id }));
+      postsChecked += posts.length;
+      const cursor = result.paging?.cursors?.after;
+      const next = result.paging?.next && cursor && !seen.has(cursor) && cursor.length <= 2048 ? cursor : null;
+      if (input.action === "posts") return { posts, after: next, ...progress() };
+      const found = posts.find((post) => matchesThreadsLink(target, post.permalink, post.username));
+      if (found) return { found: true as const, source: "profile_posts" as const, ...found, ...progress() };
+      if (!next)
+        return {
+          found: false as const,
+          reason: result.paging?.next ? "invalid_cursor" : "not_found",
+          after: null,
+          ...progress(),
+        };
+      after = next;
+      if (requests >= maxPages) return { found: false as const, reason: "page_limit", after, ...progress() };
+    }
+  } catch (error) {
+    const failure = threadsFailure(error);
+    if (input.action !== "resolve") throw failure;
+    return { found: false as const, reason: failure.reason, after: after ?? null, ...progress() };
+  }
+}
+
+function threadsFailure(error: unknown) {
+  if (error instanceof ThreadsProviderError) return error;
+  if (error instanceof z.ZodError || error instanceof SyntaxError) return new ThreadsProviderError("invalid_response");
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    (error.name === "TimeoutError" || error.name === "AbortError")
+  )
+    return new ThreadsProviderError("timeout");
+  return new ThreadsProviderError("provider_error");
 }

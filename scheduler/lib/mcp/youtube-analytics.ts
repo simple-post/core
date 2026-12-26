@@ -12,6 +12,8 @@ export function youtubeAnalyticsLink(workspaceId?: string | null): string {
   return `${getAppBaseUrl()}/analytics?${params}`;
 }
 
+const unavailableMessage = `${YOUTUBE_WEB_ONLY_NOTICE} YouTube analytics are not available in SimplePost for this account yet. The numbers are in YouTube Studio.`;
+
 export const youtubeAnalyticsNoticeSchema = z.object({
   availability: z.literal("app_only"),
   message: z.string().describe("Explain this app-only restriction when the user asks for YouTube analytics."),
@@ -22,7 +24,9 @@ export function youtubeAnalyticsNotice(workspaceId?: string | null): z.infer<typ
   return { availability: "app_only", message: appOnlyMessage, url: youtubeAnalyticsLink(workspaceId) };
 }
 
-export function youtubeAnalyticsMessage(workspaceId?: string | null): string {
+/** `available` is whether this account can open YouTube analytics in the web app. */
+export function youtubeAnalyticsMessage(workspaceId?: string | null, available = true): string {
+  if (!available) return unavailableMessage;
   const { message, url } = youtubeAnalyticsNotice(workspaceId);
   return `${message} [Open YouTube analytics in SimplePost](${url}).`;
 }
@@ -30,7 +34,19 @@ export function youtubeAnalyticsMessage(workspaceId?: string | null): string {
 export const youtubeAnalyticsToolGuidance =
   "YouTube metrics are available only in the signed-in SimplePost app. For YouTube analytics, give the dashboard link instead of using publishing history or filling in missing metrics.";
 
-export function youtubeAnalyticsInstructions(): string {
+const availableAnalyticsInstructions = () => `# YouTube analytics
+
+For requests about YouTube views, watch time, subscribers, or other video or channel metrics, reply directly: ${youtubeAnalyticsMessage()} If the exact team workspace ID is already known, include it as the workspace query parameter.
+
+Skip analytics and publishing-history lookups for YouTube-only metrics requests. If a tool returns a youtubeAnalytics notice, use its message and URL. Do not retry, show a table of unavailable metrics, or describe the app-only restriction as a connection, permissions, or integration problem. For mixed-platform requests, report only the available platforms and give the YouTube dashboard link separately.`;
+
+const unavailableAnalyticsInstructions = `# YouTube analytics
+
+For requests about YouTube views, watch time, subscribers, or other video or channel metrics, reply directly: ${unavailableMessage} Do not link the SimplePost analytics page for YouTube, even where a tool description mentions a dashboard link, and do not suggest reconnecting the channel.
+
+Skip analytics and publishing-history lookups for YouTube-only metrics requests. For mixed-platform requests, report the available platforms and say YouTube numbers are in YouTube Studio.`;
+
+export function youtubeAnalyticsInstructions(analyticsAvailable = true): string {
   return `# YouTube is web-only
 ${YOUTUBE_WEB_ONLY_NOTICE} MCP cannot connect a channel, access YouTube data or prepare, schedule or publish for YouTube, even with later approval.
 
@@ -38,9 +54,7 @@ Tell the user why: Google's YouTube API Services Developer Policies (section III
 
 For YouTube alone, explain this without calling a tool. For mixed requests, proceed for the other requested destinations only and say YouTube was skipped. For drafts and scheduled posts, tell the user to add YouTube in the web app before the post goes live. If the other destinations already published, tell them to create a separate YouTube post in the web app. Link ${YOUTUBE_WEB_ONLY_GUIDE_URL}. Never suggest the API, CLI or another integration as a workaround.
 
-# YouTube analytics
+Planned posts are the one exception: \`get_schedule\` and \`show_schedule\` also list posts whose platforms include youtube, with their text, time and status in SimplePost. Other tools reject the ID of such a post. To open or change it, give the user this link with its postId: ${getAppBaseUrl()}/posts/{postId} (for a team post, add ?workspace={workspaceId}).
 
-For requests about YouTube views, watch time, subscribers, or other video or channel metrics, reply directly: ${youtubeAnalyticsMessage()} If the exact team workspace ID is already known, include it as the workspace query parameter.
-
-Skip analytics and publishing-history lookups for YouTube-only metrics requests. If a tool returns a youtubeAnalytics notice, use its message and URL. Do not retry, show a table of unavailable metrics, or describe the app-only restriction as a connection, permissions, or integration problem. For mixed-platform requests, report only the available platforms and give the YouTube dashboard link separately.`;
+${analyticsAvailable ? availableAnalyticsInstructions() : unavailableAnalyticsInstructions}`;
 }

@@ -5,6 +5,8 @@ import { getConnectedAccountCredentialStatus } from "@/lib/oauth/credential-heal
 import { prisma } from "@/lib/prisma";
 import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 
+import type { Prisma } from "@prisma/client";
+
 export async function listConnectionSummaries(
   userId: string,
   workspaceId: string | null,
@@ -29,4 +31,16 @@ export async function listConnectionSummaries(
     if (reconnectImpact.has(account.id)) credentialStatus.affectedQueuedPosts = reconnectImpact.get(account.id);
   }
   return connections;
+}
+
+/** Accounts whose saved connection no longer works, so nothing can be read or posted until they are reconnected. */
+export async function accountsNeedingReconnect(where: Prisma.ConnectedAccountWhereInput): Promise<Set<string>> {
+  const rows = await prisma.connectedAccount.findMany({ where });
+  return new Set(
+    rows
+      .filter(
+        (row) => getConnectedAccountCredentialStatus(decryptConnectedAccountSecrets(row)).state === "reauth_required",
+      )
+      .map((row) => row.id),
+  );
 }

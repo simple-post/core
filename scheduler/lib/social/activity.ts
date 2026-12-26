@@ -13,6 +13,7 @@ import {
 } from "@simple-post/sdk";
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
+import { accountsNeedingReconnect } from "@/lib/accounts/connection-summaries";
 import { appSettings } from "@/lib/config/runtime";
 import { engagementPlatforms, hasEngagement } from "@/lib/engagement";
 import {
@@ -755,7 +756,7 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
   const limit = Math.max(1, Math.min(options.limit ?? 30, 100));
   const cursor = decodePostCursor(options.cursor);
   if (options.cursor && !cursor) throw new BadRequestError("Invalid inbox cursor");
-  const [items, accounts] = await Promise.all([
+  const [items, accounts, disconnected] = await Promise.all([
     prisma.socialActivityItem.findMany({
       where: {
         userId,
@@ -804,6 +805,11 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
       where: { userId, workspaceId: options.workspaceId ?? null, platform: { in: allowedPlatforms } },
       select: feedAccountSelect,
       orderBy: { id: "asc" },
+    }),
+    accountsNeedingReconnect({
+      userId,
+      workspaceId: options.workspaceId ?? null,
+      platform: { in: allowedPlatforms },
     }),
   ]);
   const last = items[limit - 1];
@@ -884,6 +890,7 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
           account.socialActivitySync?.lastErrorCode !== "no_tracked_posts" &&
           hasMoreInboxWork(account.socialActivitySync),
         ...(engaged.length > 0 && mentionStatus(account, streams(account.platform, account.platformAccountId))),
+        needsReconnect: disconnected.has(account.id),
         needsLikePermission:
           mapPlatformName(account.platform) === "x" &&
           enabledInboxScopes("x").includes("like.read") &&

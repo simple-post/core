@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { BarChart3, Images, Inbox, LayoutGrid, Rows3, Users } from "lucide-react";
+import { BarChart3, ExternalLink, Images, Inbox, LayoutGrid, Rows3, Users } from "lucide-react";
 
 import { useUiTranslation } from "@/lib/i18n/client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -48,6 +48,7 @@ export function WorkspaceNavigation({
   showAnalytics = false,
   includeInbox = false,
   includeMedia = false,
+  mediaOpensWeb = false,
   includeFeed = false,
   feedUnread = 0,
   includeAccounts = true,
@@ -59,6 +60,8 @@ export function WorkspaceNavigation({
   includeInbox?: boolean;
   /** The personal Feed pilot. */
   includeMedia?: boolean;
+  /** The ChatGPT app has no library of its own; say so before the web app opens. */
+  mediaOpensWeb?: boolean;
   includeFeed?: boolean;
   feedUnread?: number;
   includeAccounts?: boolean;
@@ -87,11 +90,11 @@ export function WorkspaceNavigation({
         <span key={id} className={mobileBar ? "min-w-0" : undefined}>
           {renderItem({
             id,
-            label,
+            label: id === "media" && mediaOpensWeb ? `${label} · ${copy("Opens in the SimplePost web app")}` : label,
             className: cn(
               "items-center rounded-lg font-medium transition-colors",
               mobileBar
-                ? "flex min-h-11 w-full flex-col justify-center gap-0.5 px-1.5 text-[11px] lg:inline-flex lg:h-9 lg:min-h-0 lg:w-auto lg:flex-row lg:gap-2 lg:px-2.5 lg:text-sm"
+                ? "relative flex min-h-11 w-full flex-col justify-center gap-0.5 px-1.5 text-[11px] lg:inline-flex lg:h-9 lg:min-h-0 lg:w-auto lg:flex-row lg:gap-2 lg:px-2.5 lg:text-sm"
                 : "inline-flex h-9 gap-2 px-1.5 text-sm sm:px-3",
               active === id
                 ? "bg-secondary text-foreground"
@@ -109,6 +112,9 @@ export function WorkspaceNavigation({
                   )}
                 </span>
                 <span className={mobileBar ? "min-w-0 max-w-full truncate" : "hidden sm:inline"}>{label}</span>
+                {id === "media" && mediaOpensWeb && (
+                  <ExternalLink className="size-3 shrink-0 max-lg:absolute max-lg:end-1 max-lg:top-1" aria-hidden />
+                )}
               </>
             ),
           })}

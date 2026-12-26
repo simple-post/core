@@ -534,6 +534,13 @@ export {
 export type * from "./types/social";
 
 export {
+  lookupThreads,
+  matchesThreadsLink,
+  threadsLookupTarget,
+  THREADS_DEFAULT_PAGES,
+  THREADS_MAX_PAGES,
+  ThreadsProviderError,
+  type ThreadsLookup,
   searchSocialPosts,
   queryFor as socialSearchQuery,
   DiscoveryError,

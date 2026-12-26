@@ -225,6 +225,18 @@ async function search(scope: Scope, account: ConnectedAccount, input: Input) {
         timestamp: m.publishedAt,
       });
   }
+  if (account.platform === "threads" && results.length === 0) {
+    return {
+      results,
+      searchInfo: {
+        reason: matches.length > 0 ? "filtered_locally" : "empty_provider_response",
+        searchType: input.top ? "TOP" : "RECENT",
+        publicSearchRequiresAppApproval: true,
+        beforeApproval: "own_posts_only",
+        documentation: "https://developers.facebook.com/docs/threads/keyword-search",
+      },
+    };
+  }
   return { results };
 }
 async function respond(account: ConnectedAccount, id: string, body: string) {

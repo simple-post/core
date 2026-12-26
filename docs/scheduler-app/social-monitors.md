@@ -57,3 +57,9 @@ WHERE kind = 'threads_lookup' AND "occurredAt" >= now() - interval '24 hours'
 GROUP BY 1, 2, 3, 4
 ORDER BY provider_requests DESC;
 ```
+
+### Empty searches and reconnects
+
+An empty Threads search includes `searchInfo`. The reason `empty_provider_response` means Meta returned no rows. The reason `filtered_locally` means SimplePost received rows but none were usable or visible. Neither proves that a keyword has no public matches. Before [Meta approves keyword search](https://developers.facebook.com/docs/threads/keyword-search), tester searches cover only the connected profile's own posts. Test with a distinctive word from a recent post on that account.
+
+Use **Reconnect** to renew permissions while keeping analytics history and Inbox records. Removing a personal Threads connection clears those caches. When the same owner adds the same Threads identity again, SimplePost reattaches completed SimplePost publications saved at disconnect and queues fresh analytics reads. It compares provider IDs, so a change of handle is safe. Drafts, scheduled actions, imported posts and workspace deliveries are excluded. History detached before this change requires separate verification.

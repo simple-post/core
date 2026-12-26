@@ -215,7 +215,7 @@ function threadsLink(value: string) {
     /^https:\/\/(?:www\.)?threads\.(?:net|com)\/(?:@([a-z0-9._]{1,30})\/post|t)\/([a-z0-9_-]{1,64})\/?(?:[?#].*)?$/iu.exec(
       value,
     );
-  if (!match) return undefined;
+  if (!match) return;
   return { username: match[1]?.toLowerCase(), code: match[2] };
 }
 

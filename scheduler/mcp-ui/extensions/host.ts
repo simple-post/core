@@ -54,7 +54,11 @@ export async function callTool<T>(
     );
   }
   onMeta?.(result._meta ?? {});
-  return result[payload] as T;
+  // Details for the app travel beside the result: some clients reject fields that their saved schema does not have.
+  const extra = result._meta?.["simplepost/app"] as Record<string, unknown> | undefined;
+  return (
+    extra && payload === "structuredContent" ? { ...(result[payload] as object), ...extra } : result[payload]
+  ) as T;
 }
 
 export type SimplePostLogin = { name: string | null; email: string | null };

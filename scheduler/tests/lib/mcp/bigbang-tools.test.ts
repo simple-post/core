@@ -267,7 +267,6 @@ describe("posting slot tools", () => {
     expect(listPostingSlotScopes).toHaveBeenCalledWith("user", undefined, true);
     expect(result.structuredContent).toEqual({
       workspaceId: null,
-      timeZone: "UTC",
       scopes: [
         { accountId: null, categoryId: null, categoryName: null, slots: [] },
         { accountId: "x-1", categoryId: null, categoryName: null, slots: [{ time: "10:00", weekdays: [1, 3] }] },

@@ -667,6 +667,7 @@ describe("non-member isolation", () => {
     get_post_analytics: { postIds: [postId] },
     get_account_analytics: {},
     inspect_posts: {},
+    lookup_threads: { accountId, action: "profile", username: "threads" },
     list_social_monitors: {},
     manage_social_monitor: { action: "list" },
     lookup_mention_candidates: { accountId, query: "alex", mode: "exact" },

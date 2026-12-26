@@ -22,9 +22,9 @@ setFileEnv({
 const PLAIN = "gate-plain";
 const PILOT = "gate-pilot";
 const PLATFORMS = ["x", "instagram", "facebook", "linkedin", "threads", "bluesky"];
-const TOOLS = ["list_social_monitors", "lookup_mention_candidates", "manage_social_monitor"];
+const TOOLS = ["lookup_threads", "list_social_monitors", "lookup_mention_candidates", "manage_social_monitor"];
 const TRACES =
-  /ENGAGEMENT_ADVANCED|social_monitor|mention_candidates|facebookMentions|facebookTags|instagramTags|linkedinMentions|taggedUserIds|nativeHistory|story_reply|outboundMentions|mentionLookup|account mentions/i;
+  /ENGAGEMENT_ADVANCED|lookup_threads|social_monitor|mention_candidates|facebookMentions|facebookTags|instagramTags|linkedinMentions|taggedUserIds|nativeHistory|story_reply|outboundMentions|mentionLookup|account mentions/i;
 const tokens: Record<string, string> = {};
 
 beforeAll(async () => {
@@ -89,5 +89,5 @@ it("limits a grant to its listed platforms", async () => {
   });
   const seen = await visibleTo(PILOT);
   expect(seen).toContain("taggedUserIds");
-  expect(seen).not.toMatch(/facebookMentions|instagramTags|linkedinMentions/);
+  expect(seen).not.toMatch(/lookup_threads|facebookMentions|instagramTags|linkedinMentions/);
 });

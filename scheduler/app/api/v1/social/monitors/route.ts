@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { requireEngagement } from "@/lib/engagement";
 import { requireReadAuth, requireAuth } from "@/lib/middleware/auth";
-import { monitorCommand, monitors } from "@/lib/social/monitors";
+import { monitorCommand, monitors, readThreads, threadsLookupSchema } from "@/lib/social/monitors";
 import { handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 import { isExternalRestSession } from "@/lib/youtube/api-access";
@@ -16,11 +16,12 @@ async function route(req: NextRequest) {
       !read,
     );
     await requireEngagement(userId, session.user.id);
-    const input = monitorCommand.parse(read ? { action: "list" } : await req.json().catch(() => null));
-    const result = await monitors(
-      { userId, workspaceId, actorId: session.user.id, external: isExternalRestSession(session) },
-      input,
-    );
+    const scope = { userId, workspaceId, actorId: session.user.id, external: isExternalRestSession(session) };
+    const query = req.nextUrl.searchParams;
+    const result =
+      read && query.has("action") && query.get("action") !== "list"
+        ? await readThreads(scope, threadsLookupSchema.parse(Object.fromEntries(query)))
+        : await monitors(scope, monitorCommand.parse(read ? { action: "list" } : await req.json().catch(() => null)));
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return handleApiError(error, req);

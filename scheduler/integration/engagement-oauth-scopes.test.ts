@@ -46,6 +46,7 @@ const ADVANCED_SCOPES = [
   "r_organization_social",
   "rw_organization_admin",
   "threads_keyword_search",
+  "threads_profile_discovery",
   "threads_manage_mentions",
   "w_organization_social_feed",
 ];

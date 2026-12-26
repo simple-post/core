@@ -194,7 +194,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           ...new Set([
             ...scopeWithAnalytics.split(/[\s,]+/u),
             ...inboxScopes,
-            ...(platform === "threads" && engaged.includes("threads") ? ["threads_keyword_search"] : []),
+            ...(platform === "threads" && engaged.includes("threads")
+              ? ["threads_keyword_search", "threads_profile_discovery"]
+              : []),
           ]),
         ].join(config.scope.includes(",") ? "," : " ")
       : scopeWithAnalytics;

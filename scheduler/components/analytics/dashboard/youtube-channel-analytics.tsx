@@ -16,11 +16,11 @@ import type { AnalyticsFilters } from "./queries";
 export function YouTubeChannelAnalytics({
   filters,
 }: {
-  filters: Pick<AnalyticsFilters, "workspace" | "period" | "from" | "to">;
+  filters: Pick<AnalyticsFilters, "workspace" | "accountId" | "period" | "from" | "to">;
 }) {
   const { copy, locale } = useUiCopy();
   const [accountId, setAccountId] = useState<string>();
-  const params = toSearchParams({ ...filters, accountId });
+  const params = toSearchParams({ ...filters, accountId: filters.accountId ?? accountId });
   const query = useQuery({
     queryKey: ["analytics", "youtube-channel", params],
     queryFn: () =>
@@ -51,7 +51,7 @@ export function YouTubeChannelAnalytics({
             </p>
           </div>
         </div>
-        {report?.channels.length ? (
+        {!filters.accountId && report?.channels.length ? (
           <label className="grid gap-1 text-xs text-muted-foreground">
             {copy("Channel")}
             <select

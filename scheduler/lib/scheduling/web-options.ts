@@ -15,3 +15,26 @@ export function webAccountOptions(
   }
   return Object.keys(result).length > 0 ? result : undefined;
 }
+
+// Keep Reel preferences in the editor while sending only applicable Story options.
+export function publishingAccountOptions(options: AccountOptionsMap) {
+  const next = { ...options };
+  for (const [id, settings] of Object.entries(options)) {
+    if (settings?.placement === "story" && settings.shareToFeed !== undefined) {
+      const { shareToFeed: _hidden, ...story } = settings;
+      next[id] = story;
+    }
+  }
+  return next;
+}
+
+export function restoreReelPreferences(previous: AccountOptionsMap, value: AccountOptionsMap) {
+  const next = { ...value };
+  for (const [id, options] of Object.entries(value)) {
+    const old = previous[id];
+    if (options && old?.placement === "story" && old.shareToFeed !== undefined && options.shareToFeed === undefined) {
+      next[id] = { ...options, shareToFeed: old.shareToFeed };
+    }
+  }
+  return next;
+}

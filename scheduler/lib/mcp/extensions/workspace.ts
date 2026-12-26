@@ -31,6 +31,7 @@ import {
   resolveScheduleTimes,
   splitWallTime,
 } from "@/lib/scheduling/per-platform-times";
+import { publishingAccountOptions, restoreReelPreferences } from "@/lib/scheduling/web-options";
 import { ApiError, BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/errors";
 import { assertStorageAvailable, queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import { hasDocumentMedia } from "@/lib/validation/document-content";
@@ -433,7 +434,7 @@ export async function validateEditor(
     media,
     thread: tagged.thread,
     accountOverrides: tagged.accountOverrides,
-    accountOptions,
+    accountOptions: publishingAccountOptions(accountOptions),
     ...(firstComment?.enabled && { firstComment }),
     imageFit,
     checkAccountReadiness: !mediaPreflight,
@@ -475,6 +476,10 @@ export async function commitEditor(userId: string, input: z.infer<typeof session
     );
   const content = editorContentSchema.parse(session.payload);
   if (content.accountIds.length === 0) throw new Error("Connect and choose at least one destination before saving.");
+  const publishingContent = {
+    ...withoutAdvanced(content),
+    accountOptions: publishingAccountOptions(content.accountOptions),
+  };
   const claim = await prisma.postEditorSession.updateMany({
     where: { id: session.id, userId, revision: input.expectedRevision, committing: false },
     data: {
@@ -493,7 +498,7 @@ export async function commitEditor(userId: string, input: z.infer<typeof session
       const created = await createPost(
         userId,
         {
-          ...withoutAdvanced(content),
+          ...publishingContent,
           thread: standardThreadSchema.parse(content.thread),
           accountOverrides: Object.fromEntries(
             Object.entries(content.accountOverrides).map(([id, override]) => [
@@ -533,7 +538,7 @@ export async function commitEditor(userId: string, input: z.infer<typeof session
       userId,
       postId,
       {
-        ...withoutAdvanced(content),
+        ...publishingContent,
         ...advancedUpdate(content),
         expectedUpdatedAt: session.baseUpdatedAt?.toISOString(),
         postingMode: input.mode,
@@ -557,7 +562,7 @@ export async function commitEditor(userId: string, input: z.infer<typeof session
         ...content,
         media: saved.media,
         thread: saved.thread ?? [],
-        accountOptions: saved.accountOptions ?? {},
+        accountOptions: restoreReelPreferences(content.accountOptions, saved.accountOptions ?? {}),
         accountOverrides: saved.accountOverrides ?? {},
         repost: normalizeRepostSettings({ enabled: saved.repostEnabled, delayHours: saved.repostDelayHours }),
         // Scheduling already created the repeats of a finite series. Saving again must not add more.

@@ -20,7 +20,8 @@ export default defineRoute({
         "Totals, comparison with the previous period, per-platform and per-account breakdowns, a timeline, top posts, best publishing times and follower growth for a period (last 24 hours, week, month, year, custom, …). Cached values are used unless refresh=auto or refresh=force.",
       security: userAuthSecurity,
       requestParams: {
-        query: analyticsSummaryQuerySchema.extend({
+        query: z.object({
+          ...analyticsSummaryQuerySchema.shape,
           platform: z.string().optional(),
           accountId: z.string().optional(),
         }),

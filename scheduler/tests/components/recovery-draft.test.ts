@@ -2,7 +2,7 @@
 Object.defineProperty(process.env, "NODE_ENV", { value: "test", writable: true });
 import { createElement } from "react";
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, renderHook, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { buildExistingPostDraft } from "@/components/edit-post-draft";
 import { PostDraftProvider, usePostDraft } from "@/components/post-draft-context";
@@ -146,4 +146,30 @@ it("restores the same imported work after connection, retains attribution on edi
   restored.unmount();
   open();
   expect(screen.getByTestId("composer").textContent).not.toContain(id);
+});
+
+it("restores Reel placement after Story-only edits and isolates customized replies", () => {
+  const { result } = renderHook(() => usePostDraft(), {
+    wrapper: ({ children }) => createElement(PostDraftProvider, { initialDraft, children }),
+  });
+  act(() => result.current.setAccountOptions({ ig: { shareToFeed: false } }));
+  act(() => result.current.setAccountOptions({ ig: { ...result.current.accountOptions.ig, placement: "story" } }));
+  expect(result.current.accountOptions.ig).toEqual({ placement: "story" });
+  act(() => result.current.setAccountOptions({ ig: { placement: "story", locationId: "123" } }));
+  act(() => result.current.setAccountOptions({ ig: { locationId: "123" } }));
+  expect(result.current.accountOptions.ig).toEqual({ shareToFeed: false, locationId: "123" });
+  const custom = { enabled: true, message: "custom", media: [] };
+  const existing = [{ message: "Existing" }];
+  act(() =>
+    result.current.setAccountOverrides({
+      a: custom,
+      b: { ...custom, thread: existing },
+      c: { ...custom, enabled: false },
+    }),
+  );
+  act(() => result.current.setSplitReplies([{ message: "New" }]));
+  expect(result.current.thread).toEqual([{ message: "New" }]);
+  expect(result.current.accountOverrides.a.thread).toEqual([]);
+  expect(result.current.accountOverrides.b.thread).toEqual(existing);
+  expect(result.current.accountOverrides.c.thread).toBeUndefined();
 });

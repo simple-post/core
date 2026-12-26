@@ -28,6 +28,8 @@ import {
   AnalyticsRefreshResponseSchema,
   AnalyticsPeriodSchema,
   AnalyticsSummarySchema,
+  publicationFilterShape,
+  validateMetricFilter,
   PostAnalyticsSchema,
   PostSummaryItemSchema,
 } from "@/lib/post-analytics/schemas";
@@ -58,6 +60,7 @@ const RefreshSchema = z
   );
 
 const filterShape = {
+  ...publicationFilterShape,
   workspaceId: mcpWorkspaceId,
   period: AnalyticsPeriodSchema.default("last_30d"),
   from: z
@@ -93,32 +96,42 @@ export const getPostAnalyticsOutputSchema = z.object({
   notFound: z.array(z.string()).describe("Post IDs that do not exist for this user."),
 });
 
-export const getAnalyticsSummarySchema = z.object({
-  ...filterShape,
-  compare: z.boolean().default(true).describe("Include the previous period of equal length and percentage changes."),
-  granularity: z.enum(ANALYTICS_GRANULARITIES).optional().describe("Timeline bucket size (auto by default)."),
-  topLimit: z.number().int().min(0).max(50).default(5).describe("How many top posts to include."),
-  topSortBy: z.enum(SORTABLE_METRICS).default("engagements").describe("Metric used to rank top posts."),
-  refresh: RefreshSchema,
-});
+export const getAnalyticsSummarySchema = z
+  .object({
+    ...filterShape,
+    compare: z.boolean().default(true).describe("Include the previous period of equal length and percentage changes."),
+    granularity: z.enum(ANALYTICS_GRANULARITIES).optional().describe("Timeline bucket size (auto by default)."),
+    topLimit: z.number().int().min(0).max(50).default(5).describe("How many top posts to include."),
+    topSortBy: z.enum(SORTABLE_METRICS).default("engagements").describe("Metric used to rank top posts."),
+    refresh: RefreshSchema,
+  })
+  .superRefine(validateMetricFilter);
 
 export const getAnalyticsSummaryOutputSchema = z.object({
   kind: z.literal("analytics_summary"),
   youtubeAnalytics: youtubeAnalyticsNoticeSchema.optional(),
-  summary: AnalyticsSummarySchema,
+  // Clients that saved an older strict schema reject even optional extra keys.
+  summary: AnalyticsSummarySchema.extend({
+    filters: AnalyticsSummarySchema.shape.filters.pick({ platforms: true, accountIds: true }),
+    byAccount: z.array(
+      AnalyticsSummarySchema.shape.byAccount.element.omit({ bestTime: true, observedFollowers: true }),
+    ),
+  }),
 });
 
-export const listPostAnalyticsSchema = z.object({
-  ...filterShape,
-  sortBy: z
-    .enum(SORTABLE_METRICS)
-    .default("engagements")
-    .describe("Ranking metric: views, likes, comments, shares, engagements, engagementRate, publishedAt, …"),
-  order: z.enum(["desc", "asc"]).default("desc").describe("desc = best first; asc = weakest first."),
-  limit: z.number().int().min(1).max(100).default(10),
-  page: z.number().int().min(1).default(1),
-  refresh: RefreshSchema,
-});
+export const listPostAnalyticsSchema = z
+  .object({
+    ...filterShape,
+    sortBy: z
+      .enum(SORTABLE_METRICS)
+      .default("engagements")
+      .describe("Ranking metric: views, likes, comments, shares, engagements, engagementRate, publishedAt, …"),
+    order: z.enum(["desc", "asc"]).default("desc").describe("desc = best first; asc = weakest first."),
+    limit: z.number().int().min(1).max(100).default(10),
+    page: z.number().int().min(1).default(1),
+    refresh: RefreshSchema,
+  })
+  .superRefine(validateMetricFilter);
 
 export const listPostAnalyticsOutputSchema = z.object({
   kind: z.literal("post_analytics_list"),
@@ -267,16 +280,19 @@ export function formatSummary(summary: AnalyticsSummary): string {
     );
   }
   const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-  const bestDay = [...summary.bestTimes.byWeekday]
-    .filter((bucket) => bucket.averageEngagements !== null)
-    .sort((a, b) => b.averageEngagements! - a.averageEngagements!)[0];
-  const bestHour = [...summary.bestTimes.byHour]
-    .filter((bucket) => bucket.averageEngagements !== null && bucket.posts >= 2)
-    .sort((a, b) => b.averageEngagements! - a.averageEngagements!)[0];
-  if (bestDay && summary.totals.posts >= 3)
-    lines.push(
-      `Best publishing time in this period: ${weekdays[bestDay.weekday]}${bestHour ? ` around ${bestHour.hour}:00` : ""} (${period.timeZone}).`,
-    );
+  for (const account of summary.byAccount) {
+    const who = `${platformLabel(account.platform)} ${account.username ?? account.displayName ?? account.accountId}`;
+    const slot = account.bestTime;
+    if (slot)
+      lines.push(
+        `${who} — best posting time: ${weekdays[slot.weekday]} ${slot.hour}:00 (${period.timeZone}), based on ${slot.posts} posts.`,
+      );
+    const movement = account.observedFollowers;
+    if (movement)
+      lines.push(
+        `${who} — minimum follower changes between daily counts: +${movement.increases}, −${movement.decreases}. Actual gains and losses may be higher.`,
+      );
+  }
   if (summary.coverage.pending > 0 || summary.coverage.unavailable > 0)
     lines.push(
       `Coverage: numbers for ${summary.coverage.withData} of ${summary.coverage.publications} publications (${summary.coverage.pending} not read yet, ${summary.coverage.unavailable} unavailable).`,
@@ -466,7 +482,12 @@ export async function getAnalyticsSummaryTool(
         since,
         platforms: intersectPlatforms(allowedPlatforms, input.platforms?.length ? input.platforms : undefined),
       }));
-  const data = await getAnalyticsSummary(userId, { ...input, workspaceId, allowedPlatforms });
+  const { accountChoices, ...data } = await getAnalyticsSummary(userId, {
+    ...input,
+    workspaceId,
+    allowedPlatforms,
+    includeAccountChoices: true,
+  });
   const summary = {
     ...data,
     notices: data.notices.map((notice) => ({ ...notice, reconnectUrl: reconnectUrl(scope, notice) })),
@@ -482,7 +503,22 @@ export async function getAnalyticsSummaryTool(
     supported: support.supported.filter((platform) => platform !== "youtube"),
     comingSoon: support.comingSoon.filter((platform) => platform !== "youtube"),
   };
-  return { result: { kind: "analytics_summary" as const, summary, ...notice }, text, app: { platformSupport } };
+  const { platforms, accountIds } = summary.filters;
+  const accountInsights = summary.byAccount.map(({ accountId, bestTime, observedFollowers }) => ({
+    accountId,
+    bestTime,
+    observedFollowers,
+  }));
+  const byAccount = summary.byAccount.map(({ bestTime: _time, observedFollowers: _movement, ...account }) => account);
+  return {
+    result: {
+      kind: "analytics_summary" as const,
+      summary: { ...summary, filters: { platforms, accountIds }, byAccount },
+      ...notice,
+    },
+    text,
+    app: { platformSupport, accountChoices, accountInsights },
+  };
 }
 
 export async function listPostAnalyticsTool(
@@ -513,7 +549,9 @@ export async function listPostAnalyticsTool(
   const offset = (list.pagination.page - 1) * list.pagination.limit;
   const text =
     list.posts.length === 0
-      ? "No posts with analytics in this period."
+      ? input.metric || input.postType || input.accountIds?.length || input.platforms?.length
+        ? "No posts match these filters in this period."
+        : "No posts with analytics in this period."
       : [
           `Posts ranked by ${input.sortBy} (${input.order === "desc" ? "highest first" : "lowest first"}), page ${list.pagination.page} of ${list.pagination.totalPages}, ${list.pagination.total} posts:`,
           ...list.posts.map((post, index) => postLine(post, offset + index, list.period.timeZone)),
@@ -564,6 +602,7 @@ export async function refreshAnalyticsTool(context: McpToolAuthContext, input: z
     budgetMs: 20_000,
     since: input.postIds ? undefined : sinceFor({ ...input, period: input.period ?? "last_90d" }),
     postIds: input.postIds,
+    accountIds: input.accountIds,
     force: input.force,
     platforms: intersectPlatforms(allowedPlatforms, input.platforms?.length ? input.platforms : undefined),
   });

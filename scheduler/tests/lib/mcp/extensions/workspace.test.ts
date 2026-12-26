@@ -228,6 +228,33 @@ it("returns fitted media without changing the saved working copy or exposing acc
   expect(executePostUpdate).not.toHaveBeenCalled();
 });
 
+it("retains a Reel opt-out in the session but omits it from Story validation and both save steps", async () => {
+  const accountOptions = { a: { placement: "story", shareToFeed: false } };
+  const publishable = { a: { placement: "story" } };
+  jest.mocked(prisma.postEditorSession.findFirst).mockResolvedValue({
+    ...session,
+    postId: null,
+    baseUpdatedAt: null,
+    payload: { ...content, accountOptions },
+  } as never);
+  getPost.mockResolvedValue({ ...post, accountOptions: publishable });
+  jest.mocked(validatePostForAccounts).mockResolvedValueOnce({
+    platforms: [],
+    summary: { isValid: true, errors: [], warnings: [] },
+    results: [],
+    accounts: [],
+  });
+  const revision = { sessionId: session.id, expectedRevision: 4 };
+  await validateEditor("owner", revision);
+  expect(jest.mocked(validatePostForAccounts).mock.calls[0][0].accountOptions).toEqual(publishable);
+  jest.mocked(createPost).mockResolvedValue({ post: { id: post.id } } as never);
+  jest.mocked(executePostUpdate).mockResolvedValue({ success: true } as never);
+  const result = await commitEditor("owner", { ...revision, mode: "draft" });
+  expect(jest.mocked(createPost).mock.calls[0][1].accountOptions).toEqual(publishable);
+  expect(jest.mocked(executePostUpdate).mock.calls[0][2]).toHaveProperty("accountOptions", publishable);
+  expect(result).toMatchObject({ editor: { content: { accountOptions } } });
+});
+
 it("persists the successful commit receipt and revision atomically", async () => {
   jest.mocked(executePostUpdate).mockResolvedValue({ success: true } as never);
   const result = await commitEditor("owner", { sessionId: "session", expectedRevision: 4, mode: "draft" });

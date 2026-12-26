@@ -147,6 +147,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     setAccountOverrideThread,
     setFirstComment,
     setThread,
+    setSplitReplies,
     setQuotePostId,
     addThreadSegment,
     removeThreadSegment,
@@ -731,6 +732,13 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
             uploadProps={{ pdfEnabled: bigBangEnabled, allowPdf }}
             thread={{
               segments: thread,
+              split: {
+                platforms: selectedAccounts
+                  .filter((account) => !enabledOverrides[account.id])
+                  .map((account) => account.platform),
+                campaign,
+                setReplies: setSplitReplies,
+              },
               onAdd: addThreadSegment,
               onRemove: removeThreadSegment,
               onMessageChange: updateThreadSegmentMessage,

@@ -418,6 +418,13 @@ export function useSharedComposer({
       }}
       thread={{
         segments: thread,
+        split: {
+          platforms: selectedAccounts
+            .filter((account) => !enabledOverrides[account.id])
+            .map((account) => account.platform),
+          campaign,
+          setReplies: draft.setSplitReplies,
+        },
         onAdd: handleAddThreadSegment,
         onRemove: handleRemoveThreadSegment,
         onMessageChange: handleThreadSegmentMessageChange,

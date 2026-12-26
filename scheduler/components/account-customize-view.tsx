@@ -110,10 +110,8 @@ export function AccountCustomizeView({
     scheduling.perPlatform &&
     postingMode === "schedule" &&
     canStaggerPlatforms(accounts.filter((entry) => selectedAccountIds.includes(entry.id)));
-  const shown = tagPostContent(
-    { message: effectiveMessage, thread: effectiveThread },
-    bigBangEnabled ? normalizeLinkUtm(linkUtm) : null,
-  );
+  const campaign = bigBangEnabled ? normalizeLinkUtm(linkUtm) : null;
+  const shown = tagPostContent({ message: effectiveMessage, thread: effectiveThread }, campaign);
   const trialAllowance = useTrialPostAllowance({
     platforms: account ? [account.platform] : [],
     threadSegments: effectiveThread.length + 1,
@@ -259,6 +257,11 @@ export function AccountCustomizeView({
                   supportsThreads
                     ? {
                         segments: overrideThread,
+                        split: {
+                          platforms: [account.platform],
+                          campaign,
+                          setReplies: (replies) => setAccountOverrideThread(accountId, replies),
+                        },
                         onAdd: () => updateOverrideThread((current) => [...current, { message: "" }]),
                         onRemove: (index) => updateOverrideThread((current) => current.filter((_, i) => i !== index)),
                         onMessageChange: (index, segmentMessage) =>

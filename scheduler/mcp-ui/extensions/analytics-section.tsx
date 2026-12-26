@@ -9,6 +9,7 @@ import {
 import type { PlatformSupport } from "@/lib/platform-support";
 import type { AnalyticsSummary } from "@/lib/post-analytics/query";
 
+import { appAnalyticsSummary, type AnalyticsAppDetails } from "./analytics-summary";
 import { callTool } from "./host";
 
 import type { App } from "@modelcontextprotocol/ext-apps";
@@ -31,12 +32,14 @@ export function WorkspaceAnalytics({ app, workspaceId, canManage }: SectionProps
   const transport = useMemo<AnalyticsData>(
     () => ({
       summary: async (input) => {
-        const { summary, platformSupport } = await callTool<{
-          summary: AnalyticsSummary;
-          platformSupport?: PlatformSupport;
-        }>(app, "get_analytics_summary", analyticsArguments(input));
-        setSupport(platformSupport);
-        return summary;
+        const result = await callTool<
+          AnalyticsAppDetails & {
+            summary: AnalyticsSummary;
+            platformSupport?: PlatformSupport;
+          }
+        >(app, "get_analytics_summary", analyticsArguments(input));
+        setSupport(result.platformSupport);
+        return appAnalyticsSummary(result.summary, result);
       },
       posts: (input) => callTool(app, "list_post_analytics", analyticsArguments(input)),
       refresh: ({ workspace, ...input }) => callTool(app, "refresh_analytics", { ...input, workspaceId: workspace }),

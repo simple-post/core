@@ -7,7 +7,7 @@ import { analyticsRefreshRequestSchema } from "@/lib/post-analytics/schemas";
 import { refreshAnalyticsForUser } from "@/lib/post-analytics/service";
 import { BadRequestError, handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
-import { isExternalRestSession, youtubeUnsupported } from "@/lib/youtube/api-access";
+import { assertSupportedAccounts, isExternalRestSession, youtubeUnsupported } from "@/lib/youtube/api-access";
 
 import { analyticsPlatforms } from "../platform-access";
 
@@ -29,7 +29,10 @@ export async function analyticsRefresh(req: NextRequest, web: boolean) {
     );
     const allowedPlatforms = await analyticsPlatforms(session.user.id, userId, web);
     const body = analyticsRefreshRequestSchema.parse(await req.json().catch(() => ({})));
-    if (isExternalRestSession(session) && body.platforms?.includes("youtube")) youtubeUnsupported();
+    if (isExternalRestSession(session)) {
+      if (body.platforms?.includes("youtube")) youtubeUnsupported();
+      if (body.accountIds) await assertSupportedAccounts(userId, body.accountIds);
+    }
     let since: Date | undefined;
     if (!body.postIds && body.period !== "all_time" && body.mode !== "activity") {
       try {
@@ -42,6 +45,7 @@ export async function analyticsRefresh(req: NextRequest, web: boolean) {
       workspaceId,
       since,
       postIds: body.postIds,
+      accountIds: body.accountIds,
       force: body.force,
       platforms: intersectPlatforms(allowedPlatforms, body.platforms?.length ? body.platforms : undefined),
     });

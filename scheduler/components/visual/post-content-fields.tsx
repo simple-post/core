@@ -9,12 +9,14 @@ import type { getMainFieldCharCounterState } from "@/lib/message-length-ui";
 import { MessageComposer } from "./message-composer";
 
 export function PostContentFields({
+  splitAction,
   thread,
   placeholder,
   maxTextLength,
   charCounter,
   ...messageProps
 }: Omit<ComponentProps<typeof MessageComposer>, "counter" | "maxLength"> & {
+  splitAction?: React.ReactNode;
   thread?: ComponentProps<typeof ThreadSegmentsEditor>;
   maxTextLength?: number;
   charCounter?: ReturnType<typeof getMainFieldCharCounterState>;
@@ -42,6 +44,7 @@ export function PostContentFields({
           ) : undefined
         }
       />
+      {splitAction}
       {thread && <ThreadSegmentsEditor {...thread} />}
     </div>
   );

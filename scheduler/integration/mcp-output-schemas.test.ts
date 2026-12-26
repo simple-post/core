@@ -357,6 +357,23 @@ it("covers every tool that declares an output schema", () => {
   expect([...covered].filter((name) => !declared.includes(name))).toEqual([]);
 });
 
+it("keeps analytics additions out of results checked against cached strict schemas", async () => {
+  const { summary } = (await call("get_analytics_summary", {
+    refresh: "none",
+    metric: "likes",
+    minimum: 1,
+    postType: "image",
+  })) as {
+    summary: { filters: unknown; byAccount: unknown[] };
+  };
+  expect(summary.filters).toEqual({ platforms: [], accountIds: [] });
+  expect(summary.byAccount.length).toBeGreaterThan(0);
+  for (const account of summary.byAccount) {
+    expect(account).not.toHaveProperty("bestTime");
+    expect(account).not.toHaveProperty("observedFollowers");
+  }
+});
+
 describe("structuredContent matches the declared output schema", () => {
   const run = async (entry: Case) => {
     const schema = outputSchemaOf(entry.tool);

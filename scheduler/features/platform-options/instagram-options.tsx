@@ -199,16 +199,23 @@ export function InstagramOptions({
       settings.trialGraduation ||
       settings.thumbOffsetMs !== undefined ? (
         <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id={`${accountId}-share-to-feed`}
-              checked={settings.shareToFeed !== false}
-              onCheckedChange={(checked) => onChange({ shareToFeed: checked === true })}
-            />
-            <Label htmlFor={`${accountId}-share-to-feed`} className="text-sm">
-              {copy("Also show this Reel on the feed")}
-            </Label>
-          </div>
+          {!storyOnly && (
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id={`${accountId}-share-to-feed`}
+                  checked={settings.shareToFeed === false}
+                  onCheckedChange={(checked) => onChange({ shareToFeed: checked !== true })}
+                />
+                <Label htmlFor={`${accountId}-share-to-feed`} className="text-sm">
+                  {copy("Keep this Reel off my profile grid")}
+                </Label>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {copy("Requests Reels-only placement. Instagram decides where the Reel appears.")}
+              </p>
+            </div>
+          )}
           <div>
             <Label htmlFor={`${accountId}-cover`} className="text-sm text-muted-foreground">
               {copy("Reel cover image URL")}

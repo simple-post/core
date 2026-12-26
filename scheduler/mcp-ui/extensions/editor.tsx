@@ -19,6 +19,7 @@ import {
   resolveScheduleTimes,
   staggeredScheduleErrors,
 } from "@/lib/scheduling/per-platform-times";
+import { publishingAccountOptions } from "@/lib/scheduling/web-options";
 import { hasImageContent } from "@/lib/validation/image-content";
 import { validatePostContent } from "@/lib/validation/post-content-validation";
 
@@ -345,10 +346,11 @@ export function Editor({
     bigBang ? normalizeLinkUtm(content.utm) : null,
   );
   const firstComment = content.firstComment ?? DEFAULT_DRAFT.firstComment;
+  const publishingOptions = publishingAccountOptions(content.accountOptions);
   const localValidation = validatePostContent({
     ...tagged,
     media: content.media,
-    accountOptions: content.accountOptions,
+    accountOptions: publishingOptions,
     accounts: previewAccounts,
     ...(bigBang && firstComment.enabled && { firstComment }),
   });
@@ -1412,7 +1414,7 @@ export function Editor({
             selectedAccounts={previewAccounts}
             message={tagged.message}
             media={content.media}
-            accountOptions={content.accountOptions}
+            accountOptions={publishingOptions}
             accountOverrides={tagged.accountOverrides}
             thread={tagged.thread}
             previewDate={schedule?.date}

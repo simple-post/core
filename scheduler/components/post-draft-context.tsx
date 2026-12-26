@@ -9,6 +9,7 @@ import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { LinkUtmDraft } from "@/lib/link-utm/schema";
 import { linkUtmDraftFromStored } from "@/lib/link-utm/schema";
 import { previewId } from "@/lib/preview/recovery";
+import { publishingAccountOptions, restoreReelPreferences } from "@/lib/scheduling/web-options";
 import type { AccountOptionsMap, MediaFile, PostingMode, ThreadSegment } from "@/types";
 
 export interface DraftAccountOverride {
@@ -97,6 +98,7 @@ interface PostDraftContextValue extends PostDraftState {
   setAccountOverrideMedia: (accountId: string, media: MediaFile[]) => void;
   setAccountOverrideThread: (accountId: string, thread: ThreadSegment[] | undefined) => void;
   setThread: (value: ThreadSegment[]) => void;
+  setSplitReplies: (value: ThreadSegment[]) => void;
   setQuotePostId: (value: string | null) => void;
   setPlanning: (value: WorkspacePlanning) => void;
   addThreadSegment: () => void;
@@ -519,7 +521,11 @@ export function PostDraftProvider({
   const setScheduledDate = useCallback((value: string) => updateDraft({ scheduledDate: value }), [updateDraft]);
   const setScheduledTime = useCallback((value: string) => updateDraft({ scheduledTime: value }), [updateDraft]);
   const setAccountOptions = useCallback(
-    (value: AccountOptionsMap) => updateDraft({ accountOptions: value }),
+    (value: AccountOptionsMap) => {
+      // A Story has no feed setting. Keep the hidden preference in the local
+      // draft across edits, including the switch back to a Reel.
+      updateDraft({ accountOptions: restoreReelPreferences(draftRef.current.accountOptions, value) });
+    },
     [updateDraft],
   );
   const setAccountOverrides = useCallback(
@@ -536,6 +542,18 @@ export function PostDraftProvider({
     [updateDraft],
   );
   const setThread = useCallback((value: ThreadSegment[]) => updateDraft({ thread: value }), [updateDraft]);
+  const setSplitReplies = useCallback(
+    (replies: ThreadSegment[]) => {
+      // Older customizations can implicitly inherit the main thread. They were
+      // excluded from the split budget and should keep their original content.
+      const overrides = { ...draftRef.current.accountOverrides };
+      for (const [id, override] of Object.entries(overrides)) {
+        if (override.enabled && !override.thread) overrides[id] = { ...override, thread: [] };
+      }
+      updateDraft({ thread: replies, accountOverrides: overrides });
+    },
+    [updateDraft],
+  );
   const setQuotePostId = useCallback((value: string | null) => updateDraft({ quotePostId: value }), [updateDraft]);
   const setPlanning = useCallback((value: WorkspacePlanning) => updateDraft({ planning: value }), [updateDraft]);
 
@@ -807,6 +825,8 @@ export function PostDraftProvider({
     },
     [setDraftState, persistDraft],
   );
+  // Expose only applicable options to validation, previews and submissions.
+  const publishingOptions = useMemo(() => publishingAccountOptions(accountOptions), [accountOptions]);
   const value = useMemo<PostDraftContextValue>(
     () => ({
       workspaceId,
@@ -822,7 +842,7 @@ export function PostDraftProvider({
       postingMode,
       scheduledDate,
       scheduledTime,
-      accountOptions,
+      accountOptions: publishingOptions,
       accountOverrides,
       repostSettings,
       linkUtm,
@@ -844,6 +864,7 @@ export function PostDraftProvider({
       setLinkUtm,
       setFirstComment,
       setThread,
+      setSplitReplies,
       setQuotePostId,
       setPlanning,
       updateAccountOverride,
@@ -865,7 +886,7 @@ export function PostDraftProvider({
       workspaceId,
       expectedUpdatedAt,
       copy,
-      accountOptions,
+      publishingOptions,
       accountOverrides,
       hasDraftContent,
       isDirty,
@@ -898,6 +919,7 @@ export function PostDraftProvider({
       setLinkUtm,
       setFirstComment,
       setThread,
+      setSplitReplies,
       setQuotePostId,
       setPlanning,
       updateAccountOverride,

@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import type { AnalyticsSummary } from "@/hooks/use-analytics";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { bestSlot } from "@/lib/post-analytics/filters";
 import { cn } from "@/lib/utils";
 
 import { formatNumber } from "../format";
@@ -14,6 +15,7 @@ export function BestTimes({ bestTimes }: { bestTimes: AnalyticsSummary["bestTime
   const { copy, locale } = useUiCopy();
   const [activeSlot, setActiveSlot] = useState<{ weekday: number; hour: number }>();
   const slots = bestTimes.bySlot;
+  const best = bestSlot(slots);
   const peak = Math.max(
     1,
     ...slots.filter((slot) => slot.posts >= MIN_POSTS).map((slot) => slot.averageEngagements ?? 0),
@@ -33,6 +35,16 @@ export function BestTimes({ bestTimes }: { bestTimes: AnalyticsSummary["bestTime
 
   return (
     <>
+      <p className="mb-3 text-sm font-medium">
+        {best ? (
+          <>
+            {copy("Best time to post")} · {weekdayName(best.weekday)} {hourName(best.hour)} ·{" "}
+            {copy("Based on {{count, number}} posts", { count: best.posts })}
+          </>
+        ) : (
+          copy("No clear best time yet. Try a longer date range.")
+        )}
+      </p>
       <div
         className="relative overflow-x-auto pb-1"
         tabIndex={0}

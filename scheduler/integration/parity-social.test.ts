@@ -5,9 +5,11 @@ jest.mock("next/server", () => jest.requireActual("./support/mocks").nextServerM
 
 import { likeSocialItem, replyToSocialComment } from "@simple-post/sdk";
 
+import type { AnalyticsSummary } from "@/lib/post-analytics/query";
 import { ensureAnalyticsRowsForUser } from "@/lib/post-analytics/service";
 import { prisma } from "@/lib/prisma";
 import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
+import { appAnalyticsSummary, type AnalyticsAppDetails } from "@/mcp-ui/extensions/analytics-summary";
 
 import { connectAccount, createUser, mcp, mintMcpToken, removeUsers, web } from "./support/harness";
 
@@ -278,15 +280,6 @@ describe("Social inbox", () => {
 // Analytics
 // ---------------------------------------------------------------------------
 
-type Totals = { posts: number; publications: number; metrics: { likes?: number }; engagements: number | null };
-type Summary = {
-  period: { start: string; end: string; timeZone: string };
-  totals: Totals;
-  timeline: (Totals & { start: string })[];
-  byPlatform: { platform: string; posts: number; engagements: number | null }[];
-  byAccount: { accountId: string; posts: number; engagements: number | null }[];
-};
-
 describe("Analytics", () => {
   const account = "pl-social-analytics-bsky";
   // 05:00 UTC on 10 Dec is 21:00 on 9 Dec in Los Angeles.
@@ -333,10 +326,10 @@ describe("Analytics", () => {
   async function both(from: string, to: string, timeZone?: string) {
     const params = new URLSearchParams({ from, to, granularity: "day", refresh: "none", compare: "false" });
     if (timeZone) params.set("timeZone", timeZone);
-    const { summary: webSummary } = await web(ANALYTICS).get<{ summary: Summary }>(
+    const { summary: webSummary } = await web(ANALYTICS).get<{ summary: AnalyticsSummary }>(
       `/api/dashboard/analytics/summary?${params}`,
     );
-    const { summary: mcpSummary } = await client(ANALYTICS).call<{ summary: Summary }>("get_analytics_summary", {
+    const result = await client(ANALYTICS).raw("get_analytics_summary", {
       from,
       to,
       ...(timeZone && { timeZone }),
@@ -344,10 +337,14 @@ describe("Analytics", () => {
       refresh: "none",
       compare: false,
     });
+    expect(result.isError).toBeFalsy();
+    const details = result._meta?.["simplepost/app"] as AnalyticsAppDetails;
+    expect(details.accountInsights).toEqual([expect.objectContaining({ accountId: account })]);
+    const mcpSummary = appAnalyticsSummary(result.structuredContent?.summary as AnalyticsSummary, details);
     return { webSummary, mcpSummary };
   }
 
-  const dayTotals = (summary: Summary) =>
+  const dayTotals = (summary: AnalyticsSummary) =>
     summary.timeline.map(({ start, posts, engagements }) => ({ start, posts, engagements }));
 
   it("reports the same totals and daily buckets on web and MCP when both default to UTC", async () => {

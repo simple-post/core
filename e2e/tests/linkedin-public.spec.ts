@@ -4,7 +4,7 @@ import path from "node:path";
 import os from "node:os";
 import { account, config, serve, json } from "./helpers.js";
 import { materialize, catalog } from "../src/catalog.js";
-import { verifyOnPlatform, verifyPage } from "../src/verification/browser.js";
+import { verifyOnPlatform, verifyPage, verifyStaticPage } from "../src/verification/browser.js";
 import { assertRequirements } from "../src/preflight.js";
 
 const owner = account({
@@ -107,7 +107,6 @@ for (const fault of ["none", "wrong-author", "wrong-profile", "wrong-receipt"] a
 test("ordinary LinkedIn post requires the canonical profile; matching display name cannot override a wrong href", async ({
   page,
 }) => {
-  test.setTimeout(40_000);
   const a = { ...owner, username: "Test Owner" };
   const ordinary = { ...s, expectedFields: {} };
   const html = (href: string) =>
@@ -115,7 +114,7 @@ test("ordinary LinkedIn post requires the canonical profile; matching display na
   await page.setContent(html("https://de.linkedin.com/in/test-owner/?trk=public_post_feed-actor-name"));
   await verifyPage(page, ordinary, a);
   await page.setContent(html("https://www.linkedin.com/in/impostor/"));
-  await expect(verifyPage(page, ordinary, a)).rejects.toThrow(
+  await expect(verifyStaticPage(page, ordinary, a)).rejects.toThrow(
     "Platform post must belong to the configured test account",
   );
 });

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { verifyPage } from "../src/verification/browser.js";
+import { verifyPage, verifyStaticPage } from "../src/verification/browser.js";
 import { materialize, catalog } from "../src/catalog.js";
 import { account } from "./helpers.js";
 import { readFile } from "node:fs/promises";
@@ -38,27 +38,30 @@ test("verifies real browser DOM, exact author, text, media order, privacy, and f
   await verifyPage(page, s, a);
 });
 test("wrong music or privacy cannot pass by merely showing a post", async ({ page }) => {
-  test.setTimeout(45_000);
   await page.setContent(document({ music: "true" }));
-  await expect(verifyPage(page, s, a)).rejects.toThrow();
+  await expect(verifyStaticPage(page, s, a)).rejects.toThrow("Platform field autoAddMusic must match");
   await page.setContent(document({ privacy: "SELF_ONLY" }));
-  await expect(verifyPage(page, s, a)).rejects.toThrow();
+  await expect(verifyStaticPage(page, s, a)).rejects.toThrow("Platform field privacyLevel must match");
 });
 test("wrong carousel order fails", async ({ page }) => {
   await page.setContent(document({ reverse: true }));
-  await expect(verifyPage(page, s, a)).rejects.toThrow("wrong fixture/color");
+  await expect(verifyStaticPage(page, s, a)).rejects.toThrow("wrong fixture/color");
 });
 test("a login page with the requested text is not a post", async ({ page }) => {
   await page.setContent(`<main>Sign in ${s.expectedText} testuser</main>`);
-  await expect(verifyPage(page, s, a)).rejects.toThrow();
+  await expect(verifyStaticPage(page, s, a)).rejects.toThrow("Exactly one platform post must be identified");
 });
 test("similar usernames cannot satisfy exact account verification", async ({ page }) => {
   await page.setContent(document({ author: "nottestuser" }));
-  await expect(verifyPage(page, s, a)).rejects.toThrow();
+  await expect(verifyStaticPage(page, s, a)).rejects.toThrow(
+    "Platform post must belong to the configured test account",
+  );
 });
 test("a nonempty caption fails an explicitly empty-caption scenario", async ({ page }) => {
   await page.setContent(document());
-  await expect(verifyPage(page, { ...s, expectedText: "" }, a)).rejects.toThrow();
+  await expect(verifyStaticPage(page, { ...s, expectedText: "" }, a)).rejects.toThrow(
+    "Platform caption must match the requested content",
+  );
 });
 
 const telegramAccount = account({
@@ -95,7 +98,7 @@ for (const id of ["album-photos", "album-videos", "album-mixed", "album-mixed-no
     await page.setContent(await albumDocument(scenario.media, scenario.expectedText));
     await verifyPage(page, scenario, telegramAccount);
   });
-for (const fault of ["truncated", "mixed-order", "duplicate-caption", "second-video-broken"])
+for (const fault of ["truncated", "mixed-order", "duplicate-caption", "second-video-broken"] as const)
   test(`Telegram album verification catches ${fault}`, async ({ page }) => {
     const scenario = materialize(
       catalog.find((c) => c.id === `telegram.album-${fault === "second-video-broken" ? "videos" : "mixed"}`)!,
@@ -124,7 +127,12 @@ for (const fault of ["truncated", "mixed-order", "duplicate-caption", "second-vi
           (n as HTMLVideoElement).removeAttribute("src");
           (n as HTMLVideoElement).load();
         });
-      test.setTimeout(45_000);
     }
-    await expect(verifyPage(page, scenario, telegramAccount)).rejects.toThrow();
+    const reason = {
+      truncated: "Every Telegram album attachment must be present",
+      "mixed-order": "Album item 2 must be video",
+      "duplicate-caption": "Album caption must appear exactly once",
+      "second-video-broken": "Video must be processed and playable (item 2)",
+    };
+    await expect(verifyStaticPage(page, scenario, telegramAccount)).rejects.toThrow(reason[fault]);
   });

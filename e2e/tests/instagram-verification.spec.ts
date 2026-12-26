@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { account } from "./helpers.js";
 import { catalog, materialize } from "../src/catalog.js";
-import { verifyPage } from "../src/verification/browser.js";
+import { verifyPage, verifyStaticPage } from "../src/verification/browser.js";
 
 const a = account({ observer: { profileUrl: "https://www.instagram.com/testuser/", open: [], fields: {} } });
 const s = materialize(
@@ -44,7 +44,10 @@ for (const kind of [
         };
         document.body.append(dialog);
       });
-    if (kind === "reversed" || kind === "extra-slide") await expect(verifyPage(page, s, a)).rejects.toThrow();
+    if (kind === "reversed" || kind === "extra-slide")
+      await expect(verifyStaticPage(page, s, a)).rejects.toThrow(
+        kind === "reversed" ? "wrong fixture/color" : "Image count must match the requested post",
+      );
     else
       await verifyPage(
         page,

@@ -16,6 +16,17 @@ Completing a request cancels billing, revokes any Sign in with Apple authorizati
 
 ## Development
 
+For repeat checks while editing the scheduler, run
+`yarn workspace @simple-post/scheduler check:cached` from the repository root.
+TypeScript and Prettier still check the project. ESLint reuses results for
+unchanged file contents in this checkout after the first run. For lint alone,
+use `yarn workspace @simple-post/scheduler lint:cached`.
+
+Run the regular `yarn workspace @simple-post/scheduler check` before submitting
+and after changing imports, dependencies, plugins or configuration. A cached
+file can depend on a change in another file. To reset the lint cache, remove
+`scheduler/node_modules/.cache/eslint/scheduler`.
+
 From the repository root (Node.js 20.9+ and Yarn 4.9.2):
 
 ```bash

@@ -1,8 +1,8 @@
-import { replyToSocialComment, searchSocialPosts } from "@simple-post/sdk";
+import { lookupThreads, replyToSocialComment, searchSocialPosts } from "@simple-post/sdk";
 
 import { prisma } from "@/lib/prisma";
 import { refreshedAccount } from "@/lib/social/activity";
-import { monitors, refreshMonitors } from "@/lib/social/monitors";
+import { monitors, readThreads, refreshMonitors } from "@/lib/social/monitors";
 jest.mock("@/lib/billing/subscriptions", () => ({ assertActiveSubscription: jest.fn() }));
 jest.mock("@/lib/feature-platforms", () => ({
   platformGrantWhere: () => [],
@@ -19,6 +19,7 @@ jest.mock("@/lib/social/activity", () => ({
   socialAccount: jest.fn(),
 }));
 jest.mock("@simple-post/sdk", () => ({
+  lookupThreads: jest.fn(),
   searchSocialPosts: jest.fn(),
   replyToSocialComment: jest.fn(),
   socialSearchQuery: (_: string, q: string) => q,
@@ -128,4 +129,23 @@ it("releases a definitive rejection but keeps a lost receipt locked", async () =
 it("does not undo dismissal on seen", async () => {
   await monitors(scope, { accountId, id: "row", action: "seen" });
   expect(prisma.socialDiscovery.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { seen: true } }));
+});
+
+it("requires a scoped Threads account and fresh consent before public lookups", async () => {
+  const input = { accountId, action: "profile" as const, username: "threads" };
+  useAccount("x");
+  await expect(readThreads(scope, input)).rejects.toThrow("unavailable");
+  expect(refreshedAccount).not.toHaveBeenCalled();
+  useAccount("threads");
+  await expect(readThreads(scope, input)).rejects.toThrow("Reconnect");
+  expect(lookupThreads).not.toHaveBeenCalled();
+  jest.mocked(refreshedAccount).mockResolvedValue({
+    platform: "threads",
+    accessToken: "fixture",
+    scope: "threads_basic,threads_profile_discovery",
+  } as never);
+  jest.mocked(lookupThreads).mockResolvedValue({ found: false, after: null });
+  await readThreads(scope, input);
+  expect(lookupThreads).toHaveBeenCalledWith("fixture", input);
+  expect(replyToSocialComment).not.toHaveBeenCalled();
 });

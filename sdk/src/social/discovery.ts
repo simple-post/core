@@ -181,3 +181,91 @@ export async function searchSocialPosts(
     }
   }
 }
+
+const threadsHandle = z.string().regex(/^[a-zA-Z0-9._]{1,30}$/u);
+const publicProfile = z.object({
+  username: threadsHandle,
+  name: text,
+  biography: text,
+  profile_picture_url: text,
+  is_verified: z.boolean().optional(),
+  follower_count: z.number().optional(),
+});
+const publicPosts = z.object({
+  data: z.array(
+    z.object({
+      id: z.string().regex(/^[1-9]\d*$/u),
+      username: threadsHandle,
+      permalink: z.string(),
+      text,
+      timestamp: text,
+    }),
+  ),
+  paging: z
+    .object({
+      next: z.string().optional(),
+      cursors: z.object({ after: z.string().optional() }).optional(),
+    })
+    .optional(),
+});
+
+// A shortcode identifies a link, but is not a Graph media ID. Only return IDs supplied by Meta.
+function threadsLink(value: string) {
+  const match =
+    /^https:\/\/(?:www\.)?threads\.(?:net|com)\/(?:@([a-z0-9._]{1,30})\/post|t)\/([a-z0-9_-]{1,64})\/?(?:[?#].*)?$/iu.exec(
+      value,
+    );
+  if (!match) return;
+  return { username: match[1]?.toLowerCase(), code: match[2] };
+}
+
+export type ThreadsLookup = {
+  action: "profile" | "posts" | "resolve";
+  username?: string;
+  permalink?: string;
+  after?: string;
+};
+
+export async function lookupThreads(token: string, input: ThreadsLookup) {
+  const link = input.action === "resolve" ? threadsLink(input.permalink ?? "") : undefined;
+  if (input.action === "resolve" && !link) throw new DiscoveryError("Use a Threads post permalink.");
+  const handle = input.username?.replace(/^@/u, "").toLowerCase();
+  const username = link?.username ?? handle;
+  if (!username || !threadsHandle.safeParse(username).success || (handle && handle !== username))
+    throw new DiscoveryError("Supply the exact Threads username. For a short link, include its author.");
+  const base = "https://graph.threads.com/v1.0/";
+  if (input.action === "profile") {
+    const profile = publicProfile.parse(await get(base + "profile_lookup", { username }, token));
+    if (profile.username.toLowerCase() !== username) throw new DiscoveryError("Unexpected Threads profile.");
+    return { profile };
+  }
+
+  let after = input.after;
+  // Bound the cost of resolving old posts. Never follow provider-supplied paging URLs containing tokens.
+  for (let page = 0; ; page++) {
+    const result = publicPosts.parse(
+      await get(
+        base + "profile_posts",
+        {
+          username,
+          fields: "id,username,permalink,text,timestamp",
+          limit: "25",
+          ...(after ? { after } : {}),
+        },
+        token,
+      ),
+    );
+    const posts = result.data.map(({ id, ...post }) => ({ ...post, postId: id }));
+    const cursor = result.paging?.cursors?.after;
+    const next = result.paging?.next && cursor && cursor !== after ? cursor : null;
+    if (!link) return { posts, after: next };
+    const found = posts.find((post) => {
+      if (post.username.toLowerCase() !== username) return false;
+      const candidate = threadsLink(post.permalink);
+      return candidate?.code === link.code && (!candidate.username || candidate.username === username);
+    });
+    if (found) return { found: true, ...found };
+    if (!next || page >= 2) return { found: false, after: next };
+    after = next;
+  }
+}

@@ -192,6 +192,7 @@ const TOOL_RULES: Record<string, Rule> = {
   reply_to_inbox_item: rule([W], "personal", "not_found"),
   like_inbox_item: rule([W], "personal", "not_found"),
   // Social monitors (ENGAGEMENT_ADVANCED)
+  lookup_threads: rule([R], "personal", "not_found"),
   list_social_monitors: rule([R], "personal", "ok"),
   manage_social_monitor: rule([W], "personal", "ok"),
   // Posts and accounts
@@ -395,6 +396,7 @@ function argsFor(tool: string, f: Fixture): Record<string, unknown> {
     refresh_inbox: { platforms: ["bluesky"] },
     reply_to_inbox_item: { itemId: FAKE, body: "x", idempotencyKey: key },
     like_inbox_item: { itemId: FAKE },
+    lookup_threads: { accountId: FAKE, action: "profile", username: "threads" },
     list_social_monitors: {},
     manage_social_monitor: { action: "list" },
     list_accounts: {},

@@ -322,5 +322,6 @@ it.each([true, false])("adds the Threads search permission only with advanced en
     params: Promise.resolve({ platform: "threads" }),
   });
   const scope = new URL(response.headers.get("location")!).searchParams.get("scope")!;
+  expect(scope.split(",").includes("threads_profile_discovery")).toBe(engaged);
   expect(scope.split(",").includes("threads_keyword_search")).toBe(engaged);
 });

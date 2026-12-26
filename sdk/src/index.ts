@@ -534,6 +534,8 @@ export {
 export type * from "./types/social";
 
 export {
+  lookupThreads,
+  type ThreadsLookup,
   searchSocialPosts,
   queryFor as socialSearchQuery,
   DiscoveryError,

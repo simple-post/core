@@ -6,6 +6,7 @@ import {
   searchSocialPosts as discover,
   socialSearchQuery,
   DiscoveryError,
+  lookupThreads,
 } from "@simple-post/sdk";
 import { z } from "zod";
 
@@ -66,6 +67,30 @@ async function allowedAccounts({ userId, workspaceId, actorId, external }: Scope
     select: { id: true, username: true, platform: true, displayName: true },
   });
 }
+export const threadsLookupSchema = z.object({
+  accountId: z.string().min(1).max(128),
+  action: z.enum(["profile", "posts", "resolve"]),
+  username: z.string().trim().max(31).optional(),
+  permalink: z.string().trim().max(2048).optional(),
+  after: z.string().min(1).max(2048).optional(),
+});
+
+export async function readThreads(scope: Scope, input: z.infer<typeof threadsLookupSchema>) {
+  const accounts = await allowedAccounts(scope);
+  const selected = accounts.find((a) => a.id === input.accountId && a.platform === "threads");
+  if (!selected) throw missing();
+  await assertActiveSubscription(scope.userId, { action: "threads_lookup" });
+  const account = await refreshedAccount(scope.userId, selected.id, scope.workspaceId);
+  if (account.platform !== "threads") throw missing();
+  if (!account.scope?.split(/[\s,]+/u).includes("threads_profile_discovery"))
+    throw new BadRequestError("Reconnect Threads and approve profile discovery.");
+  return lookupThreads(account.accessToken, input).catch((error) => {
+    throw new BadRequestError(
+      error instanceof DiscoveryError ? error.message : "Could not read the public Threads profile or posts.",
+    );
+  });
+}
+
 async function reserve(account: ConnectedAccount, q: string) {
   const ig = account.platform === "instagram";
   const bucket = createHash("sha256")

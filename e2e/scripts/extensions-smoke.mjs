@@ -607,7 +607,9 @@ try {
   await page.goto(`${base}/?youtube-post`);
   const videoPosts = page.frameLocator("iframe");
   await videoPosts.getByRole("button", { name: "Edit", exact: true }).first().click();
-  await expect.poll(() => page.evaluate(() => window.links.at(-1)?.url)).toBe("https://app.simplepost.social/posts/video/edit");
+  await expect
+    .poll(() => page.evaluate(() => window.links.at(-1)?.url))
+    .toBe("https://app.simplepost.social/posts/video/edit");
   assert.equal(
     await page.evaluate(() => window.calls.some(({ name }) => name === "start_post_editor_session")),
     false,

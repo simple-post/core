@@ -5,6 +5,8 @@ const workspaceRoot = fileURLToPath(new URL("../", import.meta.url));
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  poweredByHeader: false,
+
   // Allow native/server packages to load outside the bundle.
   serverExternalPackages: ["sharp", "@prisma/instrumentation", "pdfjs-dist"],
 
@@ -40,6 +42,21 @@ const nextConfig = {
       throw error;
     });
     return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "app[.]simplepost[.]social" }],
+        headers: [{ key: "Strict-Transport-Security", value: "max-age=31536000" }],
+      },
+      // Consent and shared approval pages are top-level destinations. Keep
+      // API file policies and the embedded MCP runtime and assets independent.
+      {
+        source: "/((?!(?:api|_next|mcp|mcp-ui|mcp-widgets|[.]well-known)(?:/|$)).*)",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
+      },
       {
         source: "/mcp-widgets/:path*",
         headers: [

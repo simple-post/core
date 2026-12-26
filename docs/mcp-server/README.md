@@ -2,6 +2,8 @@
 
 Google requires SimplePost to keep YouTube in the signed-in web app. The MCP server, hosted API, CLI and external AI connectors cannot prepare, schedule or publish YouTube videos or access YouTube data. For a mixed request, MCP skips YouTube and continues with the other destinations. Add YouTube yourself before the post goes live. [Add YouTube to a scheduled post](https://docs.simplepost.social/youtube-web-app).
 
+Posts that include YouTube are still shown, with the text, media, time and status saved in SimplePost. YouTube links, errors and analytics are available only in the web app.
+
 The Scheduler hosts the remote MCP endpoint and keeps connected social credentials on the server. The canonical [MCP guide](https://docs.simplepost.social/mcp) covers client installation, OAuth, tools, drafts, scheduling, media, and interactive previews.
 
 ## Client setup

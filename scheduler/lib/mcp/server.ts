@@ -104,7 +104,7 @@ import { getTikTokCreatorInfo, getTikTokCreatorInfoSchema, getTikTokCreatorInfoO
 import { createValidatePostOutputSchema, createValidatePostSchema, validatePost } from "./tools/validation";
 import { registerWorkspaceTools } from "./tools/workspaces";
 import { POST_PREVIEW_WIDGET_URI, registerMcpUiResources, SCHEDULE_WIDGET_URI } from "./ui/resources";
-import { youtubeMcpNotice } from "./youtube-access";
+import { youtubeMcpNotice, youtubeWebAppLink } from "./youtube-access";
 import { youtubeAnalyticsToolGuidance } from "./youtube-analytics";
 
 import type { ReplyVerificationResult } from "@simple-post/sdk";
@@ -163,7 +163,8 @@ export const BIGBANG_SCHEDULING_INSTRUCTIONS = `# Advanced scheduling
 const BIGBANG_POST_TOOL_GUIDANCE =
   ' Advanced scheduling: postingMode "next_slot" schedules each account into its next free posting slot (per-account times keep ONE post id), accountSchedules sets explicit per-account times, and categoryId assigns a post category. The result lists each account\'s time and the category.';
 
-const YOUTUBE_SCHEDULE_GUIDANCE = " Posts that include YouTube can be opened and changed only in the web app.";
+const YOUTUBE_POST_GUIDANCE =
+  " Posts that include YouTube are shown like any other. Only the web app can change them or show YouTube results.";
 
 const BIGBANG_SCHEDULE_GUIDANCE =
   " Pass categoryId (a category ID, or \"none\") to filter by category. A post with different times per account appears once per distinct time, listing only that time's platforms with the same post ID. Open slots are labelled with their platform when they belong to one account; with categoryId they are that category's effective slots.";
@@ -933,6 +934,7 @@ function formatManagedPostDetails(
     post.recovery
       ? `${post.recovery.title}: ${post.recovery.message}${post.recovery.automaticRetry ? " " + serverT("No action is needed for this scheduled attempt.") : " " + serverT("Offer to reschedule this original post for tomorrow or a chosen time; get approval for exact times and timezone.")}`
       : "",
+    post.accounts.some((account) => account.platform === "youtube") ? youtubeWebAppLink(post.id) : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -1464,7 +1466,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "inspect_posts",
     {
       title: mcpText("mcpInspectPosts"),
-      description: `Use this to list or inspect the authenticated user's SimplePost records that are drafts, scheduled, posted, or failed. It supports status filtering, pagination, and exact postId lookup, and returns IDs needed to quote, update, or discard a post. It only reads SimplePost data and does not render UI. It has no text-search parameter.${context.postAnalyticsEnabled ? " Posted posts may include cached engagement totals for supported platforms; use get_post_analytics, get_analytics_summary or list_post_analytics for details." : ""} It cannot read comment text or social inbox messages.${context.bigBangEnabled ? ' Pass categoryId (an ID, or "none") to filter by category; results include categories and per-account times.' : ""} ${youtubeAnalyticsToolGuidance}`,
+      description: `Use this to list or inspect the authenticated user's SimplePost records that are drafts, scheduled, posted, or failed. It supports status filtering, pagination, and exact postId lookup, and returns IDs needed to quote, update, or discard a post. It only reads SimplePost data and does not render UI. It has no text-search parameter.${context.postAnalyticsEnabled ? " Posted posts may include cached engagement totals for supported platforms; use get_post_analytics, get_analytics_summary or list_post_analytics for details." : ""} It cannot read comment text or social inbox messages.${context.bigBangEnabled ? ' Pass categoryId (an ID, or "none") to filter by category; results include categories and per-account times.' : ""}${YOUTUBE_POST_GUIDANCE} ${youtubeAnalyticsToolGuidance}`,
       inputSchema: postToolSchema(inspectPostsSchema, context),
       outputSchema: context.bigBangEnabled ? bigBangInspectPostsOutputSchema : createInspectPostsOutputSchema(false),
       annotations: MCP_TOOL_ANNOTATIONS.inspect_posts,
@@ -1513,7 +1515,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "get_schedule",
     {
       title: mcpText("mcpGetSchedule"),
-      description: `Use this when the user wants a text or structured-data view of a day, week, or month of SimplePost posting slots and activity. It includes scheduled, pending, published, failed, and past posts without rendering UI. Omit workspaceId for Personal and its recurring slots. To schedule a Personal post, use create_post with postingMode "schedule". Workspace permissions apply only to team workflows. Pass an exact workspaceId for a team calendar with planned posts and workflow states. Use for questions like "What social posts are scheduled next week?", not meeting calendars, reminders, or engagement analytics.${YOUTUBE_SCHEDULE_GUIDANCE}${context.bigBangEnabled ? BIGBANG_SCHEDULE_GUIDANCE : ""}`,
+      description: `Use this when the user wants a text or structured-data view of a day, week, or month of SimplePost posting slots and activity. It includes scheduled, pending, published, failed, and past posts without rendering UI. Omit workspaceId for Personal and its recurring slots. To schedule a Personal post, use create_post with postingMode "schedule". Workspace permissions apply only to team workflows. Pass an exact workspaceId for a team calendar with planned posts and workflow states. Use for questions like "What social posts are scheduled next week?", not meeting calendars, reminders, or engagement analytics.${YOUTUBE_POST_GUIDANCE}${context.bigBangEnabled ? BIGBANG_SCHEDULE_GUIDANCE : ""}`,
       inputSchema: postToolSchema(showScheduleSchema, context, showScheduleSchema.omit({ categoryId: true })),
       outputSchema: showScheduleOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.get_schedule,
@@ -1669,7 +1671,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "show_schedule",
     {
       title: mcpText("mcpShowSchedule"),
-      description: `Use this when the user asks to show or open a day, week, or month SimplePost schedule. It renders an interactive calendar with a workspace picker when available. Pass workspaceId to open a team calendar directly. To schedule a Personal post, use create_post with postingMode "schedule". Workspace permissions apply only to team workflows. It also returns a text fallback. Use get_schedule for the same period as data without UI.${YOUTUBE_SCHEDULE_GUIDANCE}${context.bigBangEnabled ? BIGBANG_SCHEDULE_GUIDANCE : ""}`,
+      description: `Use this when the user asks to show or open a day, week, or month SimplePost schedule. It renders an interactive calendar with a workspace picker when available. Pass workspaceId to open a team calendar directly. To schedule a Personal post, use create_post with postingMode "schedule". Workspace permissions apply only to team workflows. It also returns a text fallback. Use get_schedule for the same period as data without UI.${YOUTUBE_POST_GUIDANCE}${context.bigBangEnabled ? BIGBANG_SCHEDULE_GUIDANCE : ""}`,
       inputSchema: postToolSchema(showScheduleSchema, context, showScheduleSchema.omit({ categoryId: true })),
       outputSchema: showScheduleOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.show_schedule,

@@ -4,7 +4,7 @@ import { resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
 import { prisma } from "@/lib/prisma";
 import { calendarMarkerSelect } from "@/lib/threads-schedule-markers";
 import { NotFoundError } from "@/lib/utils/errors";
-import { youtubeTeamPost } from "@/lib/youtube/api-access";
+import { YOUTUBE_RESULT_MESSAGE, youtubeTeamPost } from "@/lib/youtube/api-access";
 
 export async function scheduleWorkspaceChoices(context: McpToolAuthContext) {
   if (!context.teamWorkspacesEnabled || !hasMcpScope(context.scope, "posts:read")) return undefined;
@@ -99,6 +99,7 @@ export async function loadTeamCalendar(context: McpToolAuthContext, id: string, 
         else if (deliveries.every((item) => item.status === "published")) status = "published";
         else status = deliveries.some((item) => item.status === "pending") ? "pending" : "scheduled";
       }
+      const failure = deliveries.find((item) => item.errorMessage)?.errorMessage ?? null;
       return [
         {
           id: post.id,
@@ -108,7 +109,7 @@ export async function loadTeamCalendar(context: McpToolAuthContext, id: string, 
           platforms,
           workflowState: post.state.name,
           webOnly: youtubeIds.has(post.id),
-          errorMessage: deliveries.find((item) => item.errorMessage)?.errorMessage ?? null,
+          errorMessage: failure && youtubeIds.has(post.id) ? YOUTUBE_RESULT_MESSAGE : failure,
         },
       ];
     }),

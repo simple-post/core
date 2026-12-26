@@ -1,6 +1,5 @@
 jest.mock("@/lib/youtube/api-access", () => ({
   ...jest.requireActual("@/lib/youtube/api-access"),
-  externalPostListFilter: jest.fn(async () => ({})),
   assertSupportedAccounts: jest.fn(),
   assertSupportedPost: jest.fn(),
 }));
@@ -126,7 +125,7 @@ beforeEach(() => {
     })),
   } as never);
   (prisma.connectedAccount.findMany as jest.Mock).mockImplementation(async ({ where }) =>
-    ACCOUNTS.filter((account) => where.id.in.includes(account.id)),
+    ACCOUNTS.filter((account) => where.id?.in.includes(account.id)),
   );
   savePost.mockImplementation(async (post) => ({
     ...post,

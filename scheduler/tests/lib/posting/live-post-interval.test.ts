@@ -15,6 +15,12 @@ it("polls a post that is being sent until it has a result", () => {
   for (const status of ["published", "failed", "draft"]) expect(livePostInterval(post(status, -1), now)).toBe(false);
 });
 
+it("only polls failed post details while waiting for reconciliation", () => {
+  const failed = post("failed");
+  expect(livePostInterval({ ...failed, needsReconciliation: true }, now)).toBe(30_000);
+  expect(livePostInterval({ ...failed, needsReconciliation: false }, now)).toBe(false);
+});
+
 it("wakes up when a scheduled post becomes due, then polls for a limited time", () => {
   expect(livePostInterval(post("scheduled", 10), now)).toBe(600_000);
   expect(livePostInterval(post("scheduled", -1), now)).toBe(5000);

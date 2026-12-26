@@ -40,11 +40,12 @@ import { getAccountDisplayName, getPlatformById } from "@/lib/config";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { tagPostContent } from "@/lib/link-utm/apply";
 import { logClientError } from "@/lib/logger/client";
-import { isInstagramPhoto } from "@/lib/posting/progress-client";
+import { isInstagramPhoto, isUncertainPostingResult } from "@/lib/posting/progress-client";
 import { publishedDestinations } from "@/lib/posting/published-destinations";
 import { disconnectedPublications } from "@/lib/posting/published-links";
 import { platformsMissingQuoteSource } from "@/lib/quote/targets";
 import { webAccountOptions } from "@/lib/scheduling/web-options";
+import { cn } from "@/lib/utils";
 import { validatePostForResolvedAccounts } from "@/lib/validation/post-validation";
 import type { ConnectedAccount } from "@/types";
 
@@ -186,6 +187,8 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
   const isDraft = post.status === "draft";
   const isScheduled = post.status === "scheduled";
   const isFailed = post.status === "failed";
+  const needsReconciliation = isFailed && post.needsReconciliation;
+  const failedLabel = needsReconciliation ? copy("Check status") : copy("Failed");
   const isPublished = post.status === "published";
   const isPublishing = post.status === "pending";
   const results = Object.values(post.accountResults ?? {});
@@ -229,7 +232,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                     : isScheduled
                       ? copy("Scheduled")
                       : isFailed
-                        ? copy("Failed")
+                        ? failedLabel
                         : isPublishing
                           ? copy("Publishing")
                           : processingFailed
@@ -307,7 +310,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                     {copy("Move to draft")}
                   </Button>
                 )}
-                {!post.workspaceReviewId && (isScheduled || isDraft || isFailed) && (
+                {!post.workspaceReviewId && !needsReconciliation && (isScheduled || isDraft || isFailed) && (
                   <Button asChild variant={isFailed ? "default" : "outline"} size="sm">
                     <Link href={`/posts/${id}/edit`}>
                       <Edit className="h-4 w-4" />
@@ -368,18 +371,30 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
               </Link>
             ) : null}
 
-            <TikTokRecoveryNotice posts={[post]} />
+            {!needsReconciliation && <TikTokRecoveryNotice posts={[post]} />}
             {/* Error Message for Failed Posts */}
             {isFailed && (post.errorMessage || post.errorDetails) && (
-              <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4">
+              <div
+                className={cn(
+                  "rounded-2xl border p-4",
+                  needsReconciliation
+                    ? "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                    : "border-destructive/30 bg-destructive/10 text-destructive",
+                )}>
                 <div className="flex items-start gap-3">
-                  <AlertCircle className="h-5 w-5 text-destructive flex-shrink-0 mt-0.5" />
+                  <AlertCircle className="h-5 w-5 flex-shrink-0 mt-0.5" />
                   <div className="space-y-2 flex-1 min-w-0">
-                    <p className="text-sm font-medium text-destructive">{copy("Post failed")}</p>
-                    <HelpLink path="/troubleshooting#failed-or-partially-published-posts">
-                      {copy("Fix and retry this post safely")}{" "}
-                    </HelpLink>
-                    {post.errorMessage && <p className="text-sm text-muted-foreground">{post.errorMessage}</p>}
+                    <p className="text-sm font-medium">
+                      {needsReconciliation ? copy("Check status") : copy("Post failed")}
+                    </p>
+                    {!needsReconciliation && (
+                      <HelpLink path="/troubleshooting#failed-or-partially-published-posts">
+                        {copy("Fix and retry this post safely")}{" "}
+                      </HelpLink>
+                    )}
+                    {post.errorMessage && !failedPlatforms.some((fp) => fp.message === post.errorMessage) && (
+                      <p className="text-sm text-muted-foreground">{post.errorMessage}</p>
+                    )}
                     {failedPlatforms.length > 0 && (
                       <ul className="space-y-1.5 text-sm">
                         {failedPlatforms.map((fp, i) => {
@@ -397,16 +412,18 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                         })}
                       </ul>
                     )}
-                    <PublishFailedReport
-                      postId={post.id}
-                      errorCode={
-                        failedPlatforms.find((failure) => failure.error)?.error ??
-                        (post.errorDetails?.code as string | undefined) ??
-                        "PUBLISH_FAILED"
-                      }
-                      platform={failedPlatforms[0]?.platform?.toLowerCase()}
-                    />
-                    {!readOnly && (
+                    {!needsReconciliation && (
+                      <PublishFailedReport
+                        postId={post.id}
+                        errorCode={
+                          failedPlatforms.find((failure) => failure.error)?.error ??
+                          (post.errorDetails?.code as string | undefined) ??
+                          "PUBLISH_FAILED"
+                        }
+                        platform={failedPlatforms[0]?.platform?.toLowerCase()}
+                      />
+                    )}
+                    {!readOnly && !needsReconciliation && (
                       <div className="flex flex-wrap gap-2">
                         {postAccounts
                           .filter(
@@ -620,7 +637,11 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                               <li key={result.placement}>
                                 {result.placement === "story" ? copy("Story") : regularLabel}
                                 {" · "}
-                                {result.success ? copy("Posted") : copy("Failed")}
+                                {result.success
+                                  ? copy("Posted")
+                                  : needsReconciliation && isUncertainPostingResult(result)
+                                    ? copy("Check status")
+                                    : copy("Failed")}
                               </li>
                             ))}
                           </ul>

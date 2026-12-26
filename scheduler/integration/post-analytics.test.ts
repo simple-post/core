@@ -511,6 +511,8 @@ describe("post analytics", () => {
       minimum: 7,
     });
     expect(filtered.previous?.publications).toBe(0);
+    expect(filtered.coverage.publications).toBe(0); // No activity in the current window.
+    expect(activity.coverage.publications).toBe(1);
     const published = await getAnalyticsSummary(userId, { period: "last_24h" });
     expect(published.totals.posts).toBe(0);
   });

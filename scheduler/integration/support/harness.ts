@@ -117,6 +117,7 @@ export async function removeUsers(ids: string[]) {
 // ---------------------------------------------------------------------------
 
 export type ToolResult = {
+  _meta?: Record<string, unknown>;
   isError?: boolean;
   structuredContent?: Record<string, unknown>;
   content?: { type: string; text?: string }[];

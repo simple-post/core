@@ -936,16 +936,20 @@ export async function getAnalyticsSummary(userId: string, filters: SummaryFilter
   // Best times (by local publish weekday/hour; always lifetime values of posts published in the period)
   const bestTimes = bestPublishingTimes(timed, lifetime, timeZone);
 
+  // Coverage ignores metric thresholds. In activity mode, exclude historical
+  // posts without observations, while retaining newly published unread posts.
+  const coverageRows =
+    mode === "published" ? candidates : candidates.filter((row) => row.publishedAt >= start || values.has(row.id));
   // Coverage + notices
-  const pending = candidates.filter((row) => row.status === "pending").length;
-  const unavailable = candidates.filter((row) => !["ok", "pending"].includes(row.status) && !hasData(row)).length;
-  const fetchedTimes = candidates.map((row) => row.fetchedAt?.getTime() ?? 0).filter(Boolean);
+  const pending = coverageRows.filter((row) => row.status === "pending").length;
+  const unavailable = coverageRows.filter((row) => !["ok", "pending"].includes(row.status) && !hasData(row)).length;
+  const fetchedTimes = coverageRows.map((row) => row.fetchedAt?.getTime() ?? 0).filter(Boolean);
   const coverage = {
-    publications: candidates.length,
-    withData: candidates.filter((row) => hasData(row)).length,
+    publications: coverageRows.length,
+    withData: coverageRows.filter((row) => hasData(row)).length,
     pending,
     unavailable,
-    stale: candidates.filter((row) => row.status !== "unsupported" && isStale(row, row.account, now)).length,
+    stale: coverageRows.filter((row) => row.status !== "unsupported" && isStale(row, row.account, now)).length,
     lastUpdatedAt: fetchedTimes.length > 0 ? new Date(Math.max(...fetchedTimes)).toISOString() : null,
   };
 
@@ -954,7 +958,7 @@ export async function getAnalyticsSummary(userId: string, filters: SummaryFilter
     if (filters.accountIds?.length && !filters.accountIds.includes(account.accountId)) continue;
     if (filters.platforms?.length && !filters.platforms.map((p) => mapPlatformName(p)).includes(account.platform))
       continue;
-    const failing = candidates.find(
+    const failing = coverageRows.find(
       (row) => row.accountId === account.accountId && ["missing_permission", "credentials_error"].includes(row.status),
     );
     const { message: detail, reconnectRecommended } = analyticsNotice(account, failing);

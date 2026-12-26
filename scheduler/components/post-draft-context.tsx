@@ -9,6 +9,7 @@ import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { LinkUtmDraft } from "@/lib/link-utm/schema";
 import { linkUtmDraftFromStored } from "@/lib/link-utm/schema";
 import { previewId } from "@/lib/preview/recovery";
+import { publishingAccountOptions, restoreReelPreferences } from "@/lib/scheduling/web-options";
 import type { AccountOptionsMap, MediaFile, PostingMode, ThreadSegment } from "@/types";
 
 export interface DraftAccountOverride {
@@ -523,19 +524,7 @@ export function PostDraftProvider({
     (value: AccountOptionsMap) => {
       // A Story has no feed setting. Keep the hidden preference in the local
       // draft across edits, including the switch back to a Reel.
-      const next = { ...value };
-      for (const [id, options] of Object.entries(value)) {
-        const previous = draftRef.current.accountOptions[id];
-        if (
-          options &&
-          previous?.placement === "story" &&
-          previous.shareToFeed !== undefined &&
-          options.shareToFeed === undefined
-        ) {
-          next[id] = { ...options, shareToFeed: previous.shareToFeed };
-        }
-      }
-      updateDraft({ accountOptions: next });
+      updateDraft({ accountOptions: restoreReelPreferences(draftRef.current.accountOptions, value) });
     },
     [updateDraft],
   );
@@ -837,16 +826,7 @@ export function PostDraftProvider({
     [setDraftState, persistDraft],
   );
   // Expose only applicable options to validation, previews and submissions.
-  const publishingOptions = useMemo(() => {
-    const next = { ...accountOptions };
-    for (const [id, options] of Object.entries(accountOptions)) {
-      if (options?.placement === "story" && options.shareToFeed !== undefined) {
-        const { shareToFeed: _hidden, ...story } = options;
-        next[id] = story;
-      }
-    }
-    return next;
-  }, [accountOptions]);
+  const publishingOptions = useMemo(() => publishingAccountOptions(accountOptions), [accountOptions]);
   const value = useMemo<PostDraftContextValue>(
     () => ({
       workspaceId,

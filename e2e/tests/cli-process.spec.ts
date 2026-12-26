@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
-import { cliCreate, checkCliIdentity, runCli } from "../src/adapters/cli.js";
+import { cliCreate, checkCliIdentities, runCli } from "../src/adapters/cli.js";
 import { materialize, catalog } from "../src/catalog.js";
 import { platforms, type Platform, type Options } from "../src/types.js";
 import { config, account, serve, json } from "./helpers.js";
@@ -118,7 +118,7 @@ for (const { platform, caseId } of [
           expect(uploads).toBe(0);
           return;
         }
-        await checkCliIdentity(cfg, "cli-app", a, platform);
+        await checkCliIdentities(cfg, [{ iface: "cli-app", account: a, platform }]);
         const result = await cliCreate(cfg, s, a, await mediaFiles(cfg, s.media), "cli-app", dir);
         expect(result.results[0].postId).toBe("12345");
         expect(requests).toHaveLength(1);

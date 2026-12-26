@@ -61,15 +61,19 @@ export async function runCli(
     child.on("close", (code) => finish(failure, code ?? 1));
   });
 }
-export async function checkCliIdentity(config: LiveConfig, iface: Interface, account: Account, platform: string) {
+type Identity = { iface: Interface; account: Account; platform: string };
+
+export async function checkCliIdentities(config: LiveConfig, identities: Identity[]) {
+  if (!identities.length) return;
   if (!config.cliConfigDir) throw new Error("Missing cliConfigDir");
   const raw = JSON.parse(await readFile(path.join(config.cliConfigDir, "config.json"), "utf8"));
-  if (
-    iface === "cli-app" &&
-    (raw.scheduler?.userId !== config.userId || raw.scheduler?.url?.replace(/\/$/, "") !== config.baseUrl)
-  )
-    throw new Error("Dedicated CLI scheduler user or URL does not match the manifest");
-  if (iface === "cli-local") {
+  const expected = identities.map(({ iface, account, platform }) => {
+    if (iface === "cli-app") {
+      if (raw.scheduler?.userId !== config.userId || raw.scheduler?.url?.replace(/\/$/, "") !== config.baseUrl)
+        throw new Error("Dedicated CLI scheduler user or URL does not match the manifest");
+      return { platform, source: "app", target: account.id };
+    }
+    if (iface !== "cli-local" || !account.cliAlias) throw new Error(`Missing CLI alias for ${platform}`);
     const record = raw[platform]?.accounts?.find((x: { alias: string }) => x.alias === account.cliAlias);
     const expectedId =
       account.localPlatformAccountId ??
@@ -77,13 +81,36 @@ export async function checkCliIdentity(config: LiveConfig, iface: Interface, acc
       account.platformAccountId;
     if (!record || record.userId !== expectedId)
       throw new Error(`CLI ${platform} alias identity does not match the manifest`);
+    return { platform, source: "local", target: `${platform}:${account.cliAlias}` };
+  });
+
+  // One snapshot per preflight. Never reuse discovery across runs or accounts
+  // from a different configuration. Older app checkouts lack account --json.
+  if (expected.length > 1) {
+    const result = await runCli(config, ["account", "--json"]);
+    if (result.code === 0) {
+      let rows: unknown;
+      try {
+        rows = JSON.parse(result.stdout);
+      } catch {
+        throw new Error("CLI account discovery returned invalid JSON");
+      }
+      for (const { platform, source, target } of expected) {
+        if (
+          !Array.isArray(rows) ||
+          !rows.some((row) => row?.platform === platform && row.source === source && row.target === target)
+        )
+          throw new Error(`CLI account discovery failed for ${platform}`);
+      }
+      return;
+    }
+    if (!result.stderr.includes("Nonexistent flag: --json")) throw new Error("CLI account discovery failed");
   }
-  const result = await runCli(config, ["account", platform]);
-  if (
-    result.code !== 0 ||
-    !result.stdout.includes(iface === "cli-app" ? account.id : `${platform}:${account.cliAlias}`)
-  )
-    throw new Error(`CLI account discovery failed for ${platform}`);
+  for (const { platform, target } of expected) {
+    const result = await runCli(config, ["account", platform]);
+    if (result.code !== 0 || !result.stdout.includes(target))
+      throw new Error(`CLI account discovery failed for ${platform}`);
+  }
 }
 export function parseCliId(stdout: string): string {
   const ids = [...stdout.replace(/\x1b\[[0-9;]*m/g, "").matchAll(/\(id: ([^)]+)\)/g)].map((x) => x[1]);

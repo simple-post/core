@@ -143,6 +143,8 @@ export interface SocialPost {
   accountSchedules?: AccountSchedule[];
   /** Campaign parameters applied to links in this post. Absent when campaign links are off. */
   utm?: LinkUtm | null;
+  /** Destination platforms, including YouTube. Set only for apps other than the web app. */
+  platforms?: string[];
   /** Cross-account metric totals for published posts (lists only). */
   analytics?: PostAnalyticsBadge | null;
 }

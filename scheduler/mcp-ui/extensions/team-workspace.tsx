@@ -195,6 +195,10 @@ export function WidgetTeamWorkspace({
   }
   const post = view?.kind === "post" ? workspace.posts.find((item) => item.id === view.id) : undefined;
   const canEdit = canCollaborate && workspace.member.role !== "Viewer";
+  // Only the web app may change a post with YouTube.
+  const webOnly = [post, ...(post?.reviews.map((review) => review.snapshot) ?? [])].some((version) =>
+    version?.variants.some((variant) => variant.platform === "youtube"),
+  );
   const run: Run = async (command) => {
     if (!canCollaborate) return false;
     setError("");
@@ -234,7 +238,7 @@ export function WidgetTeamWorkspace({
       />
     );
 
-  const editing = view.kind === "compose" || view.editing;
+  const editing = view.kind === "compose" || (view.editing && !webOnly);
   const webPath =
     view.kind === "compose" ? "/schedule" : `/posts/${encodeURIComponent(view.id)}${editing ? "/edit" : ""}`;
   const webUrl = new URL(workspaceHref(webPath, workspaceId), appOrigin);
@@ -278,7 +282,7 @@ export function WidgetTeamWorkspace({
             workspace={workspace}
             post={post}
             run={run}
-            readOnly={!canCollaborate}
+            readOnly={!canCollaborate || webOnly}
             queue={
               view.kind === "post" &&
               !!view.review &&

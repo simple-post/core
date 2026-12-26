@@ -136,7 +136,7 @@ it("opens the standalone editor without treating existing draft media as the new
       media: photos,
       onMediaChange: change,
       onScheduleVideo: jest.fn(),
-      onCloseStandalone: close,
+      onClose: close,
     }),
   );
   expect(screen.getByRole("dialog", { name: "Photo video" })).toBeTruthy();

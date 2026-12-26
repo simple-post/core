@@ -15,9 +15,10 @@ import { Film } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { cn } from "@/lib/utils";
 import type { MediaFile } from "@/types";
 
-import { BrowserVideoEditor } from "./browser-video-editor";
+import { BrowserVideoEditor, embeddedEditor, focusEditor } from "./browser-video-editor";
 import { uploadViaServer } from "./media-upload";
 import { depthPreview } from "./video-depth-preview";
 import { VideoProgressDialog } from "./video-progress-dialog";
@@ -39,20 +40,28 @@ export function ComposerVideo({
   storeFile,
   onUploadingChange,
   onScheduleVideo,
-  onCloseStandalone,
+  onClose,
+  embedded = false,
 }: {
   media: MediaFile[];
   onMediaChange: (media: MediaFile[]) => void;
   storeFile?: (file: File) => Promise<MediaFile>;
   onUploadingChange?: (busy: boolean) => void;
   onScheduleVideo?: () => void;
-  onCloseStandalone?: () => void;
+  /** Starts with an open editor instead of the button. */
+  onClose?: () => void;
+  /** Fills a mobile app's web view and starts with the photos of its draft. */
+  embedded?: boolean;
 }) {
   const { copy } = useUiCopy();
-  const standalone = !!onCloseStandalone;
-  const [photos, setPhotos] = useState<MediaFile[] | undefined>(() => (standalone ? [] : undefined));
+  const attached = embedded && media.length > 0;
+  const standalone = !!onClose && !attached;
+  const [photos, setPhotos] = useState<MediaFile[] | undefined>(() => {
+    if (attached) return media;
+    return standalone ? [] : undefined;
+  });
   const [project, setProject] = useState<VideoProject | undefined>(() =>
-    standalone ? createProject([], copy("Photo video")) : undefined,
+    onClose ? createProject(attached ? media : [], copy("Photo video")) : undefined,
   );
   const [localAssets, setLocalAssets] = useState<Record<string, EditorAsset>>({});
   const localUrls = useMemo(() => new Set<string>(), []);
@@ -130,7 +139,7 @@ export function ComposerVideo({
 
   function close() {
     setPhotos(undefined);
-    onCloseStandalone?.();
+    onClose?.();
   }
 
   function open() {
@@ -205,7 +214,7 @@ export function ComposerVideo({
   if (!valid && !photos) return null;
   return (
     <>
-      {valid && !standalone && (
+      {valid && !onClose && (
         <Button type="button" variant="outline" size="sm" onClick={open}>
           <Film />
           {copy("Create video")}
@@ -218,7 +227,11 @@ export function ComposerVideo({
         }}>
         <DialogContent
           aria-describedby={undefined}
-          className="flex h-[min(94dvh,960px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(96vw,1560px)]"
+          onOpenAutoFocus={embedded ? focusEditor : undefined}
+          className={cn(
+            "flex h-[min(94dvh,960px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(96vw,1560px)]",
+            embedded && embeddedEditor,
+          )}
           showCloseButton={!phase}>
           <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 pe-11">
             <DialogTitle className="text-sm">{copy("Photo video")}</DialogTitle>

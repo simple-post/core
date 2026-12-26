@@ -9,7 +9,7 @@ import { analyticsPlatforms } from "@/lib/post-analytics/platform-access";
 import { prisma } from "@/lib/prisma";
 import { ConflictError } from "@/lib/utils/errors";
 import { assertStorageAvailable, queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
-import { youtubeUnsupported } from "@/lib/youtube/api-access";
+import { externalPost, youtubeUnsupported } from "@/lib/youtube/api-access";
 import {
   type PostAnalyticsBadge,
   type AccountOptionsMap,
@@ -100,13 +100,14 @@ export class PostsModel {
 
   constructor(
     userId: string,
-    private readonly listFilter: Prisma.PostWhereInput = {},
+    /** Reads for an MCP, API or CLI client. See {@link externalPost}. */
+    private readonly options: { external?: boolean } = {},
   ) {
     this.userId = userId;
   }
 
   async getPostCounts(options: { category?: PostCategoryFilter } = {}) {
-    const listFilter = { ...this.listFilter, ...categoryWhere(options.category) };
+    const listFilter = categoryWhere(options.category);
     const [drafts, scheduled, past, failed, failedLatest] = await Promise.all([
       prisma.post.count({
         where: { ...listFilter, userId: this.userId, workspaceReviewId: null, status: "draft" },
@@ -147,7 +148,6 @@ export class PostsModel {
     const { page = 1, limit = 25, category } = options;
     const skip = (page - 1) * limit;
     const where = {
-      ...this.listFilter,
       ...categoryWhere(category),
       userId: this.userId,
       workspaceReviewId: null,
@@ -198,7 +198,6 @@ export class PostsModel {
     const range = { gte: start, lt: end };
     const posts = await prisma.post.findMany({
       where: {
-        ...this.listFilter,
         ...categoryWhere(options.category),
         userId: this.userId,
         workspaceReviewId: null,
@@ -224,7 +223,6 @@ export class PostsModel {
     const skip = (page - 1) * limit;
 
     const where = {
-      ...this.listFilter,
       ...categoryWhere(category),
       userId: this.userId,
       workspaceReviewId: null,
@@ -278,7 +276,6 @@ export class PostsModel {
     const analyticsEnabled = await hasFeature(this.userId, "POST_ANALYTICS");
     const platforms = analyticsEnabled ? await analyticsPlatforms(this.userId, this.userId, web) : undefined;
     const where = {
-      ...this.listFilter,
       ...categoryWhere(category),
       userId: this.userId,
       workspaceReviewId: null,
@@ -343,7 +340,6 @@ export class PostsModel {
     const skip = (page - 1) * limit;
 
     const where = {
-      ...this.listFilter,
       ...categoryWhere(category),
       userId: this.userId,
       workspaceReviewId: null,
@@ -647,7 +643,8 @@ export class PostsModel {
 
   async getPostById(
     id: string,
-    excludeYouTube = false,
+    /** For edits by other apps, which must not touch a post with YouTube. */
+    rejectYouTube = false,
     client: Prisma.TransactionClient = prisma,
     nativeScope?: { workspaceId: string | null; platforms: string[] },
   ): Promise<PostSnapshot | null> {
@@ -682,11 +679,11 @@ export class PostsModel {
     }
 
     const snapshot = this.mapPostToSocialPost(post);
-    if (post.status === "published" && !excludeYouTube && post.analytics?.length) {
+    if (post.status === "published" && !rejectYouTube && !this.options.external && post.analytics?.length) {
       snapshot.accountIds = [...new Set([...snapshot.accountIds, ...post.analytics.map((a) => a.accountId)])];
     }
     if (
-      excludeYouTube &&
+      rejectYouTube &&
       (post.accounts.some((account) => account.platform === "youtube") ||
         Object.values({ ...snapshot.firstCommentResults, ...snapshot.repostResults, ...snapshot.accountResults }).some(
           (result) => result.platform === "youtube",
@@ -776,7 +773,7 @@ export class PostsModel {
     category?: { id: string; name: string; color: string } | null;
     accountSchedules?: Array<{ accountId: string; scheduledFor: Date }>;
     linkUtm?: unknown;
-    accounts: Array<{ id: string }>;
+    accounts: Array<{ id: string; platform: string }>;
     media: Array<{
       id: string;
       url: string;
@@ -795,7 +792,7 @@ export class PostsModel {
       delete errorDetails.stack;
     }
     const utm = normalizeLinkUtm(post.linkUtm);
-    return {
+    const snapshot: PostSnapshot = {
       id: post.id,
       ...(post.workspaceReviewId ? { workspaceReviewId: post.workspaceReviewId } : {}),
       message: post.message,
@@ -855,5 +852,6 @@ export class PostsModel {
         : {}),
       ...(utm ? { utm } : {}),
     };
+    return this.options.external ? externalPost(snapshot, post.accounts) : snapshot;
   }
 }

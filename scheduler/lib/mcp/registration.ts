@@ -18,7 +18,7 @@ import { toMcpErrorDiagnostic } from "@/lib/mcp/tool-errors";
 import { PHOTO_VIDEO_TOOLS } from "@/lib/photo-video/access";
 import { ApiError, PaymentRequiredError } from "@/lib/utils/errors";
 
-import { filterMcpTargets, youtubeMcpHint, youtubeMcpNotice } from "./youtube-access";
+import { filterMcpTargets, youtubeMcpHint, youtubeMcpNotice, youtubeWebAppLink } from "./youtube-access";
 
 import type {
   CallToolResult,
@@ -144,16 +144,30 @@ export function registerMeasuredTool(
           return withErrorContext(
             { toolName: name, area: "mcp.tool", userId: context.userId, surface: "mcp" },
             async () => {
+              const webAppLink = () => {
+                const { postId, workspaceId, command } = input as {
+                  postId?: string;
+                  workspaceId?: string;
+                  command?: { postId?: string };
+                };
+                const id = postId ?? command?.postId;
+                return id ? [{ type: "text" as const, text: youtubeWebAppLink(id, workspaceId) }] : [];
+              };
               try {
                 const skipped = await filterMcpTargets(context.userId, name, input);
                 const result = await callback(input, ctx);
                 if (skipped && Array.isArray(result.content) && !result.isError) {
-                  result.content.push({ type: "text", text: youtubeMcpHint });
+                  const saved = (result.structuredContent as { post?: { id?: string } } | undefined)?.post?.id;
+                  const text = saved ? `${youtubeMcpHint}\n${youtubeWebAppLink(saved)}` : youtubeMcpHint;
+                  result.content.push({ type: "text", text });
                 }
+                const failure = result._meta?.["simplepost/error"] as { code?: string } | undefined;
+                if (failure?.code === "YOUTUBE_NOT_SUPPORTED" && Array.isArray(result.content))
+                  result.content.push(...webAppLink());
                 return result;
               } catch (error) {
                 if (!(error instanceof ApiError && error.code === "YOUTUBE_NOT_SUPPORTED")) throw error;
-                return { isError: true, content: [{ type: "text" as const, text: youtubeMcpNotice }] };
+                return { isError: true, content: [{ type: "text" as const, text: youtubeMcpNotice }, ...webAppLink()] };
               }
             },
           );

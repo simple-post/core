@@ -1,7 +1,8 @@
-import { Prisma } from "@prisma/client";
-
 import { prisma } from "@/lib/prisma";
 import { ApiError } from "@/lib/utils/errors";
+import type { AccountResultsMap, SocialPost } from "@/types";
+
+import type { Prisma } from "@prisma/client";
 
 export function isExternalRestSession(session: { session?: { token?: string | null } | null }) {
   // These are server-assigned session kinds. An MCP bearer used against REST
@@ -30,46 +31,79 @@ export async function assertSupportedAccounts(userId: string, ids: string[]) {
   if (youtube) youtubeUnsupported();
 }
 
-// The connected-account relation disappears on disconnect. Published results
-// can still contain the channel's native video ID and URL afterwards.
-async function historicalYouTubePosts(userId: string, id?: string) {
-  return prisma.$queryRaw<{ id: string }[]>`
-    SELECT id FROM post WHERE "userId" = ${userId}
-    ${id === undefined ? Prisma.empty : Prisma.sql`AND id = ${id}`}
-    AND ("accountResults" @? '$.* ? (@.platform == "youtube")'
-      OR "firstCommentResults" @? '$.* ? (@.platform == "youtube")'
-      OR "repostResults" @? '$.* ? (@.platform == "youtube")')
-  `;
+/** Stands in for an error that can quote YouTube's response. */
+export const YOUTUBE_RESULT_MESSAGE = "YouTube: open this post in the SimplePost web app to see what happened.";
+
+function resultsWithoutYouTubeData(results: AccountResultsMap | null | undefined) {
+  return (
+    results &&
+    Object.fromEntries(
+      Object.entries(results).map(([id, result]) => {
+        if (result.platform !== "youtube") return [id, result];
+        const { accountId, platform, success, completedAt } = result;
+        return [id, { accountId, platform, success, completedAt }];
+      }),
+    )
+  );
 }
 
-export async function externalPostListFilter(userId: string): Promise<Prisma.PostWhereInput> {
-  const historical = await historicalYouTubePosts(userId);
+function errorWithoutYouTubeData(message: string | null | undefined, results: AccountResultsMap | null | undefined) {
+  if (!message) return undefined;
+  const failed = Object.values(results ?? {}).filter((result) => !result.success);
+  const others = failed.filter((result) => result.platform !== "youtube");
+  return [
+    ...others.map((result) => `${result.platform}: ${result.message ?? result.error ?? "failed"}`),
+    ...(others.length === 0 || others.length < failed.length ? [YOUTUBE_RESULT_MESSAGE] : []),
+  ].join("\n");
+}
+
+/**
+ * A saved post as other apps may read it. What the user wrote, planned and can see the status of is SimplePost's
+ * own data, so posts with YouTube are never hidden. What YouTube returned (video IDs, links, errors) is left out.
+ */
+export function externalPost<T extends SocialPost>(post: T, accounts: { id: string; platform: string }[]): T {
+  const { accountResults, repostResults, firstCommentResults } = post;
+  const results = [accountResults, repostResults, firstCommentResults].flatMap((map) => Object.values(map ?? {}));
+  const platforms = [...new Set([...accounts, ...results].map(({ platform }) => platform).filter(Boolean))];
+  if (!platforms.includes("youtube")) return { ...post, platforms };
+  const channels = new Set(
+    [...accounts.map(({ id, platform }) => ({ accountId: id, platform })), ...results]
+      .filter(({ platform }) => platform === "youtube")
+      .map(({ accountId }) => accountId),
+  );
+  const retryAccountIds = post.errorDetails?.retryAccountIds;
   return {
-    accounts: { none: { platform: "youtube" } },
-    ...(historical.length > 0 && { id: { notIn: historical.map((post) => post.id) } }),
+    ...post,
+    platforms,
+    accountResults: resultsWithoutYouTubeData(accountResults),
+    repostResults: resultsWithoutYouTubeData(repostResults),
+    firstCommentResults: resultsWithoutYouTubeData(firstCommentResults),
+    threadResults:
+      post.threadResults && Object.fromEntries(Object.entries(post.threadResults).filter(([id]) => !channels.has(id))),
+    errorMessage: errorWithoutYouTubeData(post.errorMessage, accountResults),
+    repostErrorMessage: errorWithoutYouTubeData(post.repostErrorMessage, repostResults),
+    firstCommentErrorMessage: errorWithoutYouTubeData(post.firstCommentErrorMessage, firstCommentResults),
+    errorDetails: retryAccountIds === undefined ? undefined : { retryAccountIds },
+    repostErrorDetails: undefined,
+    firstCommentErrorDetails: undefined,
   };
 }
 
-/** Which of these posts include YouTube, by the same rule {@link assertSupportedPost} enforces. */
-export async function youtubePostIds(userId: string, ids: string[]): Promise<Set<string>> {
-  if (ids.length === 0) return new Set();
-  const [connected, historical] = await Promise.all([
-    prisma.post.findMany({
-      where: { userId, id: { in: ids }, accounts: { some: { platform: "youtube" } } },
-      select: { id: true },
-    }),
-    historicalYouTubePosts(userId),
-  ]);
-  return new Set([...connected, ...historical].map((post) => post.id));
-}
-
+/** Changing a post with YouTube would prepare or schedule a YouTube video, which only the web app may do. */
 export async function assertSupportedPost(userId: string, id: string) {
   const connected = await prisma.post.findFirst({
     where: { userId, id, accounts: { some: { platform: "youtube" } } },
     select: { id: true },
   });
   if (connected) youtubeUnsupported();
-  const historical = await historicalYouTubePosts(userId, id);
+  // The connected-account relation disappears on disconnect. Published results
+  // can still contain the channel's native video ID and URL afterwards.
+  const historical = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT id FROM post WHERE "userId" = ${userId} AND id = ${id}
+    AND ("accountResults" @? '$.* ? (@.platform == "youtube")'
+      OR "firstCommentResults" @? '$.* ? (@.platform == "youtube")'
+      OR "repostResults" @? '$.* ? (@.platform == "youtube")')
+  `;
   if (historical.length > 0) youtubeUnsupported();
 }
 

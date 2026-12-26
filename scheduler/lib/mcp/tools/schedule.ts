@@ -34,7 +34,6 @@ import { prisma } from "@/lib/prisma";
 import { requireBigBangScheduling } from "@/lib/scheduling/access";
 import { resolveSchedulingWorkspace } from "@/lib/scheduling/workspace-scope";
 import { listThreadsScheduleMarkers } from "@/lib/threads-schedule-markers";
-import { youtubePostIds } from "@/lib/youtube/api-access";
 import type { AccountResultsMap } from "@/types";
 
 import { loadTeamCalendar, scheduleWorkspaceChoices } from "./schedule-workspaces";
@@ -226,8 +225,7 @@ async function loadPersonalCalendar(
   rangeEnd: Date,
   options: { bigBang: boolean; category?: string },
 ) {
-  // Posts with YouTube are shown with what the user wrote and planned in SimplePost, nothing read from YouTube.
-  const repository = new PostsModel(userId);
+  const repository = new PostsModel(userId, { external: true });
   const [slots, scopes, posts, allPosts, connected, markers] = await Promise.all([
     options.bigBang ? [] : getUserPostingSlots(userId),
     options.bigBang ? loadWorkspaceSlotScopes({ workspaceId: null, ownerId: userId }, true) : undefined,
@@ -241,18 +239,13 @@ async function loadPersonalCalendar(
   ]);
 
   const accountIds = [...new Set([...posts, ...(allPosts ?? [])].flatMap((post) => post.accountIds))];
-  const [accounts, youtubeIds] = await Promise.all([
+  const accounts =
     accountIds.length === 0
       ? []
-      : prisma.connectedAccount.findMany({
+      : await prisma.connectedAccount.findMany({
           where: { userId, workspaceId: null, id: { in: accountIds } },
           select: { id: true, platform: true },
-        }),
-    youtubePostIds(
-      userId,
-      posts.map((post) => post.id),
-    ),
-  ]);
+        });
   const platformByAccount = new Map(accounts.map((account) => [account.id, account.platform]));
   return {
     slots,
@@ -260,7 +253,10 @@ async function loadPersonalCalendar(
     connected,
     markers,
     platformByAccount,
-    posts: posts.map((post) => ({ ...withPlatforms(post, platformByAccount), webOnly: youtubeIds.has(post.id) })),
+    posts: posts.map((post) => ({
+      ...withPlatforms(post, platformByAccount),
+      webOnly: post.platforms?.includes("youtube"),
+    })),
     // Every post in range, whatever its category; only used for slot occupancy.
     occupancyPosts: allPosts?.map((post) => withPlatforms(post, platformByAccount)),
   };
@@ -276,7 +272,7 @@ interface CalendarPost {
   platforms: string[];
   errorMessage?: string | null;
   workflowState?: string;
-  /** Includes YouTube, so only the web app may open it. */
+  /** Includes YouTube, so only the web app may change it. */
   webOnly?: boolean;
   category?: { name: string; color: string; paused?: boolean } | null;
   accountSchedules?: Array<{ accountId: string; scheduledFor: Date }>;
@@ -592,8 +588,7 @@ export async function getSchedule(
           post.category && {
             category: { name: post.category.name, color: post.category.color, paused: post.category.paused },
           }),
-        // An error can quote YouTube's response.
-        errorMessage: post.webOnly ? null : errorMessage,
+        errorMessage,
       });
 
       if (dateKey >= periodStartKey && dateKey < periodEndKey) {

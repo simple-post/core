@@ -1,6 +1,5 @@
 jest.mock("@/lib/youtube/api-access", () => ({
   ...jest.requireActual("@/lib/youtube/api-access"),
-  youtubePostIds: jest.fn(async () => new Set()),
   assertSupportedAccounts: jest.fn(),
   assertSupportedPost: jest.fn(),
 }));
@@ -12,7 +11,6 @@ import { prisma } from "@/lib/prisma";
 import { requireBigBangScheduling } from "@/lib/scheduling/access";
 import { resolveSchedulingWorkspace } from "@/lib/scheduling/workspace-scope";
 import { ForbiddenError } from "@/lib/utils/errors";
-import { youtubePostIds } from "@/lib/youtube/api-access";
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
@@ -96,16 +94,15 @@ describe("without advanced scheduling", () => {
     expect(showScheduleOutputSchema.safeParse(result).success).toBe(true);
   });
 
-  it("marks a post with YouTube and keeps YouTube's errors out", async () => {
+  it("marks a post with YouTube", async () => {
     getPostsBetween.mockResolvedValue([
-      post({ id: "video", status: "failed", errorMessage: "Said by YouTube" }),
+      post({ id: "video", status: "failed", platforms: ["x", "youtube"] }),
       post({ id: "post-2", status: "failed", errorMessage: "Said by X" }),
     ]);
-    jest.mocked(youtubePostIds).mockResolvedValueOnce(new Set(["video"]));
 
     const result = await getSchedule("user", DAY);
 
-    expect(youtubePostIds).toHaveBeenCalledWith("user", ["video", "post-2"]);
+    expect(PostsModel).toHaveBeenCalledWith("user", { external: true });
     expect(entries(result)).toEqual([
       expect.objectContaining({
         postId: "video",

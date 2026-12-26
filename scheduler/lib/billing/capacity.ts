@@ -31,6 +31,8 @@ async function deny(owner: string, resource: string, used: number, limit: number
   });
   throw new ConflictError(
     "Plan limit reached (" + resource + " " + used + "/" + limit + "). Free up capacity or change plans in Billing.",
+    // The mobile apps state the limit in their own words, because they must not point to a purchase.
+    "PLAN_LIMIT",
   );
 }
 // Acquire the owner's quota lock before the workspace lock. Recheck after waiting.

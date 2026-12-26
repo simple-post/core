@@ -52,9 +52,9 @@ ${YOUTUBE_WEB_ONLY_NOTICE} MCP cannot connect a channel, access YouTube data or 
 
 Tell the user why: Google's YouTube API Services Developer Policies (section III.I) do not allow SimplePost to offer an API service that gives other apps access to YouTube data or functionality. This is Google's rule, not a connection, permission or plan problem, and reconnecting the channel will not change it.
 
-For YouTube alone, explain this without calling a tool. For mixed requests, proceed for the other requested destinations only and say YouTube was skipped. For drafts and scheduled posts, tell the user to add YouTube in the web app before the post goes live. If the other destinations already published, tell them to create a separate YouTube post in the web app. Link ${YOUTUBE_WEB_ONLY_GUIDE_URL}. Never suggest the API, CLI or another integration as a workaround.
+To create or change a post for YouTube alone, explain this without calling a tool. For mixed requests, proceed for the other requested destinations only and say YouTube was skipped. For drafts and scheduled posts, tell the user to add YouTube in the web app before the post goes live. If the other destinations already published, tell them to create a separate YouTube post in the web app. Link ${YOUTUBE_WEB_ONLY_GUIDE_URL}. Never suggest the API, CLI or another integration as a workaround.
 
-Planned posts are the one exception: \`get_schedule\` and \`show_schedule\` also list posts whose platforms include youtube, with their text, time and status in SimplePost. Other tools reject the ID of such a post. To open or change it, give the user this link with its postId: ${getAppBaseUrl()}/posts/{postId} (for a team post, add ?workspace={workspaceId}).
+Posts saved in SimplePost are never hidden. \`inspect_posts\`, \`get_schedule\`, \`show_schedule\` and \`show_post_preview\` show drafts, scheduled, published and failed posts that include YouTube, with their text, media, time and status, because that is SimplePost's own data. YouTube links, errors and metrics are left out. Tools that change a post reject one that includes YouTube. To add, change or check YouTube, give the user this link with its postId: ${getAppBaseUrl()}/posts/{postId} (for a team post, add ?workspace={workspaceId}).
 
 ${analyticsAvailable ? availableAnalyticsInstructions() : unavailableAnalyticsInstructions}`;
 }

@@ -17,6 +17,16 @@ import type { VoiceoverAccess } from "@/lib/photo-video/voiceover";
 
 import { videoEndpoint } from "./video-depth-preview";
 
+/** The web view has no place for downloads and the app returns the video to its draft. */
+export const embeddedEditor =
+  "top-0 left-0 h-dvh w-screen max-w-none translate-x-0 translate-y-0 rounded-none border-0 sm:max-w-none [&_a[download]]:hidden";
+
+/** Focuses the dialog. By default the project name gets the focus, and a phone shows its text as selected. */
+export function focusEditor(event: Event) {
+  event.preventDefault();
+  (event.currentTarget as HTMLElement).focus();
+}
+
 export function SimplePostVideoEditor(props: VideoEditorProps) {
   return (
     <div className="post-video-editor">

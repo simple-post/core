@@ -71,7 +71,7 @@ MCP media items are:
 
 Videos may include `thumbnailUrl`. Some platforms require media: Instagram needs at least one image or video.
 
-Google requires SimplePost to keep YouTube in the signed-in web app. The MCP server, hosted API, CLI and external AI connectors cannot prepare, schedule or publish YouTube videos or access YouTube data. For a mixed request, MCP skips YouTube and continues with the other destinations. Add YouTube yourself before the post goes live. [Add YouTube to a scheduled post](https://docs.simplepost.social/youtube-web-app).
+Google requires SimplePost to keep YouTube in the signed-in web app. The MCP server, hosted API, CLI and external AI connectors cannot prepare, schedule or publish YouTube videos or access YouTube data. For a mixed request, MCP skips YouTube and continues with the other destinations. Add YouTube yourself before the post goes live. [Add YouTube to a scheduled post](https://docs.simplepost.social/youtube-web-app). Posts that include YouTube are still shown, with the text, media, time and status saved in SimplePost. YouTube links, errors and analytics are available only in the web app.
 
 SimplePost imports a public media URL into managed storage before saving or publishing. If `validate_post` or `preview_post` returns `fittedMedia`, pass those returned items to `create_post` so the checked bytes are reused instead of importing the source twice. Preserve `filename`, `size`, `durationSec`, and `thumbnailUrl` returned by `upload_media`.
 

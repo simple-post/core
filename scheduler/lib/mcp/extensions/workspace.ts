@@ -36,7 +36,7 @@ import { ApiError, BadRequestError, ConflictError, NotFoundError } from "@/lib/u
 import { assertStorageAvailable, queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import { hasDocumentMedia } from "@/lib/validation/document-content";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
-import { externalPostListFilter, assertSupportedAccounts, assertSupportedPost } from "@/lib/youtube/api-access";
+import { assertSupportedAccounts, assertSupportedPost } from "@/lib/youtube/api-access";
 import type { SocialPost } from "@/types";
 
 import {
@@ -94,7 +94,7 @@ export async function loadWorkspace(
       select: { id: true, postId: true, payload: true, updatedAt: true, revision: true, committing: true },
     }),
     hasOnboardingPost(userId),
-    new PostsModel(userId, await externalPostListFilter(userId)).getPostCounts({ category: input.categoryId }),
+    new PostsModel(userId).getPostCounts({ category: input.categoryId }),
   ]);
   return {
     kind: "workspace" as const,

@@ -8,6 +8,8 @@ import { prisma } from "@/lib/prisma";
 import { hasDocumentMedia } from "@/lib/validation/document-content";
 import type { AccountOptionsMap, AccountOverridesMap, MediaFile, SocialPost, ThreadSegment } from "@/types";
 
+import { youtubeDestinations } from "../youtube-access";
+
 import {
   getMcpAccountOverridesSchema,
   getMcpMediaArraySchema,
@@ -152,6 +154,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   threads: "Threads",
   tiktok: "TikTok",
   x: "X",
+  youtube: "YouTube",
 };
 
 function platformLabel(platform: string): string {
@@ -207,7 +210,7 @@ function savedPreviewSource(post: SocialPost): PreviewSource {
 
 async function resolveSource(userId: string, input: ShowPostPreviewInput): Promise<PreviewSource> {
   if (input.postId) {
-    const post = await new PostsModel(userId).getPostById(input.postId, true);
+    const post = await new PostsModel(userId, { external: true }).getPostById(input.postId);
     if (!post) {
       throw new Error("Couldn't find that SimplePost post.");
     }
@@ -236,7 +239,7 @@ export async function showPostPreview(userId: string, input: ShowPostPreviewInpu
   if (hasDocumentMedia(source)) {
     await requireBigBang(userId);
   }
-  const accounts = await prisma.connectedAccount.findMany({
+  const connected = await prisma.connectedAccount.findMany({
     where: { userId, workspaceId: null, platform: { not: "youtube" }, id: { in: source.accountIds } },
     select: {
       id: true,
@@ -246,6 +249,12 @@ export async function showPostPreview(userId: string, input: ShowPostPreviewInpu
       profilePicture: true,
     },
   });
+  // Only a saved post can have YouTube here. It is drawn from what the user wrote, without the channel.
+  const channels = source.postId ? await youtubeDestinations(userId) : [];
+  const accounts: PreviewAccount[] = [
+    ...connected,
+    ...channels.map(({ accountId, ...channel }) => ({ ...channel, id: accountId })),
+  ];
   const accountById = new Map(accounts.map((account) => [account.id, account]));
   const orderedAccounts = source.accountIds
     .map((accountId) => accountById.get(accountId))

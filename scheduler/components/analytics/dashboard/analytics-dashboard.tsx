@@ -360,12 +360,6 @@ export function AnalyticsDashboard({
             accounts={summary?.accountChoices ?? summary?.byAccount ?? []}
           />
           {!customIncomplete &&
-            filters.accountId &&
-            summary?.accountChoices?.some(
-              (a) => a.accountId === filters.accountId && ["instagram", "facebook"].includes(a.platform),
-            ) &&
-            renderMetaFollowers?.(queryFilters)}
-          {!customIncomplete &&
           (filters.accountId
             ? summary?.accountChoices?.some((a) => a.accountId === filters.accountId && a.platform === "youtube")
             : filters.platforms.includes("youtube") ||
@@ -395,6 +389,11 @@ export function AnalyticsDashboard({
             <>
               {summary && (
                 <div className="space-y-1 text-sm text-muted-foreground">
+                  {filters.accountId &&
+                    summary.accountChoices?.some(
+                      (a) => a.accountId === filters.accountId && ["instagram", "facebook"].includes(a.platform),
+                    ) &&
+                    renderMetaFollowers?.(queryFilters)}
                   <p>
                     {copy("A post sent to several accounts counts once per account in the account rows.")}{" "}
                     {copy("Posts")} · {summary.totals.posts} · {copy("Published to accounts")} ·{" "}

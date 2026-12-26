@@ -3,6 +3,7 @@
 import { PlatformIconBadge } from "@/components/platform-icons";
 import type { AnalyticsSummary } from "@/hooks/use-analytics";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { cn } from "@/lib/utils";
 
 import { formatCompact, formatNumber, formatPercent } from "../format";
 import { useAnalyticsLabels } from "../labels";
@@ -31,9 +32,6 @@ export function BreakdownTable({ accounts }: { accounts: AnalyticsSummary["byAcc
       value: (a: Account) => formatCompact(a.followers, locale),
       title: (a: Account) => formatNumber(a.followers, locale),
     },
-    { label: copy("New (min.)"), value: (a: Account) => formatCompact(a.observedFollowers?.increases, locale) },
-    { label: copy("Lost (min.)"), value: (a: Account) => formatCompact(a.observedFollowers?.decreases, locale) },
-    { label: copy("Net change"), value: (a: Account) => formatCompact(a.followersChange, locale) },
   ];
   return (
     <>
@@ -48,6 +46,7 @@ export function BreakdownTable({ accounts }: { accounts: AnalyticsSummary["byAcc
                   {label}
                 </th>
               ))}
+              <th className="px-2 pb-2 text-end font-medium">{copy("Net change")}</th>
             </tr>
           </thead>
           <tbody className="block divide-y divide-border @min-[58rem]:table-row-group">
@@ -80,23 +79,44 @@ export function BreakdownTable({ accounts }: { accounts: AnalyticsSummary["byAcc
                   <td
                     key={label}
                     title={title?.(account)}
-                    className="min-w-0 self-end tabular-nums @min-[58rem]:px-2 @min-[58rem]:py-2 @min-[58rem]:text-end">
+                    className={cn(
+                      "min-w-0 tabular-nums @min-[58rem]:px-2 @min-[58rem]:py-2 @min-[58rem]:text-end",
+                      label !== accountMetric.followers && "self-end",
+                    )}>
                     <span className="block text-[11px] leading-tight text-muted-foreground wrap-anywhere @min-[58rem]:hidden">
                       {label}
                     </span>
                     {value(account)}
                   </td>
                 ))}
+                <td className="min-w-0 tabular-nums @min-[19rem]:col-span-3 @min-[58rem]:px-2 @min-[58rem]:py-2 @min-[58rem]:text-end">
+                  <span className="block text-[11px] leading-tight text-muted-foreground @min-[58rem]:hidden">
+                    {copy("Net change")}
+                  </span>
+                  {formatCompact(account.followersChange, locale)}
+                  {account.observedFollowers && (
+                    <div className="flex flex-wrap gap-x-2 text-[11px] leading-tight text-muted-foreground @min-[58rem]:justify-end">
+                      <span>
+                        {copy("New (min.)")} {formatCompact(account.observedFollowers.increases, locale)}
+                      </span>
+                      <span>
+                        {copy("Lost (min.)")} {formatCompact(account.observedFollowers.decreases, locale)}
+                      </span>
+                    </div>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-xs text-muted-foreground">
-        {copy(
-          "New and lost are minimum changes between daily follower counts. People who follow and unfollow between checks can cancel each other out.",
-        )}
-      </p>
+      {accounts.some((a) => a.observedFollowers) && (
+        <p className="mt-3 text-xs text-muted-foreground">
+          {copy(
+            "New and lost are minimum changes between daily follower counts. People who follow and unfollow between checks can cancel each other out.",
+          )}
+        </p>
+      )}
     </>
   );
 }

@@ -77,7 +77,7 @@ export default function SchedulePage() {
             media={draft.media}
             onMediaChange={draft.setMedia}
             onScheduleVideo={draft.isHydrated && canPublish ? () => draft.setPostingMode("schedule") : undefined}
-            onCloseStandalone={() => {
+            onClose={() => {
               const next = new URLSearchParams(params.toString());
               next.delete("createVideo");
               router.replace(canPublish ? (next.size > 0 ? `/schedule?${next}` : "/schedule") : "/", { scroll: false });

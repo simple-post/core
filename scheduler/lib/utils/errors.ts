@@ -84,7 +84,7 @@ export function sanitizeForJson<T>(value: T): unknown {
  */
 export class ApiError extends Error {
   /** Additive UI reason; the existing public error code remains unchanged. */
-  public reason?: "INVALID_SCHEDULED_TIME" | "TRIAL_ALLOWANCE" | "TRIAL_EXPIRED";
+  public reason?: "INVALID_SCHEDULED_TIME" | "PLAN_LIMIT" | "TRIAL_ALLOWANCE" | "TRIAL_EXPIRED";
   constructor(
     message: string | AuthoredMessage,
     public statusCode: number = 500,
@@ -179,9 +179,10 @@ export class ValidationError extends ApiError {
  * Conflict error (409)
  */
 export class ConflictError extends ApiError {
-  constructor(message: string | AuthoredMessage = serverMessage("Resource conflict")) {
+  constructor(message: string | AuthoredMessage = serverMessage("Resource conflict"), reason?: ApiError["reason"]) {
     super(message, 409, "CONFLICT");
     this.name = "ConflictError";
+    this.reason = reason;
   }
 }
 

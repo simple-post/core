@@ -105,7 +105,10 @@ it("deduplicates paid members and lets viewers join at the seat cap", async () =
   const one = { teamWorkspace: { findMany: async () => [{ members: members.slice(0, 2) }] } } as never;
   await checkTeam(one, "owner", { member: "v", role: "Viewer", approver: false });
   await checkTeam(one, "owner", { member: "a", role: "Admin", approver: true });
-  await expect(checkTeam(one, "owner", { member: "v", role: "Viewer", approver: true })).rejects.toThrow("seats");
+  await expect(checkTeam(one, "owner", { member: "v", role: "Viewer", approver: true })).rejects.toMatchObject({
+    message: expect.stringContaining("seats"),
+    reason: "PLAN_LIMIT",
+  });
   await expect(checkTeam(one, "owner", { workspace: true })).rejects.toThrow("workspaces");
 });
 

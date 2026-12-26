@@ -2,6 +2,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 
 import { getVerifiedInstagramProfileIds, usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-facebook-config";
+import { restoreThreadsHistory } from "@/lib/accounts/threads-history";
 import { assertCanConnectAccount, lockUserForQuota } from "@/lib/billing/subscriptions";
 import {
   acquireConnectedAccountCredentialLock,
@@ -182,6 +183,9 @@ export async function upsertConnectedAccount(data: UpsertAccountData, tx?: Trans
       data: { status: "pending", nextRefreshAt: new Date(), leaseToken: null, leaseUntil: null, message: null },
     });
   } else {
-    await client.connectedAccount.create({ data: { ...identity, ...encryptedCredentials, ...profile } });
+    const created = await client.connectedAccount.create({
+      data: { ...identity, ...encryptedCredentials, ...profile },
+    });
+    if (identity.platform === "threads") await restoreThreadsHistory(client, created);
   }
 }

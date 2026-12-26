@@ -578,7 +578,20 @@ model NativeReadReservation {
   @@map("native_read_reservation")
 }
 
+// Tied to retained publishing history. Never store disconnected tokens or handles.
+model DetachedThreadsDelivery {
+  postId      String
+  post        Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  accountId   String
+  identityKey String
+
+  @@id([postId, accountId])
+  @@index([identityKey])
+  @@map("detached_threads_delivery")
+}
+
 model Post {
+  detachedThreadsDeliveries DetachedThreadsDelivery[]
   repeatRule Json?
   // Root of a recycled post family. Survives deletion of the original.
   recycledFromId String?

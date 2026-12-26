@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 
 import { createRoot } from "react-dom/client";
 
@@ -39,6 +39,16 @@ function ScheduleApp() {
   const { app, data, setData, isConnected, error, toolError, setToolError, t, locale, messages } =
     useMcpToolData<ScheduleData>("SimplePost Schedule", isScheduleData);
   const [loading, setLoading] = useState(false);
+  const displayMode = useSyncExternalStore(
+    useCallback(
+      (onChange: () => void) => {
+        app?.addEventListener("hostcontextchanged", onChange);
+        return () => app?.removeEventListener("hostcontextchanged", onChange);
+      },
+      [app],
+    ),
+    () => app?.getHostContext()?.displayMode ?? "inline",
+  );
 
   async function navigate(input: Record<string, unknown> = {}, workspaceId = data?.workspace?.id ?? undefined) {
     if (!app || !data) return;
@@ -73,7 +83,7 @@ function ScheduleApp() {
 
   return (
     <UiLocaleProvider locale={locale} messages={messages}>
-      <main className="sp-workspace" aria-busy={loading}>
+      <main className="sp-workspace" data-display-mode={displayMode} aria-busy={loading}>
         <header className="sp-header">
           <div>
             <span className="sp-mark">SP</span>

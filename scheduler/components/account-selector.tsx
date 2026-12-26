@@ -169,12 +169,18 @@ export function AccountSelector({
           const platform = getPlatformById(account.platform);
           if (!platform) return [];
           const selected = selectedAccountIds.includes(account.id);
+          const displayName = getAccountDisplayName(account);
+          const label = account.username || displayName;
+          const identity =
+            displayName.toLowerCase() === label.toLowerCase() || displayName === `@${label}`
+              ? displayName
+              : `${displayName} (${label})`;
           return [
             {
               id: account.id,
               platform: account.platform,
-              label: account.username || getAccountDisplayName(account),
-              accessibleLabel: `${platform.name}: ${getAccountDisplayName(account)}`,
+              label,
+              accessibleLabel: `${platform.name}: ${identity}`,
               disabled: !!(maxSelections && !selected && selectedAccountIds.length >= maxSelections),
               avatar: (
                 <AccountAvatar
@@ -192,7 +198,7 @@ export function AccountSelector({
                       href={getAdvancedHref(account.id)}
                       aria-label={copy("Settings for {{platform}}: {{account}}", {
                         platform: platform.name ?? account.platform,
-                        account: getAccountDisplayName(account),
+                        account: identity,
                       })}>
                       <Settings />
                     </Link>

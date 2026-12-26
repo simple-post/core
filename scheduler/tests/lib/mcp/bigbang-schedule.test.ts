@@ -70,6 +70,16 @@ it("advertises categoryId on the schedule input", () => {
   expect(showScheduleSchema.shape).toHaveProperty("categoryId");
 });
 
+it.each([
+  ["2027-01-12", "Jan 11–17, 2027"],
+  ["2026-07-28", "Jul 27–Aug 2, 2026"],
+  ["2026-12-30", "Dec 28, 2026–Jan 3, 2027"],
+])("labels the inclusive Monday–Sunday week containing %s", async (date, label) => {
+  const result = await getSchedule("user", { view: "week", date, timeZone: "Europe/Sofia" });
+  // ICU versions vary in the spacing around the range separator.
+  expect(result.periodLabel.replaceAll(/\s*–\s*/g, "–")).toBe(label);
+});
+
 describe("without advanced scheduling", () => {
   it("keeps the general slots and the original post query", async () => {
     const result = await getSchedule("user", DAY);

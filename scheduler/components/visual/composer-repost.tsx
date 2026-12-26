@@ -21,8 +21,8 @@ export function ComposerRepost({
   const { copy } = useUiCopy();
   const id = useId();
   return (
-    <div className="grid grid-cols-3 items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
-      <div className="flex items-center gap-2">
+    <div className="@container grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-card px-3 py-2">
+      <div className="col-span-2 flex min-w-0 items-center gap-2 @min-[26rem]:col-span-1">
         <Repeat2 className="h-4 w-4 shrink-0 text-primary" />
         <Label htmlFor={id} className="text-sm font-medium">
           {copy("Auto-repost")}{" "}
@@ -40,30 +40,29 @@ export function ComposerRepost({
         </Tooltip>
       </div>
 
-      <div className="flex items-center justify-center gap-1.5">
-        {settings.enabled ? (
-          <>
-            <UiCopy
-              source="Delay in hours: <part1></part1>"
-              components={{
-                part1: (
-                  <NumberInput
-                    id={`${id}-delay-hours`}
-                    aria-label={copy("Delay in hours")}
-                    min={1}
-                    max={720}
-                    value={settings.delayHours}
-                    onChange={(value) => onChange({ ...settings, delayHours: value })}
-                    className="h-7 w-14 px-2"
-                  />
-                ),
-              }}
-            />
-          </>
-        ) : null}
-      </div>
+      {settings.enabled && (
+        <div className="col-span-full flex flex-wrap items-center gap-1.5 text-sm @min-[26rem]:col-span-1 @min-[26rem]:justify-center">
+          <UiCopy
+            source="Delay in hours: <part1></part1>"
+            components={{
+              part1: (
+                <NumberInput
+                  id={`${id}-delay-hours`}
+                  aria-label={copy("Delay in hours")}
+                  min={1}
+                  max={720}
+                  value={settings.delayHours}
+                  onChange={(value) => onChange({ ...settings, delayHours: value })}
+                  className="h-7 w-14 px-2"
+                />
+              ),
+            }}
+          />
+        </div>
+      )}
 
-      <div className="flex justify-end">
+      {/* Keep Radix’s hidden form input inside the card in RTL layouts. */}
+      <div className="col-start-3 row-start-1 flex rtl:[&>input]:translate-x-full">
         <Switch
           id={id}
           checked={settings.enabled}

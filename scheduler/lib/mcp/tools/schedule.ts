@@ -175,13 +175,12 @@ function getPeriodLabel(view: ScheduleView, start: CalendarDate, end: CalendarDa
   }
 
   const lastDay = addCalendarDays(end, -1);
-  const startLabel = formatCalendarLabel(start, { month: "short", day: "numeric" });
-  const endLabel = formatCalendarLabel(lastDay, {
-    month: start.month === lastDay.month ? undefined : "short",
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    month: "short",
     day: "numeric",
     year: "numeric",
-  });
-  return `${startLabel}–${endLabel}`;
+  }).formatRange(calendarDateToUtc(start), calendarDateToUtc(lastDay));
 }
 
 function getNavigationAnchor(view: ScheduleView, anchor: CalendarDate, direction: -1 | 1): CalendarDate {

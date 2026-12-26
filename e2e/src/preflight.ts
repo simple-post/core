@@ -5,7 +5,7 @@ import { loadConfig, runId, selection, secret, type LiveConfig, type Account } f
 import { selectedCases, materialize } from "./catalog.js";
 import { SchedulerApi } from "./http.js";
 import { McpClient } from "./adapters/mcp.js";
-import { checkCliIdentity, runCli } from "./adapters/cli.js";
+import { checkCliIdentities, runCli } from "./adapters/cli.js";
 import { mediaFiles, prepareMediaSources } from "./media.js";
 import { allowedHost } from "./verification/browser.js";
 import type { Interface, MediaKey, Materialized, Scenario } from "./types.js";
@@ -234,8 +234,12 @@ export default async function setup() {
         await browser.close();
       }
     }
-    for (const iface of selected.interfaces.filter((x) => x.startsWith("cli")))
-      for (const p of targeted) await checkCliIdentity(config, iface, config.accounts[p]!, p);
+    await checkCliIdentities(
+      config,
+      selected.interfaces
+        .filter((x) => x.startsWith("cli"))
+        .flatMap((iface) => targeted.map((platform) => ({ iface, platform, account: config.accounts[platform]! }))),
+    );
     // UI/local-file CLI cases upload through their own customer paths. Only URL-consuming
     // cases need source fixtures staged in the deployment's normal media storage.
     const remoteKeys: MediaKey[] = runnableCases.flatMap((s) => {

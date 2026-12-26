@@ -41,10 +41,11 @@ jobs:
       run: yarn muse:check
     - name: Check Make app definitions (offline)
       run: yarn make:check
-    - name: Check all workspaces except the scheduler
+    # The root check delegates to every workspace, including the scheduler.
+    - name: Check remaining workspaces
       env:
         NODE_OPTIONS: --max_old_space_size=4096
-      run: yarn workspaces foreach --all --parallel --exclude @simple-post/scheduler run check
+      run: yarn workspaces foreach --all --parallel --exclude @simple-post/core --exclude @simple-post/scheduler run check
   scheduler-check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -113,12 +114,17 @@ jobs:
         name: codecov-umbrella
         fail_ci_if_error: 'false'
   browser:
+    name: browser (${{ matrix.suite }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        include:
+        - suite: long
+          filter: --grep
+        - suite: remaining
+          filter: --grep-invert
     steps:
     - *checkout
     - *node
@@ -133,7 +139,11 @@ jobs:
         yarn workspace @simple-post/e2e exec playwright install --with-deps chromium
         wait "$build_pid"
     - name: Run offline end-to-end checks
-      run: xvfb-run --auto-servernum yarn e2e:test --workers=4 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      # Start the four slow files together instead of leaving them at the end of
+      # count-based shards. The inverse filter automatically picks up new tests.
+      env:
+        LONG_SUITES: '(browser-verification\.spec|validation-process\.spec|verification-retry\.spec|x-browser\.test)\.ts'
+      run: xvfb-run --auto-servernum yarn e2e:test --workers=4 ${{ matrix.filter }} "$LONG_SUITES"
   extensions:
     runs-on: ubuntu-latest
     timeout-minutes: 15

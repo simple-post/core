@@ -152,8 +152,7 @@ jobs:
     - *node
     - *corepack
     - *dependencies
-    - name: Install end-to-end browser
-      run: yarn workspace @simple-post/e2e exec playwright install --with-deps chromium
+    # On Linux CI extensions-smoke.mjs uses the runner's installed Chrome channel.
     - name: Build and smoke-test plugin extensions
       run: |
         yarn workspace @simple-post/scheduler build:mcp-widgets

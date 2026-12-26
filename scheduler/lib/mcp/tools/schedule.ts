@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { PostsModel } from "@/lib/db";
-import { getAppBaseUrl, hasMcpScope } from "@/lib/mcp/config";
+import { hasMcpScope } from "@/lib/mcp/config";
 import { getConnectAccountsUrl, hasConnectedAccounts } from "@/lib/mcp/connect-guidance";
 import type { McpToolAuthContext } from "@/lib/mcp/server";
 import { mcpWorkspaceId } from "@/lib/mcp/workspace-scope";
@@ -83,12 +83,6 @@ const scheduleEntrySchema = z.object({
   platforms: z.array(z.string()),
   errorMessage: z.string().nullable(),
   workflowState: z.string().optional(),
-  webUrl: z
-    .string()
-    .optional()
-    .describe(
-      "Present only for a post that includes YouTube. Other tools reject its postId: give the user this link to open or change it in the signed-in web app.",
-    ),
   category: z.object({ name: z.string(), color: z.string(), paused: z.boolean().optional() }).optional(),
 });
 
@@ -266,10 +260,7 @@ async function loadPersonalCalendar(
     connected,
     markers,
     platformByAccount,
-    posts: posts.map((post) => ({
-      ...withPlatforms(post, platformByAccount),
-      ...(youtubeIds.has(post.id) && { webUrl: `${getAppBaseUrl()}/posts/${encodeURIComponent(post.id)}` }),
-    })),
+    posts: posts.map((post) => ({ ...withPlatforms(post, platformByAccount), webOnly: youtubeIds.has(post.id) })),
     // Every post in range, whatever its category; only used for slot occupancy.
     occupancyPosts: allPosts?.map((post) => withPlatforms(post, platformByAccount)),
   };
@@ -285,7 +276,8 @@ interface CalendarPost {
   platforms: string[];
   errorMessage?: string | null;
   workflowState?: string;
-  webUrl?: string;
+  /** Includes YouTube, so only the web app may open it. */
+  webOnly?: boolean;
   category?: { name: string; color: string; paused?: boolean } | null;
   accountSchedules?: Array<{ accountId: string; scheduledFor: Date }>;
   accountResults?: AccountResultsMap | null;
@@ -593,15 +585,15 @@ export async function getSchedule(
         postId: post.id,
         message: post.message,
         status,
-        platforms,
+        // Marks the post even if this time, or a disconnected channel, does not show YouTube itself.
+        platforms: post.webOnly ? [...new Set([...platforms, "youtube"])] : platforms,
         ...(post.workflowState && { workflowState: post.workflowState }),
-        ...(post.webUrl && { webUrl: post.webUrl }),
         ...(bigBang &&
           post.category && {
             category: { name: post.category.name, color: post.category.color, paused: post.category.paused },
           }),
         // An error can quote YouTube's response.
-        errorMessage: post.webUrl ? null : errorMessage,
+        errorMessage: post.webOnly ? null : errorMessage,
       });
 
       if (dateKey >= periodStartKey && dateKey < periodEndKey) {

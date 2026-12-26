@@ -20,6 +20,16 @@ function displayToolSchema(json: Record<string, unknown>, copy: SourceCopy, hidd
   return schemaDisplay(json, copy, hidden);
 }
 
+/**
+ * Clients keep a tool's output schema and check later results against it. Leave
+ * objects open, so a field added in a release does not fail for them.
+ */
+function openObjects(json: Record<string, unknown>) {
+  return JSON.parse(
+    JSON.stringify(json, (key, value) => (key === "additionalProperties" && value === false ? undefined : value)),
+  ) as Record<string, unknown>;
+}
+
 /** Preserve the original validators and transforms; translate only their human presentation. */
 export function localizeStandardSchema(
   schema: StandardSchemaWithJSON,
@@ -32,7 +42,7 @@ export function localizeStandardSchema(
       ...standard,
       jsonSchema: {
         input: (options) => displayToolSchema(standard.jsonSchema.input(options), copy, hidden),
-        output: (options) => displayToolSchema(standard.jsonSchema.output(options), copy, hidden),
+        output: (options) => displayToolSchema(openObjects(standard.jsonSchema.output(options)), copy, hidden),
       },
       validate: async (value, options) => {
         // Installed Zod exposes per-parse error maps; do not mutate its global configuration.

@@ -164,14 +164,13 @@ it("adds whats_new_unseen to list_accounts without changing the rest of its shap
   jest.mocked(agentWhatsNewUnseen).mockResolvedValue(2);
   const run = find(tools({ scope: "accounts:read posts:read" }), "list_accounts")![3];
   const result = (await run({}, {})) as { structuredContent: Record<string, unknown> };
-  // Says why YouTube is missing, so an agent does not call a connected channel unconnected.
-  const youtube = { publishing: "web_app_only", message: expect.stringContaining("YouTube") };
-  expect(result.structuredContent).toEqual({ ...accounts, youtube, whats_new_unseen: 2 });
+  // Clients keep the output schema they first read, so the reason YouTube is missing goes into the text only.
+  expect(result.structuredContent).toEqual({ ...accounts, whats_new_unseen: 2 });
+  expect(JSON.stringify(result)).toContain("YouTube");
   expect(listAccountsOutputSchema.safeParse(result.structuredContent).success).toBe(true);
   // Without posts:read there is no whats_new tool, so no hint either.
   const narrow = find(tools({ scope: "accounts:read" }), "list_accounts")![3];
   expect(((await narrow({}, {})) as { structuredContent: Record<string, unknown> }).structuredContent).toEqual({
     ...accounts,
-    youtube,
   });
 });

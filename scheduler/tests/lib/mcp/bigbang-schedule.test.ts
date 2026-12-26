@@ -96,7 +96,7 @@ describe("without advanced scheduling", () => {
     expect(showScheduleOutputSchema.safeParse(result).success).toBe(true);
   });
 
-  it("links a post with YouTube to the web app and keeps YouTube's errors out", async () => {
+  it("marks a post with YouTube and keeps YouTube's errors out", async () => {
     getPostsBetween.mockResolvedValue([
       post({ id: "video", status: "failed", errorMessage: "Said by YouTube" }),
       post({ id: "post-2", status: "failed", errorMessage: "Said by X" }),
@@ -109,12 +109,11 @@ describe("without advanced scheduling", () => {
     expect(entries(result)).toEqual([
       expect.objectContaining({
         postId: "video",
+        platforms: ["x", "youtube"],
         errorMessage: null,
-        webUrl: expect.stringMatching(/^https?:.*\/posts\/video$/),
       }),
-      expect.not.objectContaining({ webUrl: expect.anything() }),
+      expect.objectContaining({ postId: "post-2", platforms: ["x"], errorMessage: "Said by X" }),
     ]);
-    expect(entries(result)[1].errorMessage).toBe("Said by X");
     expect(showScheduleOutputSchema.safeParse(result).success).toBe(true);
   });
 

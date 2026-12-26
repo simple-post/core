@@ -194,6 +194,21 @@ it.each([
   );
 });
 
+it.each([modernRequest, legacyRequest])(
+  "discloses that resuming a category enables external publication",
+  async (request) => {
+    jest.mocked(hasFeature).mockImplementation(async (_user, feature) => feature === Feature.BIGBANG);
+    const response = await POST(request("tools/list"));
+    const body = await response.json();
+    const update = body.result.tools.find((tool: { name: string }) => tool.name === "update_post_category");
+    expect(update).toMatchObject({
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true, idempotentHint: true },
+      inputSchema: { properties: { paused: { description: expect.stringContaining("connected social accounts") } } },
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["posts:write"] }] },
+    });
+  },
+);
+
 it.each([modernRequest, legacyRequest])("publishes explicit Social Inbox read annotations", async (request) => {
   jest.mocked(hasFeature).mockImplementation(async (_user, feature) => feature === Feature.SOCIAL_INBOX);
   const response = await POST(request("tools/list"));
@@ -451,8 +466,8 @@ it("says which connected platforms the numbers leave out", async () => {
 
   const result = await callTool("get_account_analytics", { refresh: "none" });
 
-  expect(result.structuredContent).toMatchObject({ missingPlatforms: ["telegram"] });
-  expect(result.structuredContent).not.toHaveProperty("youtubeAnalytics");
+  expect(result.structuredContent).toEqual({ kind: "account_analytics", accounts: [] });
+  expect(JSON.stringify(result.content)).toContain("Not included: Telegram");
   expect(JSON.stringify(result.content)).toContain("This does not mean nothing was published");
 });
 

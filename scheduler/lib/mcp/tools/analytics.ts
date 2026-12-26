@@ -76,13 +76,6 @@ const filterShape = {
   mode: AnalyticsModeSchema.default("published"),
 };
 
-export const missingPlatformsSchema = z
-  .array(z.string())
-  .optional()
-  .describe(
-    "Requested or connected platforms without SimplePost analytics yet. Their published posts are missing from these results, so never say nothing was published there.",
-  );
-
 export const getPostAnalyticsSchema = z.object({
   workspaceId: mcpWorkspaceId,
   postIds: z
@@ -114,11 +107,6 @@ export const getAnalyticsSummarySchema = z.object({
 export const getAnalyticsSummaryOutputSchema = z.object({
   kind: z.literal("analytics_summary"),
   youtubeAnalytics: youtubeAnalyticsNoticeSchema.optional(),
-  missingPlatforms: missingPlatformsSchema,
-  platformSupport: z
-    .object({ supported: z.array(z.string()), comingSoon: z.array(z.string()) })
-    .optional()
-    .describe("Platforms with analytics for this account, and those still coming soon."),
   summary: AnalyticsSummarySchema,
 });
 
@@ -137,7 +125,6 @@ export const listPostAnalyticsSchema = z.object({
 export const listPostAnalyticsOutputSchema = z.object({
   kind: z.literal("post_analytics_list"),
   youtubeAnalytics: youtubeAnalyticsNoticeSchema.optional(),
-  missingPlatforms: missingPlatformsSchema,
   period: AnalyticsSummarySchema.shape.period,
   mode: AnalyticsModeSchema,
   posts: z.array(PostSummaryItemSchema),
@@ -153,7 +140,6 @@ export const getAccountAnalyticsSchema = z.object({
 export const getAccountAnalyticsOutputSchema = z.object({
   kind: z.literal("account_analytics"),
   youtubeAnalytics: youtubeAnalyticsNoticeSchema.optional(),
-  missingPlatforms: missingPlatformsSchema,
   accounts: z.array(AccountAnalyticsOverviewSchema),
 });
 
@@ -399,7 +385,7 @@ export async function getPostAnalyticsTool(
   const youtubePostIds = new Set(youtubePosts.map((post) => post.id));
   const visiblePosts = posts.filter((post) => post.accounts.length > 0 || !youtubePostIds.has(post.postId));
   const youtubeAnalytics =
-    youtubePostIds.size > 0 ? youtubeAnalyticsNotice(workspaceId, scope.youtubeAvailable) : undefined;
+    youtubePostIds.size > 0 && scope.youtubeAvailable ? youtubeAnalyticsNotice(workspaceId) : undefined;
   const result = {
     kind: "post_analytics" as const,
     posts: visiblePosts,
@@ -407,7 +393,7 @@ export async function getPostAnalyticsTool(
     ...(youtubeAnalytics && { youtubeAnalytics }),
   };
   const text = [
-    ...(youtubeAnalytics ? [youtubeAnalyticsMessage(workspaceId, scope.youtubeAvailable)] : []),
+    ...(youtubePostIds.size > 0 ? [youtubeAnalyticsMessage(workspaceId, scope.youtubeAvailable)] : []),
     ...visiblePosts.map((post) => formatPostAnalytics(post)),
     ...(result.notFound.length > 0 ? [`Not found: ${result.notFound.join(", ")}.`] : []),
   ].join("\n\n");
@@ -440,15 +426,12 @@ async function analyticsHandoff(
     requested.filter((platform) => platform !== "youtube"),
     scope.granted,
   );
-  const notes = missing.length > 0 ? { missingPlatforms: missing } : {};
   const body = missing.length > 0 ? `${text}\n\n${missingPlatformsMessage(missing)}` : text;
-  if (!requested.includes("youtube")) return { ...notes, text: body };
+  if (!requested.includes("youtube")) return { text: body };
 
-  const youtubeAnalytics = youtubeAnalyticsNotice(scope.workspaceId, scope.youtubeAvailable);
   const message = youtubeAnalyticsMessage(scope.workspaceId, scope.youtubeAvailable);
   return {
-    ...notes,
-    youtubeAnalytics,
+    ...(scope.youtubeAvailable && { youtubeAnalytics: youtubeAnalyticsNotice(scope.workspaceId) }),
     text: hasOtherResults || missing.length > 0 ? `${message}\n\n${body}` : message,
   };
 }
@@ -504,7 +487,7 @@ export async function getAnalyticsSummaryTool(
     supported: support.supported.filter((platform) => platform !== "youtube"),
     comingSoon: support.comingSoon.filter((platform) => platform !== "youtube"),
   };
-  return { result: { kind: "analytics_summary" as const, summary, platformSupport, ...notice }, text };
+  return { result: { kind: "analytics_summary" as const, summary, ...notice }, text, app: { platformSupport } };
 }
 
 export async function listPostAnalyticsTool(
@@ -601,5 +584,4 @@ export async function refreshAnalyticsTool(context: McpToolAuthContext, input: z
 
 export const refreshAnalyticsOutputSchema = AnalyticsRefreshResponseSchema.extend({
   youtubeAnalytics: youtubeAnalyticsNoticeSchema.optional(),
-  missingPlatforms: missingPlatformsSchema,
 });

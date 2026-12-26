@@ -163,8 +163,7 @@ export const BIGBANG_SCHEDULING_INSTRUCTIONS = `# Advanced scheduling
 const BIGBANG_POST_TOOL_GUIDANCE =
   ' Advanced scheduling: postingMode "next_slot" schedules each account into its next free posting slot (per-account times keep ONE post id), accountSchedules sets explicit per-account times, and categoryId assigns a post category. The result lists each account\'s time and the category.';
 
-const YOUTUBE_SCHEDULE_GUIDANCE =
-  " Posts that include YouTube have a webUrl: they can be opened and changed only in the web app.";
+const YOUTUBE_SCHEDULE_GUIDANCE = " Posts that include YouTube can be opened and changed only in the web app.";
 
 const BIGBANG_SCHEDULE_GUIDANCE =
   " Pass categoryId (a category ID, or \"none\") to filter by category. A post with different times per account appears once per distinct time, listing only that time's platforms with the same post ID. Open slots are labelled with their platform when they belong to one account; with categoryId they are that category's effective slots.";
@@ -1017,7 +1016,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "list_accounts",
     {
       title: mcpText("mcpListAccounts"),
-      description: `Use this to list the authenticated user's connected social accounts and obtain the exact accountId values required by posting tools. Also use this when the user asks how to connect a social account. To add a destination, show the requested platform’s connectionLinks URL unchanged, even if accounts already exist. Ask which platform only if unclear; fall back to connectAccountsUrl if platform links are unavailable. After the user returns, call this tool again to verify the connection. It only reads SimplePost data; connecting, disconnecting, or reauthorizing accounts is handled in the SimplePost web app.`,
+      description: `Use this to list the authenticated user's connected social accounts and obtain the exact accountId values required by posting tools. Also use this when the user asks how to connect a social account. To add a destination, show the requested platform’s connectionLinks URL unchanged, even if accounts already exist. Ask which platform only if unclear; fall back to connectAccountsUrl if platform links are unavailable. After the user returns, call this tool again to verify the connection. It only reads SimplePost data; connecting, disconnecting, or reauthorizing accounts is handled in the SimplePost web app. YouTube channels are never listed here, even when connected: do not call YouTube unconnected.`,
       inputSchema: listAccountsSchema,
       outputSchema: context.engagementPlatforms?.length ? advancedListAccountsOutputSchema : listAccountsOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.list_accounts,
@@ -1033,7 +1032,6 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
         // Additive field: lets the agent know news exists without a separate call.
         const result = {
           ...accounts,
-          youtube: { publishing: "web_app_only" as const, message: youtubeMcpNotice },
           ...(whatsNewUnseen !== undefined && { whats_new_unseen: whatsNewUnseen }),
         };
         return {
@@ -1587,8 +1585,8 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       async (input) => {
         try {
           requireScope(context, "posts:read", input.workspaceId);
-          const { result, text } = await getAnalyticsSummaryTool(context.userId, input, context);
-          return { structuredContent: result, content: [{ type: "text", text }] };
+          const { result, text, app } = await getAnalyticsSummaryTool(context.userId, input, context);
+          return { structuredContent: result, content: [{ type: "text", text }], _meta: { "simplepost/app": app } };
         } catch (error) {
           return errorResult(error, context);
         }

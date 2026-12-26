@@ -1,4 +1,4 @@
-import { getAppBaseUrl, hasMcpScope } from "@/lib/mcp/config";
+import { hasMcpScope } from "@/lib/mcp/config";
 import type { McpToolAuthContext } from "@/lib/mcp/server";
 import { resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
 import { prisma } from "@/lib/prisma";
@@ -107,9 +107,7 @@ export async function loadTeamCalendar(context: McpToolAuthContext, id: string, 
           status,
           platforms,
           workflowState: post.state.name,
-          ...(youtubeIds.has(post.id) && {
-            webUrl: `${getAppBaseUrl()}/posts/${encodeURIComponent(post.id)}?workspace=${encodeURIComponent(id)}`,
-          }),
+          webOnly: youtubeIds.has(post.id),
           errorMessage: deliveries.find((item) => item.errorMessage)?.errorMessage ?? null,
         },
       ];

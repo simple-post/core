@@ -20,7 +20,13 @@ async function route(req: NextRequest) {
     const query = req.nextUrl.searchParams;
     const result =
       read && query.has("action") && query.get("action") !== "list"
-        ? await readThreads(scope, threadsLookupSchema.parse(Object.fromEntries(query)))
+        ? await readThreads(
+            scope,
+            threadsLookupSchema.parse({
+              ...Object.fromEntries(query),
+              maxPages: query.has("maxPages") ? Number(query.get("maxPages")) : undefined,
+            }),
+          )
         : await monitors(scope, monitorCommand.parse(read ? { action: "list" } : await req.json().catch(() => null)));
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {

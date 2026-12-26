@@ -85,7 +85,6 @@ const slotScopeOutputSchema = z.object({
 export const getPostingSlotsSchema = z.object({ workspaceId: mcpWorkspaceId });
 export const getPostingSlotsOutputSchema = z.object({
   workspaceId: z.string().nullable(),
-  timeZone: z.string().optional().describe("The timezone these wall-clock slot times are in."),
   scopes: z
     .array(slotScopeOutputSchema)
     .describe(
@@ -192,7 +191,7 @@ export const updatePostCategorySchema = z.object({
   name: categoryNameSchema.optional().describe("New name, 1-40 characters, unique within the workspace."),
   color: categoryColorSchema.optional(),
   position: z.number().int().min(0).max(1000).optional().describe("Display order, 0 first."),
-  paused: z.boolean().optional().describe("Pause or resume publishing for this category."),
+  paused: z.boolean().optional().describe("True holds posts. False resumes publishing to connected social accounts."),
   shuffle: z.boolean().optional().describe("Turn random upcoming-slot selection on or off."),
   timeZone: z
     .string()
@@ -271,7 +270,7 @@ export function registerSchedulingTools(
     {
       title: "Get posting slots",
       description:
-        "Use this when the user asks when they usually post, what their posting slots or schedule times are, or before changing them. Returns every posting-slot scope with slots: general slots for all accounts, account-specific slots, and category slots. A post uses the first non-empty scope of category+account, category, account, then general. Omit workspaceId for Personal; pass a team workspaceId from list_workspaces for that workspace's slots. Slot times are local wall-clock times in the timezone used when scheduling. It only reads SimplePost data.",
+        "Use this when the user asks when they usually post, what their posting slots or schedule times are, or before changing them. Returns every posting-slot scope with slots: general slots for all accounts, account-specific slots, and category slots. A post uses the first non-empty scope of category+account, category, account, then general. Omit workspaceId for Personal; pass a team workspaceId from list_workspaces for that workspace's slots. Slot times are local wall-clock times in the user's saved publishing timezone, which get_next_posting_slots returns. It only reads SimplePost data.",
       inputSchema: getPostingSlotsSchema,
       outputSchema: getPostingSlotsOutputSchema,
       annotations: read,
@@ -297,7 +296,7 @@ export function registerSchedulingTools(
           `Times are in ${timeZone}.`,
           ...withNames.map((scope) => `- ${scopeLabel(scope)}: ${describeSlots(scope.slots)}`),
         ].join("\n");
-        return { result: { workspaceId: input.workspaceId ?? null, timeZone, scopes: withNames }, text };
+        return { result: { workspaceId: input.workspaceId ?? null, scopes: withNames }, text };
       }),
   );
 
@@ -477,7 +476,8 @@ export function registerSchedulingTools(
         "Use this when the user asks to rename, recolor, reorder, pause, resume, or shuffle a post category. Pass categoryId and only the fields that change. Pausing holds scheduled posts until you resume the category, which moves overdue ones to the next free slots. Shuffle makes next-slot scheduling pick a random upcoming slot. In a team workspace only workspace admins can change categories.",
       inputSchema: updatePostCategorySchema,
       outputSchema: postCategoryResultSchema,
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: true },
+      // Resuming makes queued posts eligible for delivery to external social networks.
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true, idempotentHint: true },
       _meta: meta("posts:write"),
     },
     (input) =>

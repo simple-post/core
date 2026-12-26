@@ -128,19 +128,21 @@ jobs:
       matrix:
         include:
         # Schedule these independent tests individually so long polls can overlap.
+        # Each runner pairs one CPU-bound CLI file with files that mostly wait.
         - suite: long
-          filter: --fully-parallel --grep
           workers: 4
-          shard: 1/1
+          filter: --fully-parallel --grep "$LONG_SUITES"
+        - suite: long-cli
+          workers: 4
+          filter: --fully-parallel --grep "$LONG_CLI_SUITES" --grep-invert "$LONG_SUITES"
         # Keep the original two workers for timing-sensitive browser assertions.
+        # Split by file name: --shard balances test counts, not observed durations.
         - suite: remaining-1
-          filter: --grep-invert
           workers: 2
-          shard: 1/2
+          filter: --grep "$A_TO_K_FILES" --grep-invert "$LONG_SUITES|$LONG_CLI_SUITES"
         - suite: remaining-2
-          filter: --grep-invert
           workers: 2
-          shard: 2/2
+          filter: --grep-invert "$LONG_SUITES|$LONG_CLI_SUITES|$A_TO_K_FILES"
     steps:
     - *checkout
     - *node
@@ -163,10 +165,12 @@ jobs:
         wait "$chromium_pid"
         wait "$build_pid"
     - name: Run offline end-to-end checks
-      # The inverse filter automatically picks up tests outside the four slow files.
+      # remaining-2 inverts every other filter, so it picks up any unmatched test.
       env:
-        LONG_SUITES: '(browser-verification\.spec|validation-process\.spec|verification-retry\.spec|x-browser\.test)\.ts'
-      run: xvfb-run --auto-servernum yarn e2e:test --workers=${{ matrix.workers }} --shard=${{ matrix.shard }} ${{ matrix.filter }} "$LONG_SUITES"
+        LONG_SUITES: '(validation-process\.spec|x-browser\.test)\.ts'
+        LONG_CLI_SUITES: '(browser-verification|cli-process|verification-retry)\.spec\.ts'
+        A_TO_K_FILES: '(^|[\s/])[a-k][\w-]*\.(spec|test)\.ts'
+      run: xvfb-run --auto-servernum yarn e2e:test --workers=${{ matrix.workers }} ${{ matrix.filter }}
   extensions:
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -134,8 +134,17 @@ jobs:
         include:
         - suite: long
           filter: --grep
-        - suite: remaining
+          workers: 4
+          shard: 1/1
+        # Keep the original two workers for timing-sensitive browser assertions.
+        - suite: remaining-1
           filter: --grep-invert
+          workers: 2
+          shard: 1/2
+        - suite: remaining-2
+          filter: --grep-invert
+          workers: 2
+          shard: 2/2
     steps:
     - *checkout
     - *node
@@ -154,7 +163,7 @@ jobs:
       # count-based shards. The inverse filter automatically picks up new tests.
       env:
         LONG_SUITES: '(browser-verification\.spec|validation-process\.spec|verification-retry\.spec|x-browser\.test)\.ts'
-      run: xvfb-run --auto-servernum yarn e2e:test --workers=4 ${{ matrix.filter }} "$LONG_SUITES"
+      run: xvfb-run --auto-servernum yarn e2e:test --workers=${{ matrix.workers }} --shard=${{ matrix.shard }} ${{ matrix.filter }} "$LONG_SUITES"
   extensions:
     runs-on: ubuntu-latest
     timeout-minutes: 15

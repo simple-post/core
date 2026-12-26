@@ -124,6 +124,7 @@ export default async function McpDocsPage() {
                 copy("Return schedules and post preflights as text and structured data without opening UI"),
                 copy("Create posts for immediate publishing, future scheduling, or draft storage"),
                 copy("Inspect drafts, scheduled, posted, and failed SimplePost records"),
+                copy("View analytics for supported accounts and their posts"),
                 copy("Edit or discard drafts and future scheduled posts"),
                 copy("Return text and structured JSON as a fallback when embedded UI is unavailable"),
               ].map((item) => (
@@ -140,7 +141,6 @@ export default async function McpDocsPage() {
               {[
                 copy("Connect, disconnect, or re-authenticate social accounts through MCP"),
                 copy("Edit or discard posts that were already published, failed, pending, or due for dispatch"),
-                copy("Read analytics or previous social media posts"),
               ].map((item) => (
                 <li key={item} className="flex items-start gap-2.5">
                   <span className="mt-1.5 w-1 h-1 rounded-full bg-[#555555] flex-shrink-0" />
@@ -148,6 +148,11 @@ export default async function McpDocsPage() {
                 </li>
               ))}
             </ul>
+            <p>
+              {copy(
+                "Google requires SimplePost to keep YouTube in the signed-in web app. The MCP server, hosted API, CLI and external AI connectors cannot prepare, schedule or publish YouTube videos or access YouTube data.",
+              )}
+            </p>
           </DocCard>
 
           <DocCard icon={<LockKeyhole className="h-4 w-4" />} label={copy("Auth")} title={copy("Data access")}>

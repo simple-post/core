@@ -813,7 +813,7 @@
   "Quoting an existing post": "Citation d’une publication existante",
   "Read team workspace posts, members, files, analytics, and Inbox activity": "Consulter les publications, les membres, les fichiers, les statistiques et l’activité de la boîte de réception de l’espace d’équipe",
   "Read a created post": "Lire une publication créée",
-  "Read analytics or previous social media posts": "Consulter des données d’analyse ou des publications antérieures sur les réseaux sociaux",
+  "View analytics for supported accounts and their posts": "Consulter les statistiques des comptes compatibles et de leurs publications",
   "Reconnect <part1></part1>": "Reconnecter <part1></part1>",
   "Reconnect account": "Reconnecter le compte",
   "Reconnect required": "Reconnexion nécessaire",
@@ -2103,5 +2103,17 @@
   "Manage a roster of clients with your team.": "Gérez un portefeuille de clients avec votre équipe.",
   "Every plan includes": "Inclus dans tous les forfaits",
   "Publishing to 10 networks, a media library, post series, photo-to-video conversion and scheduling.": "Publication sur 10 réseaux, médiathèque, séries de posts, conversion de photos en vidéos et planification.",
-  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "Utilisez l’<part1>application web</part1>, ChatGPT, Claude, d’<part2>autres clients MCP</part2> ou la <part3>CLI</part3>."
+  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "Utilisez l’<part1>application web</part1>, ChatGPT, Claude, d’<part2>autres clients MCP</part2> ou la <part3>CLI</part3>.",
+  "{{count, number}} drafts created": "{{count, number}} brouillons créés",
+  "{{count, number}} drafts created_one": "{{count, number}} brouillon créé",
+  "{{count, number}} drafts created_many": "{{count, number}} brouillons créés",
+  "{{count, number}} drafts created_other": "{{count, number}} brouillons créés",
+  "{{completed, number}} of {{count, number}} drafts created": "Brouillons créés : {{completed, number}} sur {{count, number}}",
+  "{{completed, number}} of {{count, number}} drafts created_one": "Brouillons créés : {{completed, number}} sur {{count, number}}",
+  "{{completed, number}} of {{count, number}} drafts created_many": "Brouillons créés : {{completed, number}} sur {{count, number}}",
+  "{{completed, number}} of {{count, number}} drafts created_other": "Brouillons créés : {{completed, number}} sur {{count, number}}",
+  "{{count, number}} sent for approval": "Envois pour approbation : {{count, number}}",
+  "{{completed, number}} of {{count, number}} sent for approval": "Envois pour approbation : {{completed, number}} sur {{count, number}}",
+  "{{count, number}} scheduled": "Publications planifiées : {{count, number}}",
+  "{{completed, number}} of {{count, number}} scheduled": "Publications planifiées : {{completed, number}} sur {{count, number}}"
 }

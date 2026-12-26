@@ -799,7 +799,7 @@
   "Quoting an existing post": "既存の投稿を引用中",
   "Read team workspace posts, members, files, analytics, and Inbox activity": "チームワークスペースの投稿、メンバー、ファイル、分析、受信トレイのアクティビティを閲覧する",
   "Read a created post": "作成済みの投稿を読み取る",
-  "Read analytics or previous social media posts": "SNS の分析データや過去の投稿を読み取る",
+  "View analytics for supported accounts and their posts": "対応しているアカウントとその投稿の分析データを確認する",
   "Reconnect <part1></part1>": "<part1></part1> を再接続",
   "Reconnect account": "アカウントを再接続",
   "Reconnect required": "アカウントの再接続が必要です",
@@ -2033,5 +2033,13 @@
   "Manage a roster of clients with your team.": "複数のクライアントをチームで管理できます。",
   "Every plan includes": "すべてのプランに含まれる機能",
   "Publishing to 10 networks, a media library, post series, photo-to-video conversion and scheduling.": "10のSNSへの投稿、メディアライブラリ、投稿シリーズ、写真から動画への変換、予約投稿。",
-  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "<part1>Webアプリ</part1>、ChatGPT、Claude、<part2>その他のMCPクライアント</part2>、<part3>CLI</part3>から利用できます。"
+  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "<part1>Webアプリ</part1>、ChatGPT、Claude、<part2>その他のMCPクライアント</part2>、<part3>CLI</part3>から利用できます。",
+  "{{count, number}} drafts created": "下書きを{{count, number}}件作成済み",
+  "{{count, number}} drafts created_other": "下書きを{{count, number}}件作成済み",
+  "{{completed, number}} of {{count, number}} drafts created": "{{count, number}}件中{{completed, number}}件の下書きを作成済み",
+  "{{completed, number}} of {{count, number}} drafts created_other": "{{count, number}}件中{{completed, number}}件の下書きを作成済み",
+  "{{count, number}} sent for approval": "{{count, number}}件を承認申請済み",
+  "{{completed, number}} of {{count, number}} sent for approval": "{{count, number}}件中{{completed, number}}件を承認申請済み",
+  "{{count, number}} scheduled": "{{count, number}}件を予約済み",
+  "{{completed, number}} of {{count, number}} scheduled": "{{count, number}}件中{{completed, number}}件を予約済み"
 }

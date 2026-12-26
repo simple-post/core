@@ -806,7 +806,7 @@
   "Quoting an existing post": "मौजूदा पोस्ट को कोट किया जा रहा है",
   "Read team workspace posts, members, files, analytics, and Inbox activity": "टीम के कार्यक्षेत्र की पोस्ट, सदस्य, फ़ाइलें, विश्लेषण और इनबॉक्स गतिविधि देखें",
   "Read a created post": "बनाई गई पोस्ट पढ़ें",
-  "Read analytics or previous social media posts": "ऐनलिटिक्स या पिछली सोशल मीडिया पोस्ट पढ़ना",
+  "View analytics for supported accounts and their posts": "समर्थित खातों और उनकी पोस्ट के आँकड़े देखें",
   "Reconnect <part1></part1>": "<part1></part1> दोबारा जोड़ें",
   "Reconnect account": "खाता दोबारा जोड़ें",
   "Reconnect required": "दोबारा जोड़ना ज़रूरी है",
@@ -2068,5 +2068,15 @@
   "Manage a roster of clients with your team.": "अपनी टीम के साथ कई क्लाइंट सँभालें।",
   "Every plan includes": "हर प्लान में शामिल",
   "Publishing to 10 networks, a media library, post series, photo-to-video conversion and scheduling.": "10 नेटवर्क पर पब्लिशिंग, मीडिया लाइब्रेरी, पोस्ट सीरीज़, फ़ोटो को वीडियो में बदलना और शेड्यूलिंग।",
-  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "<part1>वेब ऐप</part1>, ChatGPT, Claude, <part2>अन्य MCP क्लाइंट</part2> या <part3>CLI</part3> का इस्तेमाल करें।"
+  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "<part1>वेब ऐप</part1>, ChatGPT, Claude, <part2>अन्य MCP क्लाइंट</part2> या <part3>CLI</part3> का इस्तेमाल करें।",
+  "{{count, number}} drafts created": "{{count, number}} ड्राफ़्ट बनाए गए",
+  "{{count, number}} drafts created_one": "{{count, number}} ड्राफ़्ट बनाया गया",
+  "{{count, number}} drafts created_other": "{{count, number}} ड्राफ़्ट बनाए गए",
+  "{{completed, number}} of {{count, number}} drafts created": "बनाए गए ड्राफ़्ट: {{count, number}} में से {{completed, number}}",
+  "{{completed, number}} of {{count, number}} drafts created_one": "बनाए गए ड्राफ़्ट: {{count, number}} में से {{completed, number}}",
+  "{{completed, number}} of {{count, number}} drafts created_other": "बनाए गए ड्राफ़्ट: {{count, number}} में से {{completed, number}}",
+  "{{count, number}} sent for approval": "मंज़ूरी के लिए भेजी गई पोस्ट: {{count, number}}",
+  "{{completed, number}} of {{count, number}} sent for approval": "मंज़ूरी के लिए भेजी गई पोस्ट: {{count, number}} में से {{completed, number}}",
+  "{{count, number}} scheduled": "शेड्यूल की गई पोस्ट: {{count, number}}",
+  "{{completed, number}} of {{count, number}} scheduled": "शेड्यूल की गई पोस्ट: {{count, number}} में से {{completed, number}}"
 }

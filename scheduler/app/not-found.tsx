@@ -4,6 +4,12 @@ import { Button } from "@/components/ui/button";
 import { UiCopy } from "@/components/ui-copy";
 import { getUiCopy } from "@/lib/i18n/request-copy";
 
+export async function generateMetadata() {
+  const { copy } = await getUiCopy();
+  const heading = copy("Page <part1>not found</part1>").replaceAll(/<\/?part1>/g, "");
+  return { title: `404 - ${heading} - SimplePost` };
+}
+
 export default async function NotFound() {
   const { copy } = await getUiCopy();
   return (

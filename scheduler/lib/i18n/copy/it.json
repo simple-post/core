@@ -813,7 +813,7 @@
   "Quoting an existing post": "Citazione di un post esistente",
   "Read team workspace posts, members, files, analytics, and Inbox activity": "Consultare post, membri, file, statistiche e attività della posta in arrivo dello spazio di lavoro del team",
   "Read a created post": "Leggi un post creato",
-  "Read analytics or previous social media posts": "Leggere dati analitici o post precedenti dei social",
+  "View analytics for supported accounts and their posts": "Consulta le statistiche degli account supportati e dei loro post",
   "Reconnect <part1></part1>": "Ricollega <part1></part1>",
   "Reconnect account": "Ricollega account",
   "Reconnect required": "Occorre ricollegare l’account",
@@ -2103,5 +2103,17 @@
   "Manage a roster of clients with your team.": "Gestisci più clienti con il tuo team.",
   "Every plan includes": "Tutti i piani includono",
   "Publishing to 10 networks, a media library, post series, photo-to-video conversion and scheduling.": "Pubblicazione su 10 social network, libreria multimediale, serie di post, conversione da foto a video e programmazione.",
-  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "Usa l'<part1>app web</part1>, ChatGPT, Claude, <part2>altri client MCP</part2> o la <part3>CLI</part3>."
+  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "Usa l'<part1>app web</part1>, ChatGPT, Claude, <part2>altri client MCP</part2> o la <part3>CLI</part3>.",
+  "{{count, number}} drafts created": "{{count, number}} bozze create",
+  "{{count, number}} drafts created_one": "{{count, number}} bozza creata",
+  "{{count, number}} drafts created_many": "{{count, number}} bozze create",
+  "{{count, number}} drafts created_other": "{{count, number}} bozze create",
+  "{{completed, number}} of {{count, number}} drafts created": "Bozze create: {{completed, number}} su {{count, number}}",
+  "{{completed, number}} of {{count, number}} drafts created_one": "Bozze create: {{completed, number}} su {{count, number}}",
+  "{{completed, number}} of {{count, number}} drafts created_many": "Bozze create: {{completed, number}} su {{count, number}}",
+  "{{completed, number}} of {{count, number}} drafts created_other": "Bozze create: {{completed, number}} su {{count, number}}",
+  "{{count, number}} sent for approval": "Invii per approvazione: {{count, number}}",
+  "{{completed, number}} of {{count, number}} sent for approval": "Invii per approvazione: {{completed, number}} su {{count, number}}",
+  "{{count, number}} scheduled": "Post programmati: {{count, number}}",
+  "{{completed, number}} of {{count, number}} scheduled": "Post programmati: {{completed, number}} su {{count, number}}"
 }

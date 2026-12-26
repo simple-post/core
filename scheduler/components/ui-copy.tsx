@@ -1,6 +1,6 @@
 "use client";
 
-import { cloneElement, createElement, Fragment, isValidElement, type ReactNode } from "react";
+import { Children, cloneElement, createElement, Fragment, isValidElement, type ReactNode } from "react";
 
 import { renderMessage } from "@/lib/i18n/rich-message";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -29,10 +29,13 @@ export function UiCopy({
   return renderMessage(
     copy(source, placeholders),
     (name, children, key) => {
-      const element = components[name];
+      const slot = components[name];
       // RSC can serialize an opaque Fragment as its scalar children. Keep the
       // slot intact instead of reading element.props or reconstructing user text.
-      if (opaqueSlots.has(name)) return createElement(Fragment, { key }, element);
+      if (opaqueSlots.has(name)) return createElement(Fragment, { key }, slot);
+      // React may defer an RSC slot during SSR. Resolve it before testing its
+      // element type so links and formatting match the hydrated client.
+      const [element] = Children.toArray(slot);
       if (!isValidElement(element)) return children;
       return element.type === "br" ? cloneElement(element, { key }) : cloneElement(element, { key }, children);
     },

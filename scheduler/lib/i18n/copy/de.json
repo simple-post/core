@@ -806,7 +806,7 @@
   "Quoting an existing post": "Ein bestehender Beitrag wird zitiert",
   "Read team workspace posts, members, files, analytics, and Inbox activity": "Beiträge, Mitglieder, Dateien, Analysen und Posteingangsaktivitäten im Team-Arbeitsbereich ansehen",
   "Read a created post": "Erstellten Beitrag lesen",
-  "Read analytics or previous social media posts": "Analysedaten oder frühere Social-Media-Beiträge lesen",
+  "View analytics for supported accounts and their posts": "Statistiken für unterstützte Konten und deren Beiträge ansehen",
   "Reconnect <part1></part1>": "<part1></part1> erneut verbinden",
   "Reconnect account": "Konto erneut verbinden",
   "Reconnect required": "Erneute Verbindung erforderlich",
@@ -2068,5 +2068,15 @@
   "Manage a roster of clients with your team.": "Betreue mit deinem Team viele Kunden.",
   "Every plan includes": "In jedem Tarif enthalten",
   "Publishing to 10 networks, a media library, post series, photo-to-video conversion and scheduling.": "Veröffentlichen in 10 Netzwerken, Medienbibliothek, Post-Serien, Umwandlung von Fotos in Videos und Planung.",
-  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "Nutze die <part1>Web-App</part1>, ChatGPT, Claude, <part2>andere MCP-Clients</part2> oder die <part3>CLI</part3>."
+  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "Nutze die <part1>Web-App</part1>, ChatGPT, Claude, <part2>andere MCP-Clients</part2> oder die <part3>CLI</part3>.",
+  "{{count, number}} drafts created": "{{count, number}} Entwürfe erstellt",
+  "{{count, number}} drafts created_one": "{{count, number}} Entwurf erstellt",
+  "{{count, number}} drafts created_other": "{{count, number}} Entwürfe erstellt",
+  "{{completed, number}} of {{count, number}} drafts created": "{{completed, number}} von {{count, number}} Entwürfen erstellt",
+  "{{completed, number}} of {{count, number}} drafts created_one": "{{completed, number}} von {{count, number}} Entwurf erstellt",
+  "{{completed, number}} of {{count, number}} drafts created_other": "{{completed, number}} von {{count, number}} Entwürfen erstellt",
+  "{{count, number}} sent for approval": "{{count, number}} zur Freigabe gesendet",
+  "{{completed, number}} of {{count, number}} sent for approval": "{{completed, number}} von {{count, number}} zur Freigabe gesendet",
+  "{{count, number}} scheduled": "{{count, number}} geplant",
+  "{{completed, number}} of {{count, number}} scheduled": "{{completed, number}} von {{count, number}} geplant"
 }

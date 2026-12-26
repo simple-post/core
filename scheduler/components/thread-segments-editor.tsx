@@ -1,6 +1,6 @@
 "use client";
 
-import type { ClipboardEvent, ReactNode } from "react";
+import { useState, type ClipboardEvent, type ReactNode } from "react";
 
 import { Plus, X } from "lucide-react";
 
@@ -30,6 +30,11 @@ export function ThreadSegmentsEditor({
   renderMedia,
 }: ThreadSegmentsEditorProps) {
   const { copy } = useUiCopy();
+  // Replies can be appended or removed while files are uploading. Keep each
+  // uploader mounted on its original reply, even when its index changes.
+  const [retainedKeys, setRetainedKeys] = useState<number[]>([]);
+  const keys = retainedKeys.slice(0, thread.length);
+  while (keys.length < thread.length) keys.push((keys.at(-1) ?? -1) + 1);
   const atLimit = maxThreadSegments != null && thread.length + 1 >= maxThreadSegments;
 
   return (
@@ -37,7 +42,7 @@ export function ThreadSegmentsEditor({
       {thread.length > 0 && (
         <div className="space-y-0">
           {thread.map((segment, index) => (
-            <div key={index} className="flex gap-3">
+            <div key={keys[index]} className="flex gap-3">
               <div className="flex flex-col items-center pt-1">
                 <div className="w-px bg-border flex-1" />
               </div>
@@ -52,7 +57,10 @@ export function ThreadSegmentsEditor({
                     size="sm"
                     className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
                     aria-label={copy("Remove post {{index, number}}", { index: index + 2 })}
-                    onClick={() => onRemove(index)}>
+                    onClick={() => {
+                      setRetainedKeys(keys.filter((_, i) => i !== index));
+                      onRemove(index);
+                    }}>
                     <X className="h-3.5 w-3.5" />
                   </Button>
                 </div>

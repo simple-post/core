@@ -74,7 +74,7 @@ export default async function TermsPage() {
             <p className="text-muted-foreground leading-relaxed mb-3">
               {copy("To use the Service, you must create an account. You agree to:")}{" "}
             </p>
-            <ul className="list-disc list-inside space-y-2 text-muted-foreground ms-4">
+            <ul className="list-disc list-outside ps-6 space-y-2 text-muted-foreground">
               <li>{copy("Provide accurate, current, and complete information during the registration process")}</li>
               <li>{copy("Maintain and promptly update your account information")}</li>
               <li>{copy("Maintain the security of your account credentials")}</li>
@@ -128,7 +128,7 @@ export default async function TermsPage() {
           <section>
             <h2 className="text-xl font-semibold tracking-[-0.025em] mb-3">{copy("6. Acceptable Use")}</h2>
             <p className="text-muted-foreground leading-relaxed mb-3">{copy("You agree not to use the Service to:")}</p>
-            <ul className="list-disc list-inside space-y-2 text-muted-foreground ms-4">
+            <ul className="list-disc list-outside ps-6 space-y-2 text-muted-foreground">
               <li>
                 {copy(
                   "Post content that is illegal, harmful, threatening, abusive, harassing, or otherwise objectionable",

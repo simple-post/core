@@ -6,6 +6,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { UiCopy } from "@/components/ui-copy";
 import { getUiCopy } from "@/lib/i18n/request-copy";
 
+export async function generateMetadata() {
+  const { copy } = await getUiCopy();
+  return { title: `${copy("Data deletion")} - SimplePost` };
+}
+
 export default async function DataDeletionPage() {
   const { copy, locale } = await getUiCopy();
   return (
@@ -65,7 +70,7 @@ export default async function DataDeletionPage() {
             <CardContent className="space-y-3">
               <div className="space-y-2">
                 <h4 className="font-medium text-foreground">{copy("Account Information")}</h4>
-                <ul className="list-disc list-inside text-muted-foreground space-y-1 ml-2">
+                <ul className="list-disc list-outside ps-5 text-muted-foreground space-y-1">
                   <li>{copy("Email address and profile information")}</li>
                   <li>{copy("Connected social media account credentials (access tokens)")}</li>
                   <li>{copy("Social media account usernames and profile pictures")}</li>
@@ -73,7 +78,7 @@ export default async function DataDeletionPage() {
               </div>
               <div className="space-y-2">
                 <h4 className="font-medium text-foreground">{copy("Content Data")}</h4>
-                <ul className="list-disc list-inside text-muted-foreground space-y-1 ml-2">
+                <ul className="list-disc list-outside ps-5 text-muted-foreground space-y-1">
                   <li>{copy("Scheduled posts (text content and metadata)")}</li>
                   <li>{copy("Uploaded media files (images and videos)")}</li>
                   <li>{copy("Post history and publishing status")}</li>
@@ -106,7 +111,7 @@ export default async function DataDeletionPage() {
                     "If you only want to remove specific social media connections while keeping your SimplePost account:",
                   )}{" "}
                 </p>
-                <ol className="list-decimal list-inside text-muted-foreground space-y-2 ms-8">
+                <ol className="list-decimal list-outside ps-6 text-muted-foreground space-y-2 ms-8">
                   <li>{copy("Log in to your SimplePost account")}</li>
                   <li>{copy("Navigate to the Accounts page")}</li>
                   <li>{copy('Click "Disconnect" on any connected social media account')}</li>
@@ -151,7 +156,7 @@ export default async function DataDeletionPage() {
                     }}
                   />
                 </p>
-                <ol className="list-decimal list-inside text-muted-foreground space-y-2 ms-8">
+                <ol className="list-decimal list-outside ps-6 text-muted-foreground space-y-2 ms-8">
                   <li>{copy("State that you want your SimplePost account and associated data deleted")}</li>
                   <li>{copy("Include the email address used for your SimplePost account")}</li>
                   <li>{copy("Complete any identity verification requested by support")}</li>
@@ -210,7 +215,7 @@ export default async function DataDeletionPage() {
             </CardHeader>
             <CardContent className="space-y-3">
               <p className="text-muted-foreground">{copy("When you delete your data or account:")}</p>
-              <ul className="list-disc list-inside text-muted-foreground space-y-2 ml-2">
+              <ul className="list-disc list-outside ps-5 text-muted-foreground space-y-2">
                 <li>
                   {copy(
                     "Your personal information is deleted or anonymized except where retention is legally required",
@@ -244,7 +249,7 @@ export default async function DataDeletionPage() {
               <p className="text-muted-foreground">
                 {copy("We may retain certain information for legal compliance purposes:")}
               </p>
-              <ul className="list-disc list-inside text-muted-foreground space-y-2 ml-2">
+              <ul className="list-disc list-outside ps-5 text-muted-foreground space-y-2">
                 <li>
                   <UiCopy
                     source="<part1>Transaction logs:</part1> Retained for up to 90 days for security and fraud prevention"
@@ -277,11 +282,11 @@ export default async function DataDeletionPage() {
                   "When you connect social media accounts, we receive access tokens from third-party platforms (Facebook, Instagram, X, YouTube, TikTok, Telegram). To fully remove your data:",
                 )}{" "}
               </p>
-              <ol className="list-decimal list-inside text-muted-foreground space-y-2 ml-2">
+              <ol className="list-decimal list-outside ps-6 text-muted-foreground space-y-2">
                 <li>{copy("Delete or disconnect your accounts from SimplePost")}</li>
                 <li>
                   {copy("Visit each social media platform's app settings and revoke SimplePost's access:")}{" "}
-                  <ul className="list-disc list-inside ml-6 mt-2 space-y-1">
+                  <ul className="list-disc list-outside ps-5 mt-2 space-y-1">
                     <li>{copy("Facebook: Settings → Apps and Websites")}</li>
                     <li>{copy("Instagram: Settings → Security → Apps and Websites")}</li>
                     <li>{copy("X (Twitter): Settings → Security and account access → Apps and sessions")}</li>

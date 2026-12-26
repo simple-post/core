@@ -1,6 +1,6 @@
 import { createElement } from "react";
 
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 
 import { UiCopy } from "@/components/ui-copy";
 import { UiLocaleProvider } from "@/lib/i18n/client";
@@ -17,6 +17,15 @@ describe("authored UI copy overlays", () => {
     expect(french("{{count}} days left", { count: 2 })).toBe("MANY 2");
     expect(japanese("{{count}} days left", { count: 1000 })).toBe("JA 1,000");
     expect(createTranslator("en", {})("{{count}} days left", { count: 1 })).toBe("1 day left");
+  });
+
+  it("keeps a deferred server-rendered link clickable before hydration", async () => {
+    const node = createElement(UiCopy, {
+      source: "Install <part1>SimplePost</part1>",
+      components: { part1: Promise.resolve(createElement("a", { href: "/install" })) },
+    });
+    const stream = await renderToReadableStream(node);
+    expect(await new Response(stream).text()).toContain('<a href="/install">SimplePost</a>');
   });
 
   it("reorders authored rich text while preserving user slots and fixed link destinations", () => {

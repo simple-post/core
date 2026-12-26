@@ -5,6 +5,8 @@ name: Run Checks and Tests
     - opened
     - synchronize
     - reopened
+permissions:
+  contents: read
 jobs:
   source:
     runs-on: ubuntu-latest
@@ -98,24 +100,17 @@ jobs:
       with:
         path: ${{ runner.temp }}/media-packages/*.deb
         key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.media-image.outputs.version }}-media-packages-v1
-    - &media-dependencies
-      name: Install dependencies and media inspection runtime
+    - name: Install dependencies and media inspection runtime
       run: |
         yarn install --immutable &
         yarn_pid=$!
-        if command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null; then
-          ffmpeg -version
-          ffprobe -version
-        else
-          mkdir -p "$RUNNER_TEMP/media-packages/partial"
-          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
-          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Dir::Cache::archives="$RUNNER_TEMP/media-packages" -o Binary::apt-get::APT::Keep-Downloaded-Packages=true install -y --no-install-recommends ffmpeg
-        fi
+        bash .github/scripts/install-media-runtime.sh
         wait "$yarn_pid"
     - name: Run SDK tests with coverage
       env:
         NODE_OPTIONS: --max_old_space_size=4096
-      run: yarn test:coverage --maxWorkers=2
+      # The root coverage script sets --maxWorkers=1. Jest honors the first value.
+      run: yarn jest --coverage --maxWorkers=2 --workerIdleMemoryLimit=2GB
     - name: Upload coverage reports
       uses: codecov/codecov-action@v4
       if: success()
@@ -132,8 +127,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+        # Schedule these independent tests individually so long polls can overlap.
         - suite: long
-          filter: --grep
+          filter: --fully-parallel --grep
           workers: 4
           shard: 1/1
         # Keep the original two workers for timing-sensitive browser assertions.
@@ -151,16 +147,23 @@ jobs:
     - *corepack
     - *image
     - *media-cache
-    - *media-dependencies
-    - name: Build CLI and SDK while installing Chromium
+    - name: Install dependencies, media runtime and Chromium, and build CLI and SDK
       run: |
+        bash .github/scripts/install-media-runtime.sh &
+        media_pid=$!
+        yarn install --immutable
+        # The build and the browser download need node_modules but not apt.
         yarn workspace @simple-post/cli build &
         build_pid=$!
-        yarn workspace @simple-post/e2e exec playwright install --with-deps chromium
+        yarn workspace @simple-post/e2e exec playwright install --only-shell chromium &
+        chromium_pid=$!
+        # Chromium's system packages need the apt lock held by the media install.
+        wait "$media_pid"
+        yarn workspace @simple-post/e2e exec playwright install-deps chromium
+        wait "$chromium_pid"
         wait "$build_pid"
     - name: Run offline end-to-end checks
-      # Start the four slow files together instead of leaving them at the end of
-      # count-based shards. The inverse filter automatically picks up new tests.
+      # The inverse filter automatically picks up tests outside the four slow files.
       env:
         LONG_SUITES: '(browser-verification\.spec|validation-process\.spec|verification-retry\.spec|x-browser\.test)\.ts'
       run: xvfb-run --auto-servernum yarn e2e:test --workers=${{ matrix.workers }} --shard=${{ matrix.shard }} ${{ matrix.filter }} "$LONG_SUITES"

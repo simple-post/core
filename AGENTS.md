@@ -19,3 +19,13 @@ from the operator rather than guessing an endpoint or using public database acce
   transactions where practical.
 - Do not run migrations, resets, or seed commands merely to test connectivity.
   Do not change firewall rules or public database exposure as part of connecting.
+
+## Scheduler feedback during development
+
+- For repeat checks in one checkout, run `yarn workspace @simple-post/scheduler check:cached`.
+  It caches ESLint by file content. Use the regular check after changing dependencies,
+  imports or configuration, and run the complete checks before submission.
+- When waiting for a pull request, use a single
+  `gh pr checks <number> --watch --interval 5 --fail-fast` watcher.
+  Check the first failure immediately and confirm all checks for the current
+  PR head before relying on a passing result. Missing checks need investigation.

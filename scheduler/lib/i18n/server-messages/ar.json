@@ -1096,7 +1096,7 @@
   "Connected account ID, or null when the slots apply to every account.": "معرّف الحساب، أو null لكل الحسابات.",
   "Every posting-slot scope with slots, general first. A post uses the first non-empty scope of: its category and account, its category, its account, then general.": "النطاقات غير الفارغة، العام أولاً: فئة+حساب، فئة، حساب، ثم عام.",
   "No free posting slot for {{account}} in the next {{days}} days. Add posting slots in Settings.": "لا يوجد موعد نشر حر لـ {{account}} خلال الأيام {{days}} القادمة. أضف مواعيد نشر في الإعدادات.",
-  "Pause or resume publishing for this category.": "إيقاف النشر أو استئنافه لهذه الفئة.",
+  "True holds posts. False resumes publishing to connected social accounts.": "اضبط القيمة على true لتعليق المنشورات المجدولة، أو على false للسماح للمجدول بنشرها مجددًا على حسابات التواصل الاجتماعي المتصلة.",
   "Pick a random upcoming slot instead of the soonest one.": "اختر موعدًا عشوائيًا بدل الأقرب.",
   "Set to 'draft' to save as a draft or 'schedule' to schedule for later. Omit to keep the current state. 'next_slot' schedules each account into its next free posting slot (see get_posting_slots). Accounts can get different times, including two accounts on the same platform, but it stays ONE post. A category with shuffle picks a random upcoming slot instead of the soonest one.": "اضبطه على 'draft' للحفظ كمسودة أو 'schedule' للجدولة لوقت لاحق. احذفه للإبقاء على الحالة الحالية. يجدول 'next_slot' كل منصة في موعد النشر الحر التالي الخاص بها (انظر get_posting_slots)؛ قد تحصل الحسابات على منصات مختلفة على أوقات مختلفة لكنه يبقى منشورًا واحدًا.",
   "Start the category paused so its posts do not publish.": "ابدأ الفئة متوقفة حتى لا تُنشر.",

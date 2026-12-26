@@ -25,6 +25,9 @@ jest.mock("@/lib/auth/auth-client", () => ({
     },
   },
 }));
+jest.mock("@/lib/config/runtime", () => ({
+  appSettings: { NEXT_PUBLIC_ENABLED_SOCIAL_PROVIDERS: "linkedin,instagram,youtube" },
+}));
 jest.mock("@/components/platform-icons", () => ({ PlatformIcon: () => null }));
 jest.mock("@/lib/analytics/first-touch", () => ({ captureFirstTouch: jest.fn() }));
 jest.mock("@/lib/analytics/plausible", () => ({ trackEvent: jest.fn() }));
@@ -55,6 +58,14 @@ async function start(email: string, callbackURL?: string) {
     fireEvent.click(screen.getByRole("button", { name: "Continue with email" }));
   });
 }
+
+it("counts and identifies only the enabled destinations available in chat", async () => {
+  await act(async () => {
+    render(createElement(LoginForm));
+  });
+  expect(screen.getByText(/2 networks/)).toBeDefined();
+  expect(screen.getAllByRole("img").map((icon) => icon.getAttribute("aria-label"))).toEqual(["Instagram", "LinkedIn"]);
+});
 
 it("uses email codes for regular accounts even when demo login is enabled", async () => {
   await start("person@example.com");

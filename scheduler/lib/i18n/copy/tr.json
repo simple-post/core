@@ -806,7 +806,7 @@
   "Quoting an existing post": "Mevcut bir gönderi alıntılanıyor",
   "Read team workspace posts, members, files, analytics, and Inbox activity": "Ekip çalışma alanındaki gönderileri, üyeleri, dosyaları, analizleri ve gelen kutusu etkinliğini görüntüleme",
   "Read a created post": "Oluşturulan gönderiyi oku",
-  "Read analytics or previous social media posts": "Analiz verilerini veya eski sosyal medya gönderilerini okuma",
+  "View analytics for supported accounts and their posts": "Desteklenen hesapların ve gönderilerinin analizlerini görüntüleme",
   "Reconnect <part1></part1>": "<part1></part1> hesabını yeniden bağla",
   "Reconnect account": "Hesabı yeniden bağla",
   "Reconnect required": "Yeniden bağlanması gerekiyor",
@@ -2068,5 +2068,15 @@
   "Manage a roster of clients with your team.": "Birden fazla müşteriyi ekibinizle yönetin.",
   "Every plan includes": "Her plana dahil",
   "Publishing to 10 networks, a media library, post series, photo-to-video conversion and scheduling.": "10 ağda yayınlama, medya kütüphanesi, gönderi serileri, fotoğraftan videoya dönüştürme ve zamanlama.",
-  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "<part1>Web uygulaması</part1>, ChatGPT, Claude, <part2>diğer MCP istemcileri</part2> veya <part3>CLI</part3> üzerinden kullanın."
+  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "<part1>Web uygulaması</part1>, ChatGPT, Claude, <part2>diğer MCP istemcileri</part2> veya <part3>CLI</part3> üzerinden kullanın.",
+  "{{count, number}} drafts created": "{{count, number}} taslak oluşturuldu",
+  "{{count, number}} drafts created_one": "{{count, number}} taslak oluşturuldu",
+  "{{count, number}} drafts created_other": "{{count, number}} taslak oluşturuldu",
+  "{{completed, number}} of {{count, number}} drafts created": "{{count, number}} taslaktan {{completed, number}} tanesi oluşturuldu",
+  "{{completed, number}} of {{count, number}} drafts created_one": "{{count, number}} taslaktan {{completed, number}} tanesi oluşturuldu",
+  "{{completed, number}} of {{count, number}} drafts created_other": "{{count, number}} taslaktan {{completed, number}} tanesi oluşturuldu",
+  "{{count, number}} sent for approval": "{{count, number}} gönderi onaya gönderildi",
+  "{{completed, number}} of {{count, number}} sent for approval": "{{count, number}} gönderiden {{completed, number}} tanesi onaya gönderildi",
+  "{{count, number}} scheduled": "{{count, number}} gönderi zamanlandı",
+  "{{completed, number}} of {{count, number}} scheduled": "{{count, number}} gönderiden {{completed, number}} tanesi zamanlandı"
 }

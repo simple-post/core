@@ -813,7 +813,7 @@
   "Quoting an existing post": "Citando uma publicação existente",
   "Read team workspace posts, members, files, analytics, and Inbox activity": "Consultar publicações, membros, arquivos, análises e atividades da caixa de entrada do espaço de trabalho da equipe",
   "Read a created post": "Ler uma publicação criada",
-  "Read analytics or previous social media posts": "Ler métricas ou publicações anteriores de redes sociais",
+  "View analytics for supported accounts and their posts": "Ver as métricas das contas compatíveis e de suas publicações",
   "Reconnect <part1></part1>": "Reconectar <part1></part1>",
   "Reconnect account": "Reconectar conta",
   "Reconnect required": "É preciso reconectar",
@@ -2103,5 +2103,17 @@
   "Manage a roster of clients with your team.": "Gerencie uma carteira de clientes com sua equipe.",
   "Every plan includes": "Todos os planos incluem",
   "Publishing to 10 networks, a media library, post series, photo-to-video conversion and scheduling.": "Publicação em 10 redes, biblioteca de mídia, séries de posts, conversão de foto em vídeo e agendamento.",
-  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "Use o <part1>app web</part1>, o ChatGPT, o Claude, <part2>outros clientes MCP</part2> ou a <part3>CLI</part3>."
+  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "Use o <part1>app web</part1>, o ChatGPT, o Claude, <part2>outros clientes MCP</part2> ou a <part3>CLI</part3>.",
+  "{{count, number}} drafts created": "{{count, number}} rascunhos criados",
+  "{{count, number}} drafts created_one": "{{count, number}} rascunho criado",
+  "{{count, number}} drafts created_many": "{{count, number}} rascunhos criados",
+  "{{count, number}} drafts created_other": "{{count, number}} rascunhos criados",
+  "{{completed, number}} of {{count, number}} drafts created": "{{completed, number}} de {{count, number}} rascunhos criados",
+  "{{completed, number}} of {{count, number}} drafts created_one": "{{completed, number}} de {{count, number}} rascunho criado",
+  "{{completed, number}} of {{count, number}} drafts created_many": "{{completed, number}} de {{count, number}} rascunhos criados",
+  "{{completed, number}} of {{count, number}} drafts created_other": "{{completed, number}} de {{count, number}} rascunhos criados",
+  "{{count, number}} sent for approval": "Envios para aprovação: {{count, number}}",
+  "{{completed, number}} of {{count, number}} sent for approval": "Envios para aprovação: {{completed, number}} de {{count, number}}",
+  "{{count, number}} scheduled": "Publicações agendadas: {{count, number}}",
+  "{{completed, number}} of {{count, number}} scheduled": "Publicações agendadas: {{completed, number}} de {{count, number}}"
 }

@@ -799,7 +799,7 @@
   "Quoting an existing post": "기존 게시물 인용 중",
   "Read team workspace posts, members, files, analytics, and Inbox activity": "팀 워크스페이스의 게시물, 구성원, 파일, 분석 및 받은 편지함 활동 보기",
   "Read a created post": "생성된 게시물 읽기",
-  "Read analytics or previous social media posts": "분석 데이터 또는 이전 소셜 미디어 게시물 읽기",
+  "View analytics for supported accounts and their posts": "지원되는 계정과 해당 게시물의 분석 데이터 보기",
   "Reconnect <part1></part1>": "<part1></part1> 다시 연결",
   "Reconnect account": "계정 다시 연결",
   "Reconnect required": "다시 연결해야 합니다",
@@ -2033,5 +2033,13 @@
   "Manage a roster of clients with your team.": "팀과 함께 여러 클라이언트를 관리하세요.",
   "Every plan includes": "모든 요금제에 포함",
   "Publishing to 10 networks, a media library, post series, photo-to-video conversion and scheduling.": "10개 네트워크 게시, 미디어 라이브러리, 게시물 시리즈, 사진-동영상 변환, 예약 기능.",
-  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "<part1>웹 앱</part1>, ChatGPT, Claude, <part2>기타 MCP 클라이언트</part2> 또는 <part3>CLI</part3>에서 사용하세요."
+  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "<part1>웹 앱</part1>, ChatGPT, Claude, <part2>기타 MCP 클라이언트</part2> 또는 <part3>CLI</part3>에서 사용하세요.",
+  "{{count, number}} drafts created": "초안 {{count, number}}개 생성됨",
+  "{{count, number}} drafts created_other": "초안 {{count, number}}개 생성됨",
+  "{{completed, number}} of {{count, number}} drafts created": "초안 {{count, number}}개 중 {{completed, number}}개 생성됨",
+  "{{completed, number}} of {{count, number}} drafts created_other": "초안 {{count, number}}개 중 {{completed, number}}개 생성됨",
+  "{{count, number}} sent for approval": "{{count, number}}건 승인 요청됨",
+  "{{completed, number}} of {{count, number}} sent for approval": "{{count, number}}건 중 {{completed, number}}건 승인 요청됨",
+  "{{count, number}} scheduled": "{{count, number}}건 예약됨",
+  "{{completed, number}} of {{count, number}} scheduled": "{{count, number}}건 중 {{completed, number}}건 예약됨"
 }

@@ -806,7 +806,7 @@
   "Quoting an existing post": "Цитиране на съществуваща публикация",
   "Read team workspace posts, members, files, analytics, and Inbox activity": "Преглед на публикации, членове, файлове, анализи и активност във входящата кутия на екипното работно пространство",
   "Read a created post": "Прочитане на създадена публикация",
-  "Read analytics or previous social media posts": "Четене на анализи или предишни публикации в социални мрежи",
+  "View analytics for supported accounts and their posts": "Преглед на статистиката за поддържаните профили и публикациите им",
   "Reconnect <part1></part1>": "Повторно свързване на <part1></part1>",
   "Reconnect account": "Повторно свързване на акаунта",
   "Reconnect required": "Нужно е повторно свързване",
@@ -2068,5 +2068,15 @@
   "Manage a roster of clients with your team.": "Управлявайте множество клиенти заедно с екипа си.",
   "Every plan includes": "Всеки план включва",
   "Publishing to 10 networks, a media library, post series, photo-to-video conversion and scheduling.": "Публикуване в 10 мрежи, медийна библиотека, поредици от публикации, превръщане на снимки във видео и планиране.",
-  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "Използвайте <part1>уеб приложението</part1>, ChatGPT, Claude, <part2>други MCP клиенти</part2> или <part3>CLI</part3>."
+  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "Използвайте <part1>уеб приложението</part1>, ChatGPT, Claude, <part2>други MCP клиенти</part2> или <part3>CLI</part3>.",
+  "{{count, number}} drafts created": "Създадени са {{count, number}} чернови",
+  "{{count, number}} drafts created_one": "Създадена е {{count, number}} чернова",
+  "{{count, number}} drafts created_other": "Създадени са {{count, number}} чернови",
+  "{{completed, number}} of {{count, number}} drafts created": "Създадени чернови: {{completed, number}} от {{count, number}}",
+  "{{completed, number}} of {{count, number}} drafts created_one": "Създадени чернови: {{completed, number}} от {{count, number}}",
+  "{{completed, number}} of {{count, number}} drafts created_other": "Създадени чернови: {{completed, number}} от {{count, number}}",
+  "{{count, number}} sent for approval": "Изпратени за одобрение: {{count, number}}",
+  "{{completed, number}} of {{count, number}} sent for approval": "Изпратени за одобрение: {{completed, number}} от {{count, number}}",
+  "{{count, number}} scheduled": "Планирани публикации: {{count, number}}",
+  "{{completed, number}} of {{count, number}} scheduled": "Планирани публикации: {{completed, number}} от {{count, number}}"
 }

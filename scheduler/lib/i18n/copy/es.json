@@ -813,7 +813,7 @@
   "Quoting an existing post": "Citando una publicación existente",
   "Read team workspace posts, members, files, analytics, and Inbox activity": "Ver publicaciones, miembros, archivos, estadísticas y actividad de la bandeja de entrada del espacio de trabajo del equipo",
   "Read a created post": "Leer una publicación creada",
-  "Read analytics or previous social media posts": "Leer estadísticas o publicaciones anteriores de redes sociales",
+  "View analytics for supported accounts and their posts": "Consultar estadísticas de las cuentas compatibles y sus publicaciones",
   "Reconnect <part1></part1>": "Volver a conectar <part1></part1>",
   "Reconnect account": "Volver a conectar cuenta",
   "Reconnect required": "Debes volver a conectar la cuenta",
@@ -2103,5 +2103,17 @@
   "Manage a roster of clients with your team.": "Gestiona una cartera de clientes con tu equipo.",
   "Every plan includes": "Todos los planes incluyen",
   "Publishing to 10 networks, a media library, post series, photo-to-video conversion and scheduling.": "Publicación en 10 redes, biblioteca multimedia, series de publicaciones, conversión de foto a vídeo y programación.",
-  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "Usa la <part1>aplicación web</part1>, ChatGPT, Claude, <part2>otros clientes MCP</part2> o la <part3>CLI</part3>."
+  "Use the <part1>web app</part1>, ChatGPT, Claude, <part2>other MCP clients</part2> or the <part3>CLI</part3>.": "Usa la <part1>aplicación web</part1>, ChatGPT, Claude, <part2>otros clientes MCP</part2> o la <part3>CLI</part3>.",
+  "{{count, number}} drafts created": "{{count, number}} borradores creados",
+  "{{count, number}} drafts created_one": "{{count, number}} borrador creado",
+  "{{count, number}} drafts created_many": "{{count, number}} borradores creados",
+  "{{count, number}} drafts created_other": "{{count, number}} borradores creados",
+  "{{completed, number}} of {{count, number}} drafts created": "{{completed, number}} de {{count, number}} borradores creados",
+  "{{completed, number}} of {{count, number}} drafts created_one": "{{completed, number}} de {{count, number}} borrador creado",
+  "{{completed, number}} of {{count, number}} drafts created_many": "{{completed, number}} de {{count, number}} borradores creados",
+  "{{completed, number}} of {{count, number}} drafts created_other": "{{completed, number}} de {{count, number}} borradores creados",
+  "{{count, number}} sent for approval": "Envíos para aprobación: {{count, number}}",
+  "{{completed, number}} of {{count, number}} sent for approval": "Envíos para aprobación: {{completed, number}} de {{count, number}}",
+  "{{count, number}} scheduled": "Publicaciones programadas: {{count, number}}",
+  "{{completed, number}} of {{count, number}} scheduled": "Publicaciones programadas: {{completed, number}} de {{count, number}}"
 }

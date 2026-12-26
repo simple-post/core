@@ -1,5 +1,6 @@
 import { lookupThreads, replyToSocialComment, searchSocialPosts } from "@simple-post/sdk";
 
+import { recordFunnelEvent } from "@/lib/analytics/events";
 import { prisma } from "@/lib/prisma";
 import { refreshedAccount } from "@/lib/social/activity";
 import { monitors, readThreads, refreshMonitors } from "@/lib/social/monitors";
@@ -18,7 +19,9 @@ jest.mock("@/lib/social/activity", () => ({
   refreshedAccount: jest.fn(),
   socialAccount: jest.fn(),
 }));
+jest.mock("@/lib/analytics/events", () => ({ recordFunnelEvent: jest.fn() }));
 jest.mock("@simple-post/sdk", () => ({
+  ...jest.requireActual("@simple-post/sdk"),
   lookupThreads: jest.fn(),
   searchSocialPosts: jest.fn(),
   replyToSocialComment: jest.fn(),
@@ -144,8 +147,38 @@ it("requires a scoped Threads account and fresh consent before public lookups", 
     accessToken: "fixture",
     scope: "threads_basic,threads_profile_discovery",
   } as never);
-  jest.mocked(lookupThreads).mockResolvedValue({ found: false, after: null });
+  jest
+    .mocked(lookupThreads)
+    .mockResolvedValue({ found: false, after: null, reason: "not_found", requests: 1, postsChecked: 0 });
   await readThreads(scope, input);
   expect(lookupThreads).toHaveBeenCalledWith("fixture", input);
   expect(replyToSocialComment).not.toHaveBeenCalled();
+});
+
+it("measures lookup cost and outcome without storing links, IDs, authors or queries in event properties", async () => {
+  jest
+    .mocked(prisma.$queryRaw)
+    .mockResolvedValue([
+      { source: "monitor", postId: "12345", permalink: "https://threads.net/@alice/post/XyZ", author: "alice" },
+    ]);
+  const result = await readThreads(
+    scope,
+    { accountId, action: "resolve", permalink: "https://threads.com/@alice/post/XyZ", maxPages: 15 },
+    "mcp",
+  );
+  expect(result).toMatchObject({ found: true, source: "monitor", requests: 0 });
+  expect(refreshedAccount).not.toHaveBeenCalled();
+  expect(recordFunnelEvent).toHaveBeenCalledWith(scope.actorId, "threads_lookup", {
+    channel: "mcp",
+    internalAccounts: "flag",
+    properties: {
+      method: "resolve",
+      outcome: "succeeded",
+      source: "monitor",
+      maxPages: 15,
+      requests: 0,
+      postsChecked: 0,
+      durationMs: expect.any(Number),
+    },
+  });
 });

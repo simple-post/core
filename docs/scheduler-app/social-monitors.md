@@ -15,16 +15,45 @@ Before rollout, test a disabled account and workspace switch, reconnect a tester
 
 ## Public Threads lookups
 
-Enable Threads for Social Inbox and ENGAGEMENT_ADVANCED, then reconnect and consent to `threads_profile_discovery`. Meta determines which public accounts and posts the app can read.
+Enable Threads for Social Inbox and ENGAGEMENT_ADVANCED. A live profile lookup requires reconnecting and consenting to `threads_profile_discovery`. Cached matches require no additional Meta scope. Meta determines which public accounts and posts the app can read.
 
 Use the read-only MCP tool `lookup_threads` with `posts:read` and a Threads `accountId` from `list_social_monitors`. The same parameters work as query parameters on `GET /api/v1/social/monitors`. Use `workspaceId` in MCP or `workspace` over HTTP for a team connection.
 
-| Action    | Input                         | Result                                                                       |
-| --------- | ----------------------------- | ---------------------------------------------------------------------------- |
-| `profile` | `username` such as `@threads` | Public profile for the exact handle                                          |
-| `posts`   | `username`, optional `after`  | Up to 25 posts with `postId`, permalink and text, plus a continuation cursor |
-| `resolve` | `permalink`, optional `after` | A verified `postId` string when the author's public posts include the link   |
+| Action    | Input                                        | Result                                                                       |
+| --------- | -------------------------------------------- | ---------------------------------------------------------------------------- |
+| `profile` | `username` such as `@threads`                | Public profile for the exact handle                                          |
+| `posts`   | `username`, optional `after`                 | Up to 50 posts with `postId`, permalink and text, plus a continuation cursor |
+| `resolve` | `permalink`, optional `after` and `maxPages` | A provider-issued `postId` string on an exact match                          |
 
 For example, pass `{"accountId":"ACCOUNT_ID","action":"resolve","permalink":"https://www.threads.com/@threads/post/DWjTI0cgH5O/"}`. Legacy threads.net links also work. Include the author's `username` for a `/t/` short link.
 
-Each resolution checks up to three pages. If `found` is false and `after` is present, repeat the request with that cursor. If the cursor is null, Meta returned no further matches to check. Posts excluded from the author's public feed may be unavailable even if they open in a browser. Keep IDs as strings. A match does not establish permission to reply. These calls never publish or save a monitor.
+Resolution first checks the selected connection's undismissed monitor matches, inbox items and successful publishing or import records, including thread segments. A cached match returns identity fields only. Check `source` for `monitor`, `inbox`, `history`, or `profile_posts`. Only the last source is a live read. Neither a cached nor a live match guarantees permission to reply.
+
+On a cache miss the resolver requests 50 posts per page from Meta. It checks up to 10 pages by default. Pass `maxPages` from 1 to 20 to change this. Each request has a ten-second timeout within a 20-second overall provider budget. Short pages, provider access and timeouts can reduce coverage. Keep numeric IDs as strings. Lookup never replies or saves a monitor.
+
+| Reason when `found` is false                             | What to do                                                                     |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `page_limit`                                             | Continue with the same permalink and the returned `after` cursor.              |
+| `not_found`                                              | Meta exhausted the visible feed. A link may still work in a browser.           |
+| `missing_permission` or `reconnect_required`             | Reconnect the selected account for live discovery.                             |
+| `provider_restricted`                                    | Check app and profile eligibility.                                             |
+| `rate_limited` or `timeout`                              | Wait before retrying. Reuse `after` if present to resume from the failed page. |
+| `invalid_cursor`, `invalid_response` or `provider_error` | Inspect the provider integration. Avoid automatic retries.                     |
+
+Invalid links and missing authors on short links fail validation. Keyword search remains a separate operation via `manage_social_monitor`. It returns up to 20 posts per search.
+
+### Monitor provider use
+
+The hosted scheduler records a `threads_lookup` event per authorized lookup. Properties include source, outcome, reason, duration, request count, posts checked and page budget. They exclude usernames, permalinks, post IDs, text and cursors. The report below includes internal users, who are flagged in the event properties. Use it to compare misses and rate limits with the number of requests made.
+
+```sql
+SELECT channel, properties->>'method' AS action, properties->>'source' AS source,
+       properties->>'reason' AS reason, count(*) AS lookups,
+       sum((properties->>'requests')::int) AS provider_requests,
+       avg((properties->>'postsChecked')::int) AS mean_posts_checked,
+       percentile_disc(0.95) WITHIN GROUP (ORDER BY (properties->>'durationMs')::int) AS p95_ms
+FROM funnel_event
+WHERE kind = 'threads_lookup' AND "occurredAt" >= now() - interval '24 hours'
+GROUP BY 1, 2, 3, 4
+ORDER BY provider_requests DESC;
+```

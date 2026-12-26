@@ -82,6 +82,83 @@ it("answers direct requests like routes and tools that do not exist", async () =
   await expect(web(PILOT).get("/api/v1/social/monitors")).resolves.toBeDefined();
 });
 
+it("resolves only the selected account's provider links before requesting profile discovery", async () => {
+  const accountId = PILOT + "-threads";
+  const userId = PILOT;
+  const link = (code: string) => "https://www.threads.com/@alice/post/" + code;
+  const client = mcp(tokens[PILOT]);
+  const resolve = (code: string) =>
+    client.call("lookup_threads", { accountId, action: "resolve", permalink: link(code) });
+  await prisma.socialDiscovery.create({
+    data: {
+      accountId,
+      nativeId: "18012345678901234567",
+      url: link("ABC_1") + "?share=123",
+      author: "alice",
+      body: "private",
+      publishedAt: new Date(),
+      queries: ["x"],
+    },
+  });
+  await prisma.socialActivityItem.create({
+    data: {
+      userId,
+      accountId,
+      platform: "threads",
+      kind: "mention",
+      nativeId: "5678",
+      nativePostId: "9999",
+      nativeUrl: link("MENTION"),
+      eventAt: new Date(),
+      body: "private",
+    },
+  });
+  await prisma.post.create({
+    data: {
+      userId,
+      message: "private",
+      status: "published",
+      publishedAt: new Date(),
+      accounts: { connect: { id: accountId } },
+      accountResults: { [accountId]: { success: true, postId: "1234", postUrl: link("OWN") } },
+      threadResults: { [accountId]: [{ success: true, postId: "2345", postUrl: link("SEGMENT") }] },
+    },
+  });
+  await prisma.socialDiscovery.create({
+    data: {
+      accountId: PLAIN + "-threads",
+      nativeId: "4321",
+      url: link("OTHER"),
+      author: "alice",
+      body: "private",
+      publishedAt: new Date(),
+      queries: ["x"],
+    },
+  });
+  for (const [code, source, postId] of [
+    ["ABC_1", "monitor", "18012345678901234567"],
+    ["MENTION", "inbox", "5678"],
+    ["OWN", "history", "1234"],
+    ["SEGMENT", "history", "2345"],
+  ]) {
+    const result = await resolve(code);
+    expect(result).toMatchObject({ found: true, source, postId, requests: 0, permalink: link(code) });
+    expect(JSON.stringify(result)).not.toContain("private");
+  }
+  for (const code of ["abc_1", "OTHER"])
+    expect(await resolve(code)).toMatchObject({ found: false, reason: "missing_permission", requests: 0 });
+  const params = new URLSearchParams({
+    action: "resolve",
+    accountId,
+    permalink: link("ABC_1").replace(".com", ".net"),
+    maxPages: "20",
+  });
+  expect(await web(PILOT).get("/api/v1/social/monitors?" + params)).toMatchObject({ found: true, source: "monitor" });
+  params.set("maxPages", "21");
+  const invalid = await web(PILOT).request("GET", "/api/v1/social/monitors?" + params);
+  expect(invalid.status).toBe(400);
+});
+
 it("limits a grant to its listed platforms", async () => {
   await prisma.userFeature.update({
     where: { userId_feature: { userId: PILOT, feature: "ENGAGEMENT_ADVANCED" } },

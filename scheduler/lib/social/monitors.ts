@@ -7,10 +7,15 @@ import {
   socialSearchQuery,
   DiscoveryError,
   lookupThreads,
+  threadsLookupTarget,
+  THREADS_DEFAULT_PAGES,
+  THREADS_MAX_PAGES,
+  ThreadsProviderError,
 } from "@simple-post/sdk";
 import { z } from "zod";
 
 import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
+import { recordFunnelEvent } from "@/lib/analytics/events";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
 import { engagementAccountWhere, requireEngagement } from "@/lib/engagement";
 import { platformGrantWhere, scopedFeaturePlatforms } from "@/lib/feature-platforms";
@@ -21,6 +26,7 @@ import { BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/error
 import type { ConnectedAccount } from "@/types";
 
 import { definitelyFailed, refreshedAccount, socialAccount } from "./activity";
+import { cachedThreadsPost } from "./threads-cache";
 
 const SCHEDULED_PLATFORMS = ["instagram", "threads", "bluesky", "youtube", "forem"];
 /** Searches on X are billed, so they only run when a person confirms them. */
@@ -73,22 +79,76 @@ export const threadsLookupSchema = z.object({
   username: z.string().trim().max(31).optional(),
   permalink: z.string().trim().max(2048).optional(),
   after: z.string().min(1).max(2048).optional(),
+  maxPages: z
+    .number()
+    .int()
+    .min(1)
+    .max(THREADS_MAX_PAGES)
+    .optional()
+    .describe("Pages to check when resolving a link. Defaults to 10 pages of 50 posts, up to 20 pages."),
 });
 
-export async function readThreads(scope: Scope, input: z.infer<typeof threadsLookupSchema>) {
-  const accounts = await allowedAccounts(scope);
-  const selected = accounts.find((a) => a.id === input.accountId && a.platform === "threads");
-  if (!selected) throw missing();
-  await assertActiveSubscription(scope.userId, { action: "threads_lookup" });
-  const account = await refreshedAccount(scope.userId, selected.id, scope.workspaceId);
+type LookupInput = z.infer<typeof threadsLookupSchema>;
+
+async function resolveThreads(scope: Scope, input: LookupInput) {
+  const target = threadsLookupTarget(input);
+  if (input.action === "resolve") {
+    const cached = await cachedThreadsPost(scope.userId, scope.workspaceId, input.accountId, target);
+    if (cached) return cached;
+  }
+  const account = await refreshedAccount(scope.userId, input.accountId, scope.workspaceId);
   if (account.platform !== "threads") throw missing();
-  if (!account.scope?.split(/[\s,]+/u).includes("threads_profile_discovery"))
+  if (!account.scope?.split(/[\s,]+/u).includes("threads_profile_discovery")) {
+    if (input.action === "resolve")
+      return {
+        found: false as const,
+        reason: "missing_permission",
+        requiredScope: "threads_profile_discovery",
+        after: null,
+        requests: 0,
+        postsChecked: 0,
+      };
     throw new BadRequestError("Reconnect Threads and approve profile discovery.");
-  return lookupThreads(account.accessToken, input).catch((error) => {
-    throw new BadRequestError(
-      error instanceof DiscoveryError ? error.message : "Could not read the public Threads profile or posts.",
-    );
-  });
+  }
+  return lookupThreads(account.accessToken, input);
+}
+
+export async function readThreads(scope: Scope, input: LookupInput, channel: "api" | "mcp" = "api") {
+  const accounts = await allowedAccounts(scope);
+  if (!accounts.some((a) => a.id === input.accountId && a.platform === "threads")) throw missing();
+  await assertActiveSubscription(scope.userId, { action: "threads_lookup" });
+  const start = Date.now();
+  const metrics = {
+    method: input.action,
+    maxPages: input.action === "resolve" ? (input.maxPages ?? THREADS_DEFAULT_PAGES) : 1,
+  };
+  const measure = (properties: Record<string, unknown>) =>
+    recordFunnelEvent(scope.actorId, "threads_lookup", {
+      channel,
+      internalAccounts: "flag",
+      properties: { ...metrics, ...properties, durationMs: Date.now() - start },
+    });
+  try {
+    const result = await resolveThreads(scope, input);
+    await measure({
+      outcome: "found" in result && result.found === false ? "unresolved" : "succeeded",
+      source: "source" in result ? result.source : result.requests ? "api" : "none",
+      reason: "reason" in result ? result.reason : undefined,
+      requests: result.requests,
+      postsChecked: result.postsChecked,
+    });
+    return result;
+  } catch (error) {
+    const reason =
+      error instanceof ThreadsProviderError
+        ? error.reason
+        : error instanceof DiscoveryError
+          ? "invalid_input"
+          : "account_error";
+    await measure({ outcome: "failed", reason, requests: error instanceof ThreadsProviderError ? 1 : 0 });
+    if (error instanceof DiscoveryError) throw new BadRequestError(error.message);
+    throw error;
+  }
 }
 
 async function reserve(account: ConnectedAccount, q: string) {

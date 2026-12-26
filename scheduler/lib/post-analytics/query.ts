@@ -13,6 +13,7 @@ import { prisma } from "@/lib/prisma";
 import { decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
 import type { AccountResultsMap } from "@/types";
 
+import { bestSlot, observedFollowerChanges, publicationType, type PublicationFilters } from "./filters";
 import { isStale } from "./freshness";
 import {
   bucketStart,
@@ -434,7 +435,7 @@ async function earliestPublishedAt(userId: string, filters: SummaryFilters): Pro
 /* Summaries                                                                 */
 /* ------------------------------------------------------------------------ */
 
-export interface SummaryFilters {
+export interface SummaryFilters extends PublicationFilters {
   workspaceId?: string | null;
   period?: AnalyticsPeriod;
   from?: string;
@@ -483,7 +484,7 @@ export interface AnalyticsSummary {
     previous: { start: string; end: string } | null;
   };
   mode: SummaryMode;
-  filters: { platforms: string[]; accountIds: string[] };
+  filters: PublicationFilters & { platforms: string[]; accountIds: string[] };
   totals: MetricTotals & { posts: number; publications: number };
   previous: (MetricTotals & { posts: number; publications: number }) | null;
   change: Record<string, number | null> | null;
@@ -496,6 +497,12 @@ export interface AnalyticsSummary {
       share: number | null;
     }
   >;
+  accountChoices?: Array<{
+    accountId: string;
+    platform: Platform;
+    username: string | null;
+    displayName: string | null;
+  }>;
   byAccount: Array<
     MetricTotals & {
       accountId: string;
@@ -506,6 +513,8 @@ export interface AnalyticsSummary {
       posts: number;
       followers: number | null;
       followersChange: number | null;
+      observedFollowers?: ReturnType<typeof observedFollowerChanges>;
+      bestTime?: ReturnType<typeof bestSlot>;
     }
   >;
   timeline: Array<
@@ -553,21 +562,45 @@ type SummaryRow = RowLike & { account: { updatedAt: Date } };
 
 async function loadRows(
   userId: string,
-  filters: Pick<SummaryFilters, "platforms" | "allowedPlatforms" | "accountIds" | "workspaceId">,
+  filters: SummaryFilters,
   publishedRange: { gte?: Date; lt: Date },
 ): Promise<SummaryRow[]> {
-  return prisma.postAnalytics.findMany({
-    where: {
-      userId,
-      publishedAt: publishedRange,
-      account: { workspaceId: filters.workspaceId ?? null },
-      platform: {
-        notIn: PAUSED_ANALYTICS_PLATFORMS,
-        in: intersectPlatforms(filters.allowedPlatforms, filters.platforms?.length ? filters.platforms : undefined),
-      },
-      ...(filters.accountIds?.length ? { accountId: { in: filters.accountIds } } : {}),
+  const where = {
+    userId,
+    publishedAt: publishedRange,
+    account: { workspaceId: filters.workspaceId ?? null },
+    platform: {
+      notIn: PAUSED_ANALYTICS_PLATFORMS,
+      in: intersectPlatforms(filters.allowedPlatforms, filters.platforms?.length ? filters.platforms : undefined),
     },
-    select: { ...ROW_SELECT, account: { select: { updatedAt: true } } },
+    ...(filters.accountIds?.length ? { accountId: { in: filters.accountIds } } : {}),
+  };
+  const select = { ...ROW_SELECT, account: { select: { updatedAt: true } } } as const;
+  if (!filters.postType) return prisma.postAnalytics.findMany({ where, select });
+  const rows = await prisma.postAnalytics.findMany({
+    where,
+    select: {
+      ...select,
+      post: {
+        select: {
+          media: { select: { type: true }, take: 2 },
+          thread: true,
+          accountOverrides: true,
+          importedNativeId: true,
+        },
+      },
+    },
+  });
+  return rows.filter(
+    (row) => publicationType(row.post, row.accountId, mapPlatformName(row.platform)) === filters.postType,
+  );
+}
+
+function filterMetrics(rows: SummaryRow[], values: Map<string, ColumnValues>, { metric, minimum }: PublicationFilters) {
+  if (!metric) return rows;
+  return rows.filter((row) => {
+    const value = values.get(row.id)?.[metric];
+    return typeof value === "number" && value >= (minimum ?? 1);
   });
 }
 
@@ -693,8 +726,9 @@ async function totalsForPeriod(
   start: Date,
   end: Date,
 ): Promise<MetricTotals & { posts: number; publications: number }> {
-  const rows = await loadRows(userId, filters, mode === "published" ? { gte: start, lt: end } : { lt: end });
-  const { values } = await valuesForPeriod(rows, mode, start, end, "day", "UTC");
+  const candidates = await loadRows(userId, filters, mode === "published" ? { gte: start, lt: end } : { lt: end });
+  const { values } = await valuesForPeriod(candidates, mode, start, end, "day", "UTC");
+  const rows = filterMetrics(candidates, values, filters);
   const accumulator = new Accumulator();
   const posts = new Set<string>();
   for (const row of rows) {
@@ -723,11 +757,12 @@ export async function getAnalyticsSummary(userId: string, filters: SummaryFilter
   });
   const { start, end, granularity, timeZone } = period;
 
-  const [rows, accounts] = await Promise.all([
+  const [candidates, accounts] = await Promise.all([
     loadRows(userId, filters, mode === "published" ? { gte: start, lt: end } : { lt: end }),
     loadAnalyticsAccounts(userId, filters.workspaceId, filters.allowedPlatforms),
   ]);
-  const { values, buckets } = await valuesForPeriod(rows, mode, start, end, granularity, timeZone);
+  const { values, buckets } = await valuesForPeriod(candidates, mode, start, end, granularity, timeZone);
+  const rows = filterMetrics(candidates, values, filters);
   const included = rows.filter((row) => values.has(row.id));
   const now = new Date();
 
@@ -787,6 +822,16 @@ export async function getAnalyticsSummary(userId: string, filters: SummaryFilter
   const followers = await followerSeries(userId, filters, start, end, accounts);
   const followersByAccount = new Map(followers.map((entry) => [entry.accountId, entry]));
 
+  // Rank real weekday/hour pairs, separately for each delivery account.
+  const timings = new Map<string, SummaryRow[]>();
+  const lifetime = mode === "published" ? values : new Map(rows.map((row) => [row.id, rowColumns(row)]));
+  for (const row of included) {
+    if (row.publishedAt < start) continue;
+    const series = timings.get(row.accountId) ?? [];
+    series.push(row);
+    timings.set(row.accountId, series);
+  }
+
   // By account
   const accountGroups = new Map<string, { accumulator: Accumulator; posts: Set<string> }>();
   for (const row of publishedRows) {
@@ -822,6 +867,8 @@ export async function getAnalyticsSummary(userId: string, filters: SummaryFilter
           posts: group.posts.size,
           followers: follower?.current ?? null,
           followersChange: follower?.change ?? null,
+          observedFollowers: follower ? observedFollowerChanges(follower.series, follower.baseline?.followers) : null,
+          bestTime: bestSlot(bestPublishingTimes(timings.get(accountId) ?? [], lifetime, timeZone).bySlot),
         },
       ];
     })
@@ -878,7 +925,7 @@ export async function getAnalyticsSummary(userId: string, filters: SummaryFilter
   // Best times (by local publish weekday/hour; always lifetime values of posts published in the period)
   const bestTimes = bestPublishingTimes(
     mode === "published" ? included : rows.filter((row) => row.publishedAt >= start && hasData(row)),
-    mode === "published" ? values : new Map(rows.map((row) => [row.id, rowColumns(row)])),
+    lifetime,
     timeZone,
   );
 
@@ -926,7 +973,12 @@ export async function getAnalyticsSummary(userId: string, filters: SummaryFilter
         : null,
     },
     mode,
-    filters: { platforms: filters.platforms ?? [], accountIds: filters.accountIds ?? [] },
+    filters: {
+      platforms: filters.platforms ?? [],
+      accountIds: filters.accountIds ?? [],
+      ...(filters.postType && { postType: filters.postType }),
+      ...(filters.metric && { metric: filters.metric, minimum: filters.minimum ?? 1 }),
+    },
     totals,
     previous,
     change,
@@ -934,6 +986,14 @@ export async function getAnalyticsSummary(userId: string, filters: SummaryFilter
     byAccount,
     timeline,
     topPosts,
+    ...(filters.splitTimeline && {
+      accountChoices: [...accounts.values()].map(({ accountId, platform, username, displayName }) => ({
+        accountId,
+        platform,
+        username,
+        displayName,
+      })),
+    }),
     platforms: [...new Set([...accounts.values()].map((account) => account.platform))].sort(),
     bestTimes,
     followers,
@@ -1144,12 +1204,13 @@ export async function listPostAnalytics(
   const mode = filters.mode ?? "published";
   const earliest = filters.period === "all_time" ? await earliestPublishedAt(userId, filters) : null;
   const period = resolvePeriod({ ...filters, earliest });
-  const rows = await loadRows(
+  const candidates = await loadRows(
     userId,
     filters,
     mode === "published" ? { gte: period.start, lt: period.end } : { lt: period.end },
   );
-  const { values } = await valuesForPeriod(rows, mode, period.start, period.end, "day", period.timeZone);
+  const { values } = await valuesForPeriod(candidates, mode, period.start, period.end, "day", period.timeZone);
+  const rows = filterMetrics(candidates, values, filters);
   const included = mode === "published" ? rows : rows.filter((row) => values.has(row.id));
   const accounts = await loadAnalyticsAccounts(userId, filters.workspaceId, filters.allowedPlatforms);
   const limit = Math.min(Math.max(filters.limit ?? 25, 1), 100);

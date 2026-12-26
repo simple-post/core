@@ -28,6 +28,7 @@ import {
   AnalyticsRefreshResponseSchema,
   AnalyticsPeriodSchema,
   AnalyticsSummarySchema,
+  publicationFilterShape,
   PostAnalyticsSchema,
   PostSummaryItemSchema,
 } from "@/lib/post-analytics/schemas";
@@ -58,6 +59,7 @@ const RefreshSchema = z
   );
 
 const filterShape = {
+  ...publicationFilterShape,
   workspaceId: mcpWorkspaceId,
   period: AnalyticsPeriodSchema.default("last_30d"),
   from: z
@@ -281,16 +283,19 @@ export function formatSummary(summary: AnalyticsSummary): string {
     );
   }
   const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-  const bestDay = [...summary.bestTimes.byWeekday]
-    .filter((bucket) => bucket.averageEngagements !== null)
-    .sort((a, b) => b.averageEngagements! - a.averageEngagements!)[0];
-  const bestHour = [...summary.bestTimes.byHour]
-    .filter((bucket) => bucket.averageEngagements !== null && bucket.posts >= 2)
-    .sort((a, b) => b.averageEngagements! - a.averageEngagements!)[0];
-  if (bestDay && summary.totals.posts >= 3)
-    lines.push(
-      `Best publishing time in this period: ${weekdays[bestDay.weekday]}${bestHour ? ` around ${bestHour.hour}:00` : ""} (${period.timeZone}).`,
-    );
+  for (const account of summary.byAccount) {
+    const who = `${platformLabel(account.platform)} ${account.username ?? account.displayName ?? account.accountId}`;
+    const slot = account.bestTime;
+    if (slot)
+      lines.push(
+        `${who} — best posting time: ${weekdays[slot.weekday]} ${slot.hour}:00 (${period.timeZone}), based on ${slot.posts} posts.`,
+      );
+    const movement = account.observedFollowers;
+    if (movement)
+      lines.push(
+        `${who} — minimum follower changes between daily counts: +${movement.increases}, −${movement.decreases}. Actual gains and losses may be higher.`,
+      );
+  }
   if (summary.coverage.pending > 0 || summary.coverage.unavailable > 0)
     lines.push(
       `Coverage: numbers for ${summary.coverage.withData} of ${summary.coverage.publications} publications (${summary.coverage.pending} not read yet, ${summary.coverage.unavailable} unavailable).`,
@@ -581,6 +586,7 @@ export async function refreshAnalyticsTool(context: McpToolAuthContext, input: z
     budgetMs: 20_000,
     since: input.postIds ? undefined : sinceFor({ ...input, period: input.period ?? "last_90d" }),
     postIds: input.postIds,
+    accountIds: input.accountIds,
     force: input.force,
     platforms: intersectPlatforms(allowedPlatforms, input.platforms?.length ? input.platforms : undefined),
   });

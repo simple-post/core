@@ -3,7 +3,12 @@
 import type React from "react";
 import { useCallback, useRef } from "react";
 
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { getMainFieldCharCounterState } from "@/lib/message-length-ui";
+import { splitThread, threadBudget } from "@/lib/posts/split-thread";
 import type { MediaFile, ThreadSegment } from "@/types";
 
 import { getClipboardImageFiles, MediaUpload, type MediaUploadHandle } from "./media-upload";
@@ -20,6 +25,7 @@ export interface PostContentEditorProps {
   /** Omit to hide follow-up posts, e.g. for a platform without threads. */
   thread?: {
     segments: ThreadSegment[];
+    split?: { platforms: string[]; setReplies: (replies: ThreadSegment[]) => void };
     onAdd: () => void;
     onRemove: (index: number) => void;
     onMessageChange: (index: number, message: string) => void;
@@ -57,6 +63,9 @@ export function PostContentEditorFields({
   uploadProps,
   videoTools,
 }: PostContentEditorProps & { videoTools?: React.ReactNode }) {
+  const { copy } = useUiCopy();
+  const split = thread?.segments.length === 0 ? thread.split : undefined;
+  const fits = split && threadBudget(split.platforms, media.length > 0);
   const mediaUploadRef = useRef<MediaUploadHandle | null>(null);
   const threadMediaRefs = useRef<Array<MediaUploadHandle | null>>([]);
 
@@ -92,6 +101,30 @@ export function PostContentEditorFields({
           />
           {videoTools}
         </div>
+      }
+      splitAction={
+        split && fits && !fits(message.trim(), true) ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              const result = splitThread(message, fits, thread?.maxThreadSegments);
+              if (!result.parts) {
+                toast.error(
+                  result.error === "limit"
+                    ? copy("This thread would have too many posts. Shorten it before splitting.")
+                    : copy("A link or character is too long to fit in one post."),
+                );
+                return;
+              }
+              const [first, ...rest] = result.parts;
+              onMessageChange(first);
+              split.setReplies(rest.map((message) => ({ message })));
+            }}>
+            {copy("Split into thread")}
+          </Button>
+        ) : null
       }
       thread={
         thread && {

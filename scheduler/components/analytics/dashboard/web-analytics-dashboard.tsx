@@ -13,6 +13,7 @@ import type { AnalyticsSummary } from "@/lib/post-analytics/query";
 import { ApiResponseError } from "@/lib/utils/api-response-error";
 
 import { AnalyticsDashboard, readAnalyticsFilters, type ChangeAnalyticsFilters } from "./analytics-dashboard";
+import { MetaFollowers } from "./meta-followers";
 import { AnalyticsTransport, type AnalyticsData } from "./queries";
 import { YouTubeChannelAnalytics } from "./youtube-channel-analytics";
 
@@ -77,6 +78,12 @@ export function WebAnalyticsDashboard({
       if (merged.period === "custom" && merged.from) params.set("from", merged.from);
       if (merged.period === "custom" && merged.to) params.set("to", merged.to);
       if (merged.platforms.length > 0) params.set("platform", [...merged.platforms].sort().join(","));
+      if (merged.accountId) params.set("accountId", merged.accountId);
+      if (merged.postType) params.set("postType", merged.postType);
+      if (merged.metric) {
+        params.set("metric", merged.metric);
+        params.set("minimum", String(merged.minimum ?? 1));
+      }
       window.history.replaceState(null, "", params.size > 0 ? `${pathname}?${params}` : pathname);
     },
     [pathname, workspaceId],
@@ -90,8 +97,9 @@ export function WebAnalyticsDashboard({
         filters={filters}
         platformSupport={platformSupport}
         updateFilters={updateFilters}
-        renderChannelAnalytics={({ workspace, period, from, to }) => (
-          <YouTubeChannelAnalytics filters={{ workspace, period, from, to }} />
+        renderMetaFollowers={(filters) => <MetaFollowers filters={filters} />}
+        renderChannelAnalytics={({ workspace, period, from, to, accountId }) => (
+          <YouTubeChannelAnalytics filters={{ workspace, period, from, to, accountId }} />
         )}
         returnHref={`${pathname}${searchParams?.size ? `?${searchParams}` : ""}`}
       />

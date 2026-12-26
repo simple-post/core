@@ -578,7 +578,20 @@ model NativeReadReservation {
   @@map("native_read_reservation")
 }
 
+// Dashboard-only metadata, deliberately separate from publishable and shared snapshots.
+model PostNote {
+  id String @id @default(cuid())
+  postId String? @unique
+  post Post? @relation(fields: [postId], references: [id], onDelete: Cascade)
+  teamPostId String? @unique
+  teamPost TeamPost? @relation(fields: [teamPostId], references: [id], onDelete: Cascade)
+  body String
+  version String @default(cuid())
+  @@map("post_note")
+}
+
 model Post {
+  note PostNote?
   repeatRule Json?
   // Root of a recycled post family. Survives deletion of the original.
   recycledFromId String?
@@ -1419,6 +1432,7 @@ model TeamState {
 }
 
 model TeamPost {
+  note PostNote?
   categoryId String?
   category PostCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   @@index([categoryId])

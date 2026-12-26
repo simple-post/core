@@ -19,6 +19,7 @@ import { workspaceHref } from "@/components/workspaces/workspace-href";
 import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { PlatformSupport } from "@/lib/platform-support";
+import { POST_TYPES, METRIC_FILTERS } from "@/lib/post-analytics/filters";
 import { ANALYTICS_PERIODS, type AnalyticsPeriod } from "@/lib/post-analytics/periods";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +31,7 @@ import { BestTimes } from "./best-times";
 import { BreakdownTable } from "./breakdown-table";
 import { FiltersBar, type DashboardFilters } from "./filters-bar";
 import { PostsTable } from "./posts-table";
+import { PublicationPicker } from "./publication-picker";
 import { useAnalyticsSummary, useRefreshAnalytics, type AnalyticsFilters } from "./queries";
 import { TimelineChart, TimelineViewPicker } from "./timeline-chart";
 
@@ -84,8 +86,15 @@ function Section({
 
 export function readAnalyticsFilters(params: URLSearchParams): DashboardFilters {
   const period = params.get("period");
+  const metric = METRIC_FILTERS.find((key) => key === params.get("metric"));
+  const minimum = Number(params.get("minimum") ?? 1);
+  const postType = POST_TYPES.find((key) => key === params.get("postType"));
+  const accountId = params.get("accountId");
 
   return {
+    ...(accountId && !accountId.includes(",") && { accountId }),
+    ...(metric && { metric, minimum: Number.isSafeInteger(minimum) && minimum >= 0 ? minimum : 1 }),
+    ...(postType && { postType }),
     period: ANALYTICS_PERIODS.includes(period as AnalyticsPeriod) ? (period as AnalyticsPeriod) : "last_30d",
     from: params.get("from") ?? undefined,
     to: params.get("to") ?? undefined,
@@ -120,6 +129,7 @@ export function AnalyticsDashboard({
   updateFilters,
   returnHref,
   embedded = false,
+  renderMetaFollowers,
   renderChannelAnalytics,
   platformSupport,
 }: {
@@ -130,6 +140,7 @@ export function AnalyticsDashboard({
   updateFilters: ChangeAnalyticsFilters;
   returnHref: string;
   embedded?: boolean;
+  renderMetaFollowers?: (filters: AnalyticsFilters) => React.ReactNode;
   renderChannelAnalytics?: (filters: AnalyticsFilters) => React.ReactNode;
   /** Which platforms work today and which are coming soon. Without it the dashboard shows no platform guidance. */
   platformSupport?: PlatformSupport;
@@ -147,6 +158,10 @@ export function AnalyticsDashboard({
     period: customIncomplete ? "last_30d" : filters.period,
     ...(filters.period === "custom" && !customIncomplete ? { from: filters.from, to: filters.to } : {}),
     timeZone,
+    accountId: filters.accountId,
+    postType: filters.postType,
+    metric: filters.metric,
+    minimum: filters.metric ? filters.minimum : undefined,
     platform: filters.platforms.join(",") || undefined,
   };
   const {
@@ -167,6 +182,7 @@ export function AnalyticsDashboard({
           from: queryFilters.from,
           to: queryFilters.to,
           timeZone,
+          ...(queryFilters.accountId && { accountIds: [queryFilters.accountId] }),
           ...(queryFilters.platform ? { platforms: queryFilters.platform.split(",") } : {}),
           force,
         },
@@ -189,6 +205,7 @@ export function AnalyticsDashboard({
       queryFilters.from,
       queryFilters.to,
       queryFilters.platform,
+      queryFilters.accountId,
       timeZone,
       copy,
     ],
@@ -196,7 +213,7 @@ export function AnalyticsDashboard({
 
   // Opening the dashboard (or a new period) reads stale numbers once, after the cached ones render.
   const refreshedKey = useRef<string | null>(null);
-  const refreshKey = `${queryFilters.period}|${queryFilters.from ?? ""}|${queryFilters.to ?? ""}|${queryFilters.platform ?? ""}`;
+  const refreshKey = `${queryFilters.period}|${queryFilters.from ?? ""}|${queryFilters.to ?? ""}|${queryFilters.platform ?? ""}|${queryFilters.accountId ?? ""}`;
   useEffect(() => {
     if (
       readOnly ||
@@ -331,13 +348,28 @@ export function AnalyticsDashboard({
             platforms={platforms}
             selected={filters.platforms}
             comingSoon={platformSupport?.comingSoon}
-            onChange={(update) => updateFilters((current) => ({ platforms: update(current.platforms) }))}
+            onChange={(update) =>
+              updateFilters((current) => ({ platforms: update(current.platforms), accountId: undefined }))
+            }
           />
           {platformSupport && <PlatformSupportCaption support={platformSupport} className="-mt-2" />}
 
+          <PublicationPicker
+            filters={filters}
+            update={updateFilters}
+            accounts={summary?.accountChoices ?? summary?.byAccount ?? []}
+          />
           {!customIncomplete &&
-          (filters.platforms.includes("youtube") ||
-            (filters.platforms.length === 0 && platforms.length === 1 && platforms[0] === "youtube"))
+            filters.accountId &&
+            summary?.accountChoices?.some(
+              (a) => a.accountId === filters.accountId && ["instagram", "facebook"].includes(a.platform),
+            ) &&
+            renderMetaFollowers?.(queryFilters)}
+          {!customIncomplete &&
+          (filters.accountId
+            ? summary?.accountChoices?.some((a) => a.accountId === filters.accountId && a.platform === "youtube")
+            : filters.platforms.includes("youtube") ||
+              (filters.platforms.length === 0 && platforms.length === 1 && platforms[0] === "youtube"))
             ? renderChannelAnalytics?.(queryFilters)
             : null}
 
@@ -443,6 +475,14 @@ export function AnalyticsDashboard({
 
               <Section
                 title={copy("Accounts")}
+                description={[
+                  copy(
+                    "Best times use the highest average engagement with at least two posts in the same weekday and hour.",
+                  ),
+                  summary?.period.timeZone,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
                 action={
                   <Link
                     className="text-xs text-primary underline-offset-4 hover:underline"
@@ -469,7 +509,7 @@ export function AnalyticsDashboard({
                 )}
               </Section>
 
-              <Section title={copy("All posts")}>
+              <Section title={filters.postType || filters.metric ? copy("Matching posts") : copy("All posts")}>
                 <PostsTable canRecycle={canRecycle} filters={queryFilters} supportedMetrics={supportedMetrics} />
               </Section>
             </>

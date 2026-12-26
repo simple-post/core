@@ -731,6 +731,12 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
             uploadProps={{ pdfEnabled: bigBangEnabled, allowPdf }}
             thread={{
               segments: thread,
+              split: {
+                platforms: selectedAccounts
+                  .filter((account) => !enabledOverrides[account.id])
+                  .map((account) => account.platform),
+                setReplies: setThread,
+              },
               onAdd: addThreadSegment,
               onRemove: removeThreadSegment,
               onMessageChange: updateThreadSegmentMessage,

@@ -4,11 +4,12 @@ import { createContext, useContext } from "react";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { PublicationFilters } from "@/lib/post-analytics/filters";
 import type { AnalyticsGranularity, AnalyticsPeriod } from "@/lib/post-analytics/periods";
 import type { AnalyticsSummary, PostSummaryItem, SortableMetric, SummaryMode } from "@/lib/post-analytics/query";
 import { queryKeys } from "@/lib/query-client";
 
-export interface AnalyticsFilters {
+export interface AnalyticsFilters extends PublicationFilters {
   workspace?: string;
   period: AnalyticsPeriod;
   from?: string;
@@ -39,6 +40,7 @@ type RefreshFilters = {
   timeZone?: string;
   mode?: SummaryMode;
   platforms?: string[];
+  accountIds?: string[];
   force?: boolean;
 };
 

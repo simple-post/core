@@ -16,6 +16,7 @@ import { PublishFailedReport } from "@/components/feedback/publish-failed-report
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
 import { PlatformIconBadge } from "@/components/platform-icons";
+import { PostNote } from "@/components/post-note";
 import { QuoteCoverageNotice } from "@/components/quote-coverage-notice";
 import { SchedulePostDialog } from "@/components/schedule-post-dialog";
 import { CategoryBadge } from "@/components/scheduling/category-dot";
@@ -644,6 +645,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                 <PostAnalyticsPanel postId={post.id} readOnly={readOnly} />
               )}
 
+            <PostNote key={post.id} postId={post.id} readOnly={readOnly} />
             {/* Accounts */}
             <div className="rounded-2xl border border-border bg-card p-6">
               <div className="section-kicker">

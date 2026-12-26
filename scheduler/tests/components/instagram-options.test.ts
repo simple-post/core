@@ -2,7 +2,7 @@
 Object.defineProperty(process.env, "NODE_ENV", { value: "test", writable: true });
 import { createElement } from "react";
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 import { InstagramOptions } from "@/features/platform-options/instagram-options";
 
@@ -43,4 +43,26 @@ it("hides the basic people fields only when the people tags editor replaces them
   expect(screen.queryByLabelText("Collaborators")).toBeNull();
   expect(screen.queryByText("Photo tags")).toBeNull();
   expect(screen.getByLabelText("Label this post as AI-generated")).toBeTruthy();
+});
+
+it("maps the grid opt-out to a false feed flag and hides it on Stories", () => {
+  const onChange = jest.fn();
+  const view = (options: Record<string, unknown>) =>
+    createElement(InstagramOptions, {
+      ...props,
+      options,
+      viaFacebook: false,
+      onChange,
+      media: [{ id: "video", filename: "reel.mp4", size: 123, type: "video", url: "https://example.com/reel.mp4" }],
+    });
+  const name = "Keep this Reel off my profile grid";
+  const screenView = render(view({}));
+  fireEvent.click(screen.getByLabelText(name));
+  expect(onChange).toHaveBeenLastCalledWith({ shareToFeed: false });
+  screenView.rerender(view({ shareToFeed: false }));
+  expect(screen.getByLabelText(name).getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(screen.getByLabelText(name));
+  expect(onChange).toHaveBeenLastCalledWith({ shareToFeed: true });
+  screenView.rerender(view({ placement: "story" }));
+  expect(screen.queryByLabelText(name)).toBeNull();
 });

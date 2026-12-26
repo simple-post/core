@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { BackLink } from "@/components/back-link";
 import { Navbar } from "@/components/navbar";
 import { PostInspiration } from "@/components/post-inspiration";
+import { PostNote } from "@/components/post-note";
 import { PostsDashboard } from "@/components/posts-dashboard";
 import { SchedulingSettings } from "@/components/scheduling/scheduling-settings";
 import { SharePost } from "@/components/share-post";
@@ -204,6 +205,9 @@ export function TeamScreen({
               queue={params.get("review") === "1" && w.states.some((s) => s.id === item.stateId && s.kind === "review")}
               edit={() => router.push(href("/posts/" + item.id + "/edit"))}
             />
+            <div className="mt-5">
+              <PostNote key={item.id} postId={item.id} workspaceId={w.id} readOnly={!canEdit} />
+            </div>
           </fieldset>
         ) : (canEdit && view === "compose") || (view === "edit" && item && (canEdit || w.member.approver)) ? (
           features.isPending && params.has("slot") ? (

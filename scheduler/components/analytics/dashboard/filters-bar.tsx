@@ -6,12 +6,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import type { PublicationFilters } from "@/lib/post-analytics/filters";
 import { ANALYTICS_PERIODS, type AnalyticsPeriod } from "@/lib/post-analytics/periods";
 
 import { formatRelativeTime } from "../format";
 import { useAnalyticsLabels } from "../labels";
 
-export interface DashboardFilters {
+export interface DashboardFilters extends PublicationFilters {
+  accountId?: string;
   period: AnalyticsPeriod;
   from?: string;
   to?: string;

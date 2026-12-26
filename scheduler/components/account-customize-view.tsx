@@ -259,6 +259,10 @@ export function AccountCustomizeView({
                   supportsThreads
                     ? {
                         segments: overrideThread,
+                        split: {
+                          platforms: [account.platform],
+                          setReplies: (replies) => setAccountOverrideThread(accountId, replies),
+                        },
                         onAdd: () => updateOverrideThread((current) => [...current, { message: "" }]),
                         onRemove: (index) => updateOverrideThread((current) => current.filter((_, i) => i !== index)),
                         onMessageChange: (index, segmentMessage) =>

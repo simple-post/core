@@ -42,6 +42,7 @@ export async function analyticsRefresh(req: NextRequest, web: boolean) {
       workspaceId,
       since,
       postIds: body.postIds,
+      accountIds: body.accountIds,
       force: body.force,
       platforms: intersectPlatforms(allowedPlatforms, body.platforms?.length ? body.platforms : undefined),
     });

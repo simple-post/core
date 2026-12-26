@@ -355,6 +355,37 @@ describe("post analytics", () => {
     expect(deferred.nextRefreshAt.getTime()).toBeGreaterThan(Date.now());
   });
 
+  it("filters before ranking and computes a weekday/hour per account", async () => {
+    const time = new Date(Date.now() - 24 * HOUR);
+    for (const [id, name] of ["first", "second"].entries()) {
+      await createPost(name, new Date(time.getTime() - id * 7 * 24 * HOUR), {
+        x1: { platform: "x", postId: String(800 + id) },
+        bsky1: { platform: "bluesky", postId: "at://did/app.bsky.feed.post/" + id },
+      });
+    }
+    respondWith({
+      "800": { likes: 10 },
+      "801": { likes: 8 },
+      "at://did/app.bsky.feed.post/0": { likes: 1 },
+      "at://did/app.bsky.feed.post/1": { likes: 3 },
+    });
+    await refreshAnalyticsForUser(userId, { accounts: false });
+    const filters = { period: "last_30d", metric: "likes", minimum: 5, postType: "text", timeZone: "UTC" } as const;
+    const summary = await getAnalyticsSummary(userId, filters);
+    expect(summary.totals.publications).toBe(2);
+    expect(summary.byAccount.find((a) => a.accountId === "x1")?.bestTime).toMatchObject({
+      posts: 2,
+      hour: time.getUTCHours(),
+      averageEngagements: 9,
+    });
+    expect(summary.byAccount.find((a) => a.accountId === "bsky1")?.bestTime).toBeNull();
+    const page = await listPostAnalytics(userId, { ...filters, limit: 1 });
+    expect(page.pagination.total).toBe(2);
+    expect(page.posts[0].platforms).toEqual(["x"]);
+    const videos = await listPostAnalytics(userId, { ...filters, postType: "video" });
+    expect(videos.pagination.total).toBe(0);
+  });
+
   it("summarizes a period with comparison, platforms, timeline, top posts and followers", async () => {
     const now = Date.now();
     await createPost("recent", new Date(now - 2 * 24 * HOUR), {

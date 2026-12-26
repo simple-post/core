@@ -2,6 +2,7 @@ import { PlatformSchema } from "@simple-post/sdk";
 import { ACCOUNT_METRICS, POST_METRICS } from "@simple-post/sdk/analytics";
 import * as z from "zod";
 
+import { METRIC_FILTERS, POST_TYPES } from "./filters";
 import { ANALYTICS_GRANULARITIES, ANALYTICS_PERIODS } from "./periods";
 import { SORTABLE_METRICS } from "./query";
 
@@ -40,7 +41,14 @@ export const AnalyticsRefreshModeSchema = z
     "none: cached values only (fast). auto: first refresh stale values from the platforms (bounded time). force: refresh everything that was not read in the last two minutes.",
   );
 
+export const publicationFilterShape = {
+  postType: z.enum(POST_TYPES).optional(),
+  metric: z.enum(METRIC_FILTERS).optional(),
+  minimum: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+};
+
 export const analyticsFilterShape = {
+  ...publicationFilterShape,
   period: AnalyticsPeriodSchema.optional(),
   from: z.string().optional().describe("Custom period start: YYYY-MM-DD (local midnight) or ISO 8601 datetime."),
   to: z.string().optional().describe("Custom period end: YYYY-MM-DD (inclusive day) or ISO 8601 datetime (exclusive)."),
@@ -75,6 +83,7 @@ export const analyticsPostsQuerySchema = z.object({
 });
 
 export const analyticsRefreshRequestSchema = z.object({
+  accountIds: z.array(z.string().min(1)).min(1).max(50).optional(),
   postIds: z.array(z.string()).max(100).optional().describe("Refresh only these SimplePost posts."),
   period: AnalyticsPeriodSchema.optional(),
   from: z.string().optional(),
@@ -198,7 +207,7 @@ export const AnalyticsSummarySchema = z
   .object({
     period: PeriodSchema,
     mode: AnalyticsModeSchema,
-    filters: z.object({ platforms: z.array(z.string()), accountIds: z.array(z.string()) }),
+    filters: z.object({ ...publicationFilterShape, platforms: z.array(z.string()), accountIds: z.array(z.string()) }),
     totals: TotalsWithCountsSchema,
     previous: TotalsWithCountsSchema.nullable(),
     change: z
@@ -226,6 +235,16 @@ export const AnalyticsSummarySchema = z
         posts: z.number(),
         followers: z.number().nullable(),
         followersChange: z.number().nullable(),
+        observedFollowers: z.object({ increases: z.number(), decreases: z.number() }).nullable().optional(),
+        bestTime: z
+          .object({
+            weekday: z.number(),
+            hour: z.number(),
+            posts: z.number(),
+            averageEngagements: z.number().nullable(),
+          })
+          .nullable()
+          .optional(),
       }),
     ),
     timeline: z.array(z.object({ start: z.string(), posts: z.number(), ...MetricTotalsShape })),

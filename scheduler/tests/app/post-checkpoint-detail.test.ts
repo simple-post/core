@@ -36,6 +36,7 @@ jest.mock("@/hooks/use-accounts", () => ({ useAccounts: () => ({ data: [] }) }))
 jest.mock("@/components/navbar", () => ({ Navbar: () => null }));
 jest.mock("@/components/analytics/post-analytics-panel", () => ({}));
 jest.mock("@/components/schedule-post-dialog", () => ({}));
+jest.mock("@/components/post-note", () => ({ PostNote: () => null }));
 jest.mock("@/components/share-post", () => ({ SharePost: () => null }));
 jest.mock("@/components/tiktok-recovery-notice", () => ({ TikTokRecoveryNotice: () => null }));
 jest.mock("@/components/feedback/publish-failed-report", () => ({ PublishFailedReport: () => null }));

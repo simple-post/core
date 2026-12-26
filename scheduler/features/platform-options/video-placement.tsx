@@ -91,6 +91,7 @@ export function VideoPlacement({
                     onChange(
                       mergeAccountOptions(options, account.id, {
                         placement: placement === "post" ? undefined : placement,
+                        ...(instagram && placement === "story" && { shareToFeed: undefined }),
                       }),
                     )
                   }>

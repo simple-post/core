@@ -28,7 +28,7 @@ const channel = `${userId}-channel`;
 const at = futureAt(3);
 const day = { view: "day", date: at.slice(0, 10), timeZone: "UTC" };
 
-type Entry = { kind: string; postId: string | null; platforms: string[]; webUrl?: string; errorMessage: string | null };
+type Entry = { kind: string; postId: string | null; platforms: string[]; errorMessage: string | null };
 type Schedule = { days: { entries: Entry[] }[]; summary: Record<string, number> };
 const entries = (schedule: Schedule) =>
   Object.fromEntries(
@@ -78,10 +78,9 @@ it("shows posts with YouTube in the web and chat calendars, and lets only the we
   for (const tool of ["get_schedule", "show_schedule"]) {
     const schedule = await client.call<Schedule>(tool, day);
     const shown = entries(schedule);
-    expect(shown["yc-x"].webUrl).toBeUndefined();
+    expect(shown["yc-x"].platforms).toEqual(["x"]);
     expect([...shown["yc-video"].platforms].sort()).toEqual(["x", "youtube"]);
-    expect(shown["yc-video"].webUrl).toMatch(/\/posts\/yc-video$/);
-    expect(shown["yc-failed"].webUrl).toMatch(/\/posts\/yc-failed$/);
+    expect(shown["yc-failed"].platforms).toEqual(["youtube"]);
     expect(schedule.summary).toMatchObject({ scheduledCount: 2, failedCount: 1 });
     expect(JSON.stringify(schedule)).not.toContain("Said by YouTube");
   }
@@ -90,7 +89,7 @@ it("shows posts with YouTube in the web and chat calendars, and lets only the we
   expect(errorText(edit)).toContain("Google requires SimplePost to keep YouTube");
 });
 
-it("shows planned team posts with YouTube and links them to their workspace", async () => {
+it("shows planned team posts with YouTube", async () => {
   const workspace = await createWorkspace(
     { id: userId, name: userId, email: `${userId}@example.invalid`, emailVerified: true },
     { name: "Video team", icon: "V", description: "" },
@@ -111,11 +110,8 @@ it("shows planned team posts with YouTube and links them to their workspace", as
 
   const client = mcp(await mintMcpToken(userId));
   const shown = entries(await client.call<Schedule>("get_schedule", { ...day, workspaceId: workspace.id }));
-  expect(shown["yc-team-x"].webUrl).toBeUndefined();
+  expect(shown["yc-team-x"].platforms).toEqual(["x"]);
   expect(shown["yc-team-youtube"]).toMatchObject({ platforms: ["youtube"] });
-  expect(shown["yc-team-youtube"].webUrl).toMatch(
-    new RegExp(String.raw`/posts/yc-team-youtube\?workspace=${workspace.id}$`),
-  );
 });
 
 it("keeps videos public that were scheduled before Private became the default", async () => {

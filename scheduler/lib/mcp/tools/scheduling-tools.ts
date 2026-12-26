@@ -85,7 +85,6 @@ const slotScopeOutputSchema = z.object({
 export const getPostingSlotsSchema = z.object({ workspaceId: mcpWorkspaceId });
 export const getPostingSlotsOutputSchema = z.object({
   workspaceId: z.string().nullable(),
-  timeZone: z.string().optional().describe("The timezone these wall-clock slot times are in."),
   scopes: z
     .array(slotScopeOutputSchema)
     .describe(
@@ -271,7 +270,7 @@ export function registerSchedulingTools(
     {
       title: "Get posting slots",
       description:
-        "Use this when the user asks when they usually post, what their posting slots or schedule times are, or before changing them. Returns every posting-slot scope with slots: general slots for all accounts, account-specific slots, and category slots. A post uses the first non-empty scope of category+account, category, account, then general. Omit workspaceId for Personal; pass a team workspaceId from list_workspaces for that workspace's slots. Slot times are local wall-clock times in the timezone used when scheduling. It only reads SimplePost data.",
+        "Use this when the user asks when they usually post, what their posting slots or schedule times are, or before changing them. Returns every posting-slot scope with slots: general slots for all accounts, account-specific slots, and category slots. A post uses the first non-empty scope of category+account, category, account, then general. Omit workspaceId for Personal; pass a team workspaceId from list_workspaces for that workspace's slots. Slot times are local wall-clock times in the user's saved publishing timezone, which get_next_posting_slots returns. It only reads SimplePost data.",
       inputSchema: getPostingSlotsSchema,
       outputSchema: getPostingSlotsOutputSchema,
       annotations: read,
@@ -297,7 +296,7 @@ export function registerSchedulingTools(
           `Times are in ${timeZone}.`,
           ...withNames.map((scope) => `- ${scopeLabel(scope)}: ${describeSlots(scope.slots)}`),
         ].join("\n");
-        return { result: { workspaceId: input.workspaceId ?? null, timeZone, scopes: withNames }, text };
+        return { result: { workspaceId: input.workspaceId ?? null, scopes: withNames }, text };
       }),
   );
 

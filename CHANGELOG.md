@@ -20,8 +20,9 @@ the Scheduler, MCP server, and self-hosted HTTP server.
 
 - Assistants read posting slots in the saved publishing timezone. A `timeZone` sent by a model no longer moves a slot, and `get_schedule` without one uses the saved timezone instead of UTC. The web app saves the browser's timezone for accounts that have none, and the slot settings name the timezone and offer to align assistants with it.
 - Posts to YouTube without a chosen visibility publish as Private, which is what the composer shows. Posts scheduled before this change stay public. The composer now has the visibility next to the schedule. SDK and CLI behavior is unchanged.
-- The calendar in AI assistants (`get_schedule`, `show_schedule` and the workspace app) shows posts that include YouTube. They open in the web app (`webUrl`), where they are still created and changed.
-- `list_accounts` and the analytics tools say what they leave out: connected YouTube channels and platforms without analytics (`missingPlatforms`).
+- The calendar in AI assistants (`get_schedule`, `show_schedule` and the workspace app) shows posts that include YouTube. They open in the web app, where they are still created and changed.
+- `list_accounts` and the analytics tools say in their text what they leave out: connected YouTube channels and platforms without analytics.
+- MCP output schemas allow additional properties, so a client that keeps a tool's schema accepts fields added in a later release.
 - Editing a saved post asks before unsaved changes are lost. A repeating post shows that it repeats, and one delete can remove all its scheduled repeats.
 - On phones, posting slots are cards, and the week calendar starts at today.
 - The Media page is translated into all supported languages.

@@ -466,8 +466,8 @@ it("says which connected platforms the numbers leave out", async () => {
 
   const result = await callTool("get_account_analytics", { refresh: "none" });
 
-  expect(result.structuredContent).toMatchObject({ missingPlatforms: ["telegram"] });
-  expect(result.structuredContent).not.toHaveProperty("youtubeAnalytics");
+  expect(result.structuredContent).toEqual({ kind: "account_analytics", accounts: [] });
+  expect(JSON.stringify(result.content)).toContain("Not included: Telegram");
   expect(JSON.stringify(result.content)).toContain("This does not mean nothing was published");
 });
 

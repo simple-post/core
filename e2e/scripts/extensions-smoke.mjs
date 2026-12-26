@@ -148,7 +148,7 @@ if (location.search.includes('week') || location.search.includes('month')) {
 }
 if (location.search.includes('youtube-post')) {
  const day=launch.schedule.days.find(item=>item.isToday);
- day.entries.push({...day.entries[0],id:'post:video',kind:'post',postId:'video',message:'Studio tour',platforms:['youtube','x'],status:'scheduled',webUrl:'https://app.simplepost.social/posts/video'});
+ day.entries.push({...day.entries[0],id:'post:video',kind:'post',postId:'video',message:'Studio tour',platforms:['youtube','x'],status:'scheduled'});
 }
 if (location.search.includes('guess-zone')) { launch.preferences.timeZoneConfirmed=false; launch.preferences.timeZone='UTC'; }
 if (location.search.includes('localized-times')) {
@@ -597,9 +597,7 @@ try {
     await page.goto(`${base}/?${query}`);
     const video = page.frameLocator("iframe").getByRole("button", { name: /Studio tour.*Open the web app/ });
     await video.filter({ visible: true }).first().click();
-    await expect
-      .poll(() => page.evaluate(() => window.links.at(-1)?.url))
-      .toBe("https://app.simplepost.social/posts/video");
+    await expect.poll(() => page.evaluate(() => window.links.at(-1)?.url)).toBe(`${base}/posts/video`);
     await expect(page.frameLocator("iframe").getByRole("button", { name: "Edit selected post" })).toHaveCount(0);
     await page.screenshot({
       path: path.resolve(root, `../e2e/test-results/extensions-smoke/${query.replaceAll("&", "-")}.png`),

@@ -15,29 +15,20 @@ export function youtubeAnalyticsLink(workspaceId?: string | null): string {
 const unavailableMessage = `${YOUTUBE_WEB_ONLY_NOTICE} YouTube analytics are not available in SimplePost for this account yet. The numbers are in YouTube Studio.`;
 
 export const youtubeAnalyticsNoticeSchema = z.object({
-  availability: z
-    .enum(["app_only", "not_available"])
-    .describe("app_only: the user can see them in the signed-in web app. not_available: SimplePost has none yet."),
+  availability: z.literal("app_only"),
   message: z.string().describe("Explain this app-only restriction when the user asks for YouTube analytics."),
-  url: z
-    .string()
-    .optional()
-    .describe("Give the user this signed-in SimplePost dashboard link. Absent when there is nothing to see there."),
+  url: z.string().describe("Give the user this signed-in SimplePost dashboard link."),
 });
 
-/** `available` is whether this account can open YouTube analytics in the web app. */
-export function youtubeAnalyticsNotice(
-  workspaceId?: string | null,
-  available = true,
-): z.infer<typeof youtubeAnalyticsNoticeSchema> {
-  return available
-    ? { availability: "app_only", message: appOnlyMessage, url: youtubeAnalyticsLink(workspaceId) }
-    : { availability: "not_available", message: unavailableMessage };
+export function youtubeAnalyticsNotice(workspaceId?: string | null): z.infer<typeof youtubeAnalyticsNoticeSchema> {
+  return { availability: "app_only", message: appOnlyMessage, url: youtubeAnalyticsLink(workspaceId) };
 }
 
+/** `available` is whether this account can open YouTube analytics in the web app. */
 export function youtubeAnalyticsMessage(workspaceId?: string | null, available = true): string {
-  const { message, url } = youtubeAnalyticsNotice(workspaceId, available);
-  return url ? `${message} [Open YouTube analytics in SimplePost](${url}).` : message;
+  if (!available) return unavailableMessage;
+  const { message, url } = youtubeAnalyticsNotice(workspaceId);
+  return `${message} [Open YouTube analytics in SimplePost](${url}).`;
 }
 
 export const youtubeAnalyticsToolGuidance =
@@ -63,7 +54,7 @@ Tell the user why: Google's YouTube API Services Developer Policies (section III
 
 For YouTube alone, explain this without calling a tool. For mixed requests, proceed for the other requested destinations only and say YouTube was skipped. For drafts and scheduled posts, tell the user to add YouTube in the web app before the post goes live. If the other destinations already published, tell them to create a separate YouTube post in the web app. Link ${YOUTUBE_WEB_ONLY_GUIDE_URL}. Never suggest the API, CLI or another integration as a workaround.
 
-Planned posts are the one exception: \`get_schedule\` and \`show_schedule\` also list posts that include YouTube, with their text, time and status in SimplePost. Such an entry has a \`webUrl\`. Give the user that link to open or change the post; other tools reject its ID.
+Planned posts are the one exception: \`get_schedule\` and \`show_schedule\` also list posts whose platforms include youtube, with their text, time and status in SimplePost. Other tools reject the ID of such a post. To open or change it, give the user this link with its postId: ${getAppBaseUrl()}/posts/{postId} (for a team post, add ?workspace={workspaceId}).
 
 ${analyticsAvailable ? availableAnalyticsInstructions() : unavailableAnalyticsInstructions}`;
 }

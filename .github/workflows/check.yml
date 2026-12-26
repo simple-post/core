@@ -55,9 +55,20 @@ jobs:
     - *corepack
     - *dependencies
     - name: Check scheduler types, lint and formatting
+      working-directory: scheduler
       env:
         NODE_OPTIONS: --max_old_space_size=4096
-      run: yarn workspace @simple-post/scheduler check
+      # Mirror the three commands in scheduler's check script on one runner.
+      run: |
+        yarn exec tsc --noEmit &
+        types_pid=$!
+        yarn lint &
+        lint_pid=$!
+        status=0
+        yarn format || status=1
+        wait "$types_pid" || status=1
+        wait "$lint_pid" || status=1
+        exit "$status"
   cli:
     runs-on: ubuntu-latest
     timeout-minutes: 15

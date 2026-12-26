@@ -32,7 +32,7 @@ jest.mock("@/lib/prisma", () => ({
     $queryRaw: jest.fn(),
     $transaction: jest.fn(),
     connectedAccount: { findMany: jest.fn() },
-    socialSearchWindow: { deleteMany: jest.fn() },
+    socialSearchWindow: { deleteMany: jest.fn(), findUnique: jest.fn(), upsert: jest.fn() },
     socialDiscovery: { deleteMany: jest.fn(), findMany: jest.fn(), findFirst: jest.fn(), updateMany: jest.fn() },
     socialMonitor: {
       findUnique: jest.fn(),
@@ -180,5 +180,21 @@ it("measures lookup cost and outcome without storing links, IDs, authors or quer
       postsChecked: 0,
       durationMs: expect.any(Number),
     },
+  });
+});
+
+it("distinguishes empty Threads responses from local filtering without inferring access from the token", async () => {
+  jest
+    .mocked(searchSocialPosts)
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{ nativeId: "123", url: "", publishedAt: "invalid" }] as never);
+  const input = { accountId, action: "search" as const, query: "手機支架" };
+  expect(await monitors(scope, input)).toMatchObject({
+    results: [],
+    searchInfo: { reason: "empty_provider_response", beforeApproval: "own_posts_only", searchType: "RECENT" },
+  });
+  expect(await monitors(scope, { ...input, top: true })).toMatchObject({
+    results: [],
+    searchInfo: { reason: "filtered_locally", searchType: "TOP" },
   });
 });

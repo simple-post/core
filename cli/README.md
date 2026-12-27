@@ -135,6 +135,10 @@ simplepost post \
 ```
 
 Both selectors are listed by `simplepost account` in the Target column.
+Use `simplepost account --json` to read the available targets in one call. Each
+entry includes `platform`, `source` (`app` or `local`) and `target`. As with the table,
+an unreachable scheduler can leave only local accounts in the result. Check that
+every target you need is present before posting.
 
 Full control with a JSON payload (the same shape as the [`@simple-post/sdk`](https://github.com/simple-post/core/tree/main/sdk) `Post` type):
 

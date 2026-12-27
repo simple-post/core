@@ -27,6 +27,8 @@ export default class AccountCommand extends Command {
 
   public static override description = "List connected accounts.";
 
+  public static override enableJsonFlag = true;
+
   public static override examples = [
     "<%= config.bin %> account",
     "<%= config.bin %> account x",
@@ -34,7 +36,7 @@ export default class AccountCommand extends Command {
     "<%= config.bin %> account remove main",
   ];
 
-  public async run(): Promise<void> {
+  public async run() {
     const { args } = await this.parse(AccountCommand);
     const platform = parseAccountPlatform(args.platform);
     assertCliPlatformSupported(platform);
@@ -60,6 +62,16 @@ export default class AccountCommand extends Command {
       } catch {
         // Silently skip if scheduler is unreachable
       }
+    }
+
+    if (this.jsonEnabled()) {
+      // Only expose the same posting targets shown in the table. Local account
+      // records also contain internal settings and secret references.
+      return allAccounts.map((account) => ({
+        platform: account.platform,
+        source: account.source,
+        target: "appAccountId" in account ? account.appAccountId : `${account.platform}:${account.alias}`,
+      }));
     }
 
     if (allAccounts.length === 0) {

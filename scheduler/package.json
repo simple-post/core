@@ -11,6 +11,8 @@
     "preview:unlink": "yarn unlink ../../preview/packages/preview ../../preview/packages/react",
     "start": "next start",
     "check": "tsc --noEmit && eslint . && prettier --check .",
+    "check:cached": "tsc --noEmit && yarn lint:cached && prettier --check .",
+    "lint:cached": "eslint . --cache --cache-strategy content --cache-location node_modules/.cache/eslint/scheduler",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --check .",

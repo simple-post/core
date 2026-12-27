@@ -52,6 +52,7 @@
     "build": "yarn clean && yarn workspace @simple-post/sdk build && tsc -p tsconfig.build.json && node ./scripts/generate-manifest.mjs",
     "compile": "tsc --noEmit -p tsconfig.json",
     "check": "tsc --noEmit -p tsconfig.json && eslint . && prettier --check .",
+    "check:cached": "tsc --noEmit --incremental --tsBuildInfoFile .cache/source.tsbuildinfo -p tsconfig.json && eslint . && prettier --check .",
     "test": "yarn build && jest -c jest.config.cjs --runInBand --verbose",
     "prepack": "yarn build",
     "lint": "eslint .",

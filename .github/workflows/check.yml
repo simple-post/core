@@ -5,22 +5,28 @@ name: Run Checks and Tests
     - opened
     - synchronize
     - reopened
+permissions:
+  contents: read
 jobs:
   source:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-    - name: Checkout code
+    - &checkout
+      name: Checkout code
       uses: actions/checkout@v4
-    - name: Setup Node.js
+    - &node
+      name: Setup Node.js
       uses: actions/setup-node@v4
       with:
         node-version: 26.15.1
     - name: Error reporting contract
       run: node --test tests/error-reporting.test.mjs
-    - name: Enable Corepack
+    - &corepack
+      name: Enable Corepack
       run: npm install --global corepack@0.36.0 && corepack enable
-    - name: Install dependencies
+    - &dependencies
+      name: Install dependencies
       run: yarn install --immutable
     - name: Export documentation references
       run: yarn docs:export --out /tmp/simplepost-docs
@@ -37,10 +43,42 @@ jobs:
       run: yarn muse:check
     - name: Check Make app definitions (offline)
       run: yarn make:check
-    - name: Run checks
+    # The root check delegates to every workspace, including the scheduler.
+    - name: Check remaining workspaces
       env:
         NODE_OPTIONS: --max_old_space_size=4096
-      run: yarn check
+      run: yarn workspaces foreach --all --parallel --exclude @simple-post/core --exclude @simple-post/scheduler run check
+  scheduler-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - *checkout
+    - *node
+    - *corepack
+    - *dependencies
+    - name: Check scheduler types, lint and formatting
+      working-directory: scheduler
+      env:
+        NODE_OPTIONS: --max_old_space_size=4096
+      # Mirror the three commands in scheduler's check script on one runner.
+      run: |
+        yarn exec tsc --noEmit &
+        types_pid=$!
+        yarn lint &
+        lint_pid=$!
+        status=0
+        yarn format || status=1
+        wait "$types_pid" || status=1
+        wait "$lint_pid" || status=1
+        exit "$status"
+  cli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - *checkout
+    - *node
+    - *corepack
+    - *dependencies
     - name: Run CLI tests
       env:
         NODE_OPTIONS: --max_old_space_size=4096
@@ -49,38 +87,30 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: 26.15.1
-    - name: Enable Corepack
-      run: npm install --global corepack@0.36.0 && corepack enable
-    - name: Identify runner image
+    - *checkout
+    - *node
+    - *corepack
+    - &image
+      name: Identify runner image
       id: media-image
       run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
-    - name: Cache media runtime packages
+    - &media-cache
+      name: Cache media runtime packages
       uses: actions/cache@v4
       with:
         path: ${{ runner.temp }}/media-packages/*.deb
         key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.media-image.outputs.version }}-media-packages-v1
-    - name: Install media inspection runtime
+    - name: Install dependencies and media inspection runtime
       run: |
-        if command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null; then
-          ffmpeg -version
-          ffprobe -version
-        else
-          mkdir -p "$RUNNER_TEMP/media-packages/partial"
-          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
-          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Dir::Cache::archives="$RUNNER_TEMP/media-packages" -o Binary::apt-get::APT::Keep-Downloaded-Packages=true install -y --no-install-recommends ffmpeg
-        fi
-    - name: Install dependencies
-      run: yarn install --immutable
+        yarn install --immutable &
+        yarn_pid=$!
+        bash .github/scripts/install-media-runtime.sh
+        wait "$yarn_pid"
     - name: Run SDK tests with coverage
       env:
         NODE_OPTIONS: --max_old_space_size=4096
-      run: yarn test:coverage --maxWorkers=2
+      # The root coverage script sets --maxWorkers=1. Jest honors the first value.
+      run: yarn jest --coverage --maxWorkers=2 --workerIdleMemoryLimit=2GB
     - name: Upload coverage reports
       uses: codecov/codecov-action@v4
       if: success()
@@ -90,68 +120,78 @@ jobs:
         name: codecov-umbrella
         fail_ci_if_error: 'false'
   browser:
+    name: browser (${{ matrix.suite }})
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        # Schedule these independent tests individually so long polls can overlap.
+        # Each runner pairs one CPU-bound CLI file with files that mostly wait.
+        - suite: long
+          workers: 4
+          filter: --fully-parallel --grep "$LONG_SUITES"
+        - suite: long-cli
+          workers: 4
+          filter: --fully-parallel --grep "$LONG_CLI_SUITES" --grep-invert "$LONG_SUITES"
+        # Keep the original two workers for timing-sensitive browser assertions.
+        # Split by file name: --shard balances test counts, not observed durations.
+        - suite: remaining-1
+          workers: 2
+          filter: --grep "$A_TO_K_FILES" --grep-invert "$LONG_SUITES|$LONG_CLI_SUITES"
+        - suite: remaining-2
+          workers: 2
+          filter: --grep-invert "$LONG_SUITES|$LONG_CLI_SUITES|$A_TO_K_FILES"
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: 26.15.1
-    - name: Enable Corepack
-      run: npm install --global corepack@0.36.0 && corepack enable
-    - name: Identify runner image
-      id: media-image
-      run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
-    - name: Cache media runtime packages
-      uses: actions/cache@v4
-      with:
-        path: ${{ runner.temp }}/media-packages/*.deb
-        key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.media-image.outputs.version }}-media-packages-v1
-    - name: Install media inspection runtime
+    - *checkout
+    - *node
+    - *corepack
+    - *image
+    - *media-cache
+    - name: Install dependencies, media runtime and Chromium, and build CLI and SDK
       run: |
-        if command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null; then
-          ffmpeg -version
-          ffprobe -version
-        else
-          mkdir -p "$RUNNER_TEMP/media-packages/partial"
-          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
-          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Dir::Cache::archives="$RUNNER_TEMP/media-packages" -o Binary::apt-get::APT::Keep-Downloaded-Packages=true install -y --no-install-recommends ffmpeg
-        fi
-    - name: Install dependencies
-      run: yarn install --immutable
-    - name: Build CLI and SDK for end-to-end checks
-      run: yarn workspace @simple-post/cli build
-    - name: Install end-to-end browser
-      run: yarn workspace @simple-post/e2e exec playwright install --with-deps chromium
+        bash .github/scripts/install-media-runtime.sh &
+        media_pid=$!
+        yarn install --immutable
+        # The build and the browser download need node_modules but not apt.
+        yarn workspace @simple-post/cli build &
+        build_pid=$!
+        yarn workspace @simple-post/e2e exec playwright install --only-shell chromium &
+        chromium_pid=$!
+        # Chromium's system packages need the apt lock held by the media install.
+        wait "$media_pid"
+        yarn workspace @simple-post/e2e exec playwright install-deps chromium
+        wait "$chromium_pid"
+        wait "$build_pid"
     - name: Run offline end-to-end checks
-      run: xvfb-run --auto-servernum yarn e2e:test --shard=${{ matrix.shard }}/2
+      # remaining-2 inverts every other filter, so it picks up any unmatched test.
+      env:
+        LONG_SUITES: '(validation-process\.spec|x-browser\.test)\.ts'
+        LONG_CLI_SUITES: '(browser-verification|cli-process|verification-retry)\.spec\.ts'
+        A_TO_K_FILES: '(^|[\s/])[a-k][\w-]*\.(spec|test)\.ts'
+      run: xvfb-run --auto-servernum yarn e2e:test --workers=${{ matrix.workers }} ${{ matrix.filter }}
+  extensions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - *checkout
+    - *node
+    - *corepack
+    - *dependencies
+    # On Linux CI extensions-smoke.mjs uses the runner's installed Chrome channel.
     - name: Build and smoke-test plugin extensions
       run: |
         yarn workspace @simple-post/scheduler build:mcp-widgets
         yarn workspace @simple-post/e2e extensions:smoke
-      if: matrix.shard == 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-        - 1
-        - 2
   scheduler:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: 26.15.1
-    - name: Enable Corepack
-      run: npm install --global corepack@0.36.0 && corepack enable
-    - name: Install dependencies
-      run: yarn install --immutable
+    - *checkout
+    - *node
+    - *corepack
+    - *dependencies
     - name: Validate complete scheduler localization
       run: |
         yarn workspace @simple-post/scheduler test:i18n
@@ -161,14 +201,28 @@ jobs:
       env:
         NODE_OPTIONS: --max_old_space_size=4096
       run: yarn workspace @simple-post/scheduler test
+  # Each shard has its own disposable Postgres service. Keep tests serial within it.
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+    - *checkout
+    - *node
+    - *corepack
+    - *dependencies
     - name: Apply migrations and test PostgreSQL concurrency
       env:
         DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/simplepost_review
         INTEGRATION_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/simplepost_review
       run: |
         yarn workspace @simple-post/scheduler prisma migrate deploy
-        yarn workspace @simple-post/scheduler jest -c jest.integration.config.cjs --runInBand
+        yarn workspace @simple-post/scheduler jest -c jest.integration.config.cjs --runInBand --shard=${{ matrix.shard }}/${{ strategy.job-total }}
     - name: Verify email OTP, Google, Apple and signup attribution
+      if: matrix.shard == strategy.job-total
       working-directory: scheduler
       env:
         DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/simplepost_review
@@ -203,9 +257,13 @@ jobs:
     runs-on: ubuntu-latest
     needs:
     - source
+    - scheduler-check
+    - cli
     - sdk
     - browser
+    - extensions
     - scheduler
+    - integration
     if: ${{ always() }}
     steps:
     - name: Require all checks to pass

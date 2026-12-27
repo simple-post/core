@@ -285,6 +285,7 @@ export function validatePostContent<Account extends ValidationAccount>(
   const platforms = [...new Set(params.accounts.map((account) => mapPlatformName(account.platform)))] as Platform[];
   const overrides = params.accountOverrides || {};
   const sharedThread = params.thread ?? [];
+  const anyThreadCapable = params.accounts.some((account) => isThreadCapable(mapPlatformName(account.platform)));
 
   const results: PlatformValidationResponse[] = params.accounts.map((account) => {
     const platform = mapPlatformName(account.platform);
@@ -385,7 +386,8 @@ export function validatePostContent<Account extends ValidationAccount>(
       validation.warnings.forEach((issue) => warnings.push(withMeta(issue)));
     }
 
-    if (!threadAware && accountThread.length > 0) {
+    // Without any thread-capable account the post is blocked below, so nothing would be published here.
+    if (!threadAware && anyThreadCapable && accountThread.length > 0) {
       warnings.push(
         describeDisplayMessage(
           {
@@ -486,7 +488,6 @@ export function validatePostContent<Account extends ValidationAccount>(
   });
 
   const anyThread = sharedThread.length > 0 || Object.values(overrides).some((o) => (o.thread ?? []).length > 0);
-  const anyThreadCapable = params.accounts.some((account) => isThreadCapable(mapPlatformName(account.platform)));
   const crossAccountErrors: ValidationResult["errors"] = [];
   if (anyThread && !anyThreadCapable) {
     crossAccountErrors.push(

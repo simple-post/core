@@ -32,6 +32,10 @@
   grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
   gap: 8px;
 }
+.account-row-picker-grid[data-label-size="compact"] {
+  /* Fits a 15-letter handle on one line, so names break between words and not inside them. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 112px), 1fr));
+}
 .account-row-picker-grid[data-label-size="wide"] {
   /* Three columns still fit in a 375px composer, including the page gutters. */
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 106px), 1fr));

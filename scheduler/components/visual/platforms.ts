@@ -149,7 +149,7 @@ export function getAccountDisplayName(account: {
       account.platform === "threads") &&
     account.username
   ) {
-    return `@${account.username}`;
+    return `@${account.username.replace(/^@/, "")}`;
   }
 
   // For other platforms, try to get the most user-friendly name
@@ -159,4 +159,11 @@ export function getAccountDisplayName(account: {
     account.email ||
     account.platformAccountId
   );
+}
+
+/** The display name plus the handle, unless they are the same apart from the "@". */
+export function accountTitle(account: Parameters<typeof getAccountDisplayName>[0]): string {
+  const name = getAccountDisplayName(account);
+  const handle = account.username?.replace(/^@/, "");
+  return !handle || name.replace(/^@/, "").toLowerCase() === handle.toLowerCase() ? name : `${name} · @${handle}`;
 }

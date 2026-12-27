@@ -312,7 +312,7 @@ export function Library({ picker }: { picker?: Picker }) {
     setPrompt({
       title,
       value,
-      label: value ? copy("Save") : title,
+      label: value ? copy("Save") : action === "createAlbum" ? copy("Create album") : title,
       save: (next) => mutate(action, { title: next, sectionId, requestKey }),
     });
   }

@@ -258,7 +258,9 @@ export function AccountSelector({
           return (
             <div key={platform} className="space-y-2">
               <div className="flex items-center gap-2 px-1">
-                <div className={`w-1.5 h-1.5 rounded-[1px] ${platformConfig.color}`} />
+                <div
+                  className={`w-1.5 h-1.5 rounded-[1px] ${platformConfig.color === "bg-black" ? "bg-foreground" : platformConfig.color}`}
+                />
                 <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
                   {platformConfig.name}
                 </span>
@@ -297,7 +299,7 @@ export function AccountSelector({
                               size="md"
                             />
                             <div className="text-xs font-medium leading-tight line-clamp-2">
-                              {getAccountDisplayName(account)}
+                              <bdi>{getAccountDisplayName(account)}</bdi>
                             </div>
                           </div>
                         </button>
@@ -351,7 +353,9 @@ export function AccountSelector({
                                 size="sm"
                               />
                               <div>
-                                <div className="font-medium">{getAccountDisplayName(account)}</div>
+                                <div className="font-medium">
+                                  <bdi>{getAccountDisplayName(account)}</bdi>
+                                </div>
                                 {account.email && (
                                   <div className="text-xs text-muted-foreground mt-0.5">{account.email}</div>
                                 )}

@@ -44,7 +44,7 @@ export function YouTubeVisibility({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Label htmlFor={controlId} className="flex min-w-0 items-center gap-2">
                 <PlatformIcon platform="youtube" className="size-4 shrink-0" />
-                <span className="truncate">{getAccountDisplayName(account)}</span>
+                <bdi className="truncate">{getAccountDisplayName(account)}</bdi>
               </Label>
               <Select
                 disabled={disabled || timed}

@@ -67,7 +67,7 @@ export function DestinationSummary({
           return (
             <li key={id} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 py-2">
               <bdi className="min-w-0 flex-1 basis-40 font-medium wrap-anywhere">
-                {getPlatformName(platform)} · {account.username || getAccountDisplayName(account)}
+                {getPlatformName(platform)} · <bdi>{account.username || getAccountDisplayName(account)}</bdi>
               </bdi>
               {tags.length > 0 && (
                 <span className="text-muted-foreground">
@@ -81,7 +81,10 @@ export function DestinationSummary({
                 result && (
                   <span className={blocked ? "text-destructive" : "text-muted-foreground"}>
                     {blocked
-                      ? copy("Needs setup")
+                      ? // Setup means a choice is missing. Anything else is a problem with the post itself.
+                        field
+                        ? copy("Needs setup")
+                        : copy("Needs attention")
                       : failed
                         ? copy("Validation failed")
                         : checking

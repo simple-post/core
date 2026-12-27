@@ -183,8 +183,10 @@ export default function ConnectAccountPickerPage() {
 
       <main className="max-w-5xl mx-auto px-[clamp(18px,4vw,48px)] py-6 space-y-5">
         <div className="space-y-3">
-          <BackLink href={accountsHref} label={t("backToAccounts")} />
-          <HelpLink path={platformHelpPath(platformId)}>{t("connectionRequirements")}</HelpLink>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <BackLink href={accountsHref} label={t("backToAccounts")} />
+            <HelpLink path={platformHelpPath(platformId)}>{t("connectionRequirements")}</HelpLink>
+          </div>
           <div className="flex items-center gap-3">
             <div className="section-kicker !mb-0">
               <span className="section-kicker-dot" />
@@ -227,42 +229,32 @@ export default function ConnectAccountPickerPage() {
           {pending.accounts.map((account) => {
             const isSelected = selectedIds.includes(account.id);
             return (
-              <div
+              <label
                 key={account.id}
-                className={`rounded-xl border bg-card p-4 transition-colors cursor-pointer ${
-                  isSelected ? "border-primary/40" : "border-border hover:border-border"
+                className={`flex cursor-pointer items-center gap-4 rounded-xl border bg-card p-4 transition-colors ${
+                  isSelected ? "border-primary/40" : "border-border"
                 }`}>
-                <button
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => toggleSelection(account.id)}
-                  className="flex w-full items-center gap-4 text-start">
-                  <Checkbox
-                    checked={isSelected}
-                    onCheckedChange={() => toggleSelection(account.id)}
-                    onClick={(event) => event.stopPropagation()}
-                  />
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-secondary border border-border flex items-center justify-center overflow-hidden">
-                      {account.profilePicture ? (
-                        <img src={account.profilePicture} alt="" className="w-full h-full object-cover" />
-                      ) : (
-                        <PlatformIcon platform={platformConfig.id} className="text-lg text-muted-foreground" />
-                      )}
-                    </div>
-                    <div>
-                      <div dir="auto" className="font-medium text-sm">
-                        {account.name || account.username || account.id}
-                      </div>
-                      {account.username && (
-                        <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground mt-0.5">
-                          @{account.username.replace(/^@/, "")}
-                        </div>
-                      )}
-                    </div>
+                <Checkbox checked={isSelected} onCheckedChange={() => toggleSelection(account.id)} />
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-secondary border border-border flex items-center justify-center overflow-hidden">
+                    {account.profilePicture ? (
+                      <img src={account.profilePicture} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      <PlatformIcon platform={platformConfig.id} className="text-lg text-muted-foreground" />
+                    )}
                   </div>
-                </button>
-              </div>
+                  <div>
+                    <div dir="auto" className="font-medium text-sm">
+                      {account.name || account.username || account.id}
+                    </div>
+                    {account.username && (
+                      <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground mt-0.5">
+                        <bdi>@{account.username.replace(/^@/, "")}</bdi>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </label>
             );
           })}
         </div>

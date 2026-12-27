@@ -32,7 +32,7 @@ export function ValidationIssueList({
           {group.platform ? (
             <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
               <PlatformIcon platform={group.platform} className="h-3 w-3 shrink-0" />
-              <span className="truncate">{group.accountName ?? group.platformName}</span>
+              <bdi className="truncate">{group.accountName ?? group.platformName}</bdi>
               {group.accountName ? <span className="text-muted-foreground">· {group.platformName}</span> : null}
             </div>
           ) : null}

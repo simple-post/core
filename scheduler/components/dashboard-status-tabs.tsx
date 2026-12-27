@@ -3,7 +3,9 @@ import type { ComponentProps } from "react";
 import { Calendar, CheckCircle, AlertCircle, FileText } from "lucide-react";
 
 import { PostStatusTabs } from "@/components/visual/post-status-tabs";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { cn } from "@/lib/utils";
+
 export function TabCountBadge({
   count,
   tone = "default",
@@ -40,6 +42,7 @@ export function DashboardStatusTabs({
   disabled?: boolean;
   extra?: ComponentProps<typeof PostStatusTabs>["items"];
 }) {
+  const { copy } = useUiCopy();
   const failedCount = counts?.failed ?? 0;
   return (
     <PostStatusTabs
@@ -48,25 +51,25 @@ export function DashboardStatusTabs({
       items={[
         {
           id: "drafts",
-          label: "Drafts",
+          label: copy("Drafts"),
           icon: <FileText className="hidden h-3.5 w-3.5 sm:block" />,
           badge: <TabCountBadge count={counts?.drafts} className="ml-0 sm:ml-1" />,
         },
         {
           id: "scheduled",
-          label: "Scheduled",
+          label: copy("Scheduled"),
           icon: <Calendar className="hidden h-3.5 w-3.5 sm:block" />,
           badge: <TabCountBadge count={counts?.scheduled} className="ml-0 sm:ml-1" />,
         },
         {
           id: "past",
-          label: "Published",
+          label: copy("Published"),
           icon: <CheckCircle className="hidden h-3.5 w-3.5 sm:block" />,
           badge: <TabCountBadge count={counts?.past} className="ml-0 sm:ml-1" />,
         },
         {
           id: "failed",
-          label: "Failed",
+          label: copy("Failed"),
           icon: <AlertCircle className="hidden h-3.5 w-3.5 sm:block" />,
           badge: (
             <>

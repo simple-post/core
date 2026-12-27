@@ -171,7 +171,7 @@ export function PostCardView({
               </div>
 
               <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
-                <svg className="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -185,7 +185,7 @@ export function PostCardView({
               <div className="flex flex-wrap gap-1.5 text-sm wrap-anywhere">
                 {accountLabels.map((label, index) => (
                   <span key={index} className="text-muted-foreground">
-                    {label}
+                    <bdi>{label}</bdi>
                     {index < accountLabels.length - 1 ? " · " : ""}
                   </span>
                 ))}

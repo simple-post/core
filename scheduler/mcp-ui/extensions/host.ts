@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useApp, useHostStyles } from "@modelcontextprotocol/ext-apps/react";
 
 import { sourceCopy, type SourceCopy } from "../../lib/i18n/source-copy";
+import { useHostInsets } from "../use-host-insets";
 import { useHostLocale } from "../use-host-locale";
 import { widgetCopy, widgetLocale, widgetFallback } from "../widget-locale";
 
@@ -146,6 +147,7 @@ export function useExtensionHost<T>() {
     onAppCreated,
   });
   useHostStyles(host.app, host.app?.getHostContext());
+  useHostInsets(host.app);
   const locale = useHostLocale(host.app);
   return {
     ...host,

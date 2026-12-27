@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 
 import { useApp, useHostStyles } from "@modelcontextprotocol/ext-apps/react";
 
+import { useHostInsets } from "./use-host-insets";
 import { useHostLocale } from "./use-host-locale";
 import { widgetFallback } from "./widget-locale";
 
@@ -47,6 +48,7 @@ export function useMcpToolData<T>(name: string, accepts?: (data: unknown) => dat
     onAppCreated,
   });
   useHostStyles(state.app, state.app?.getHostContext());
+  useHostInsets(state.app);
   const locale = useHostLocale(state.app);
 
   return {

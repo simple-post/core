@@ -87,6 +87,14 @@ function legacyVisibilityToPrivacyLevel(value: string): TikTokPrivacyLevel | und
   }
 }
 
+/** TikTok reports its limit in seconds, up to an hour. Whole minutes read better than "3,600 sec". */
+function formatDurationLimit(seconds: number, locale: string) {
+  const minutes = seconds >= 60 && seconds % 60 === 0;
+  return new Intl.NumberFormat(locale, { style: "unit", unit: minutes ? "minute" : "second" }).format(
+    minutes ? seconds / 60 : seconds,
+  );
+}
+
 function isPreviewOnlyAccount(account: OptionsAccount) {
   return isPreviewOnlyConnectedAccount(account);
 }
@@ -592,9 +600,11 @@ export function AccountOptionsView({
         return (
           <Card key={account.id} className="p-5 space-y-4">
             <div className="flex items-center gap-2 pb-1">
-              <div className={`w-1.5 h-1.5 rounded-[1px] ${platformConfig.color} flex-shrink-0`} />
+              <div
+                className={`w-1.5 h-1.5 rounded-[1px] ${platformConfig.color === "bg-black" ? "bg-foreground" : platformConfig.color} flex-shrink-0`}
+              />
               <h4 className="text-sm font-medium">
-                {getAccountDisplayName(account)}{" "}
+                <bdi>{getAccountDisplayName(account)}</bdi>{" "}
                 <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground ml-1">
                   {platformConfig.name}
                 </span>
@@ -874,23 +884,23 @@ export function AccountOptionsView({
                     )}
                     <div className="min-w-0">
                       <p className="font-medium text-foreground truncate">
-                        {tiktokInfo?.creatorNickname || getAccountDisplayName(account)}
+                        <bdi>{tiktokInfo?.creatorNickname || getAccountDisplayName(account)}</bdi>
                       </p>
                       <p className="text-xs text-muted-foreground truncate">
-                        {tiktokInfo?.creatorUsername
-                          ? `@${tiktokInfo.creatorUsername.replace(/^@/, "")}`
-                          : remoteOptionsUnavailable
-                            ? copy("Reconnect required")
-                            : copy("Checking TikTok account")}
+                        {tiktokInfo?.creatorUsername ? (
+                          <bdi>@{tiktokInfo.creatorUsername.replace(/^@/, "")}</bdi>
+                        ) : remoteOptionsUnavailable ? (
+                          copy("Reconnect required")
+                        ) : (
+                          copy("Checking TikTok account")
+                        )}
                       </p>
                     </div>
                   </div>
                   {tiktokInfo?.maxVideoPostDurationSec ? (
                     <p className="mt-2 text-xs text-muted-foreground">
                       {copy("Video limit for this creator: {{duration}}", {
-                        duration: new Intl.NumberFormat(locale, { style: "unit", unit: "second" }).format(
-                          tiktokInfo.maxVideoPostDurationSec ?? 0,
-                        ),
+                        duration: formatDurationLimit(tiktokInfo.maxVideoPostDurationSec, locale),
                       })}
                     </p>
                   ) : null}
@@ -925,14 +935,16 @@ export function AccountOptionsView({
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground mt-1">
-                    {copy(
-                      "Upload to TikTok inbox to add music and edit in TikTok before publishing manually. This is separate from saving a SimplePost draft.",
-                    )}{" "}
+                    {accountOptions.publishMode === "draft"
+                      ? copy(
+                          "The post goes to your TikTok inbox. Add music, edit it and publish it yourself in the TikTok app.",
+                        )
+                      : copy("TikTok publishes the post for you, with the settings below.")}
                   </p>
                 </div>
 
                 <div>
-                  <Label htmlFor={`${account.id}-tiktok-title`}>
+                  <Label htmlFor={`${account.id}-tiktok-title`} className="text-sm text-muted-foreground">
                     {hasTikTokPhotoOnly ? copy("Title (optional, 90 characters)") : copy("Title (optional)")}
                   </Label>
                   <Input
@@ -941,6 +953,7 @@ export function AccountOptionsView({
                     onChange={(e) => updateOption(account.id, "title", e.target.value)}
                     maxLength={hasTikTokPhotoOnly ? 90 : 2200}
                     placeholder={copy("Enter a TikTok title")}
+                    className="mt-1"
                   />
                 </div>
                 {hasTikTokPhotoOnly && (
@@ -951,7 +964,7 @@ export function AccountOptionsView({
                       )}{" "}
                     </p>
                     <div>
-                      <Label htmlFor={`${account.id}-tiktok-description`}>
+                      <Label htmlFor={`${account.id}-tiktok-description`} className="text-sm text-muted-foreground">
                         {copy("Photo description (optional override)")}
                       </Label>
                       <Textarea
@@ -962,6 +975,7 @@ export function AccountOptionsView({
                         placeholder={
                           accountOptions.description === undefined ? copy("Use the post text") : copy("No description")
                         }
+                        className="mt-1"
                       />
                       <div className="mt-1 flex gap-3 text-xs">
                         <button
@@ -979,11 +993,13 @@ export function AccountOptionsView({
                       </div>
                     </div>
                     <div>
-                      <Label htmlFor={`${account.id}-tiktok-cover`}>{copy("Cover photo")}</Label>
+                      <Label htmlFor={`${account.id}-tiktok-cover`} className="text-sm text-muted-foreground">
+                        {copy("Cover photo")}
+                      </Label>
                       <Select
                         value={String(accountOptions.photoCoverIndex ?? 0)}
                         onValueChange={(value) => updateOption(account.id, "photoCoverIndex", Number(value))}>
-                        <SelectTrigger id={`${account.id}-tiktok-cover`}>
+                        <SelectTrigger id={`${account.id}-tiktok-cover`} className="mt-1">
                           <SelectValue placeholder={copy("Choose cover photo")} />
                         </SelectTrigger>
                         <SelectContent>
@@ -1054,7 +1070,7 @@ export function AccountOptionsView({
                         </SelectContent>
                       </Select>
                       <p className="text-xs text-muted-foreground mt-1">
-                        {copy("Options are loaded from TikTok creator info and must be selected manually.")}{" "}
+                        {copy("TikTok asks you to choose who can see each post.")}
                       </p>
                     </div>
 

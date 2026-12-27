@@ -112,6 +112,10 @@ export function useSharedComposer({
   const [tiktokConsent, setTikTokConsent] = useState(false);
   const [contentTouched, setContentTouched] = useState(false);
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  const resetFeedback = useCallback(() => {
+    setContentTouched(false);
+    setSubmitAttempted(false);
+  }, []);
 
   const enabledOverrides = useMemo<AccountOverridesMap>(
     () =>
@@ -590,10 +594,7 @@ export function useSharedComposer({
     uploading,
     isContentValid,
     setSubmitAttempted,
-    resetFeedback: () => {
-      setContentTouched(false);
-      setSubmitAttempted(false);
-    },
+    resetFeedback,
     sections: {
       destinations,
       content,

@@ -44,7 +44,7 @@ export function PlatformOptionsComponent({ selectedPlatforms, options, onOptions
       {selectedPlatforms.includes("x") && (
         <Card className="p-4 space-y-4 border-border">
           <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-black flex-shrink-0" />
+            <div className="w-2 h-2 rounded-full bg-foreground flex-shrink-0" />
             <h4 className="text-sm font-medium">{copy("X (Twitter) Options")}</h4>
           </div>
 
@@ -212,7 +212,7 @@ export function PlatformOptionsComponent({ selectedPlatforms, options, onOptions
       {selectedPlatforms.includes("tiktok") && (
         <Card className="p-4 space-y-4 border-border">
           <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-black flex-shrink-0" />
+            <div className="w-2 h-2 rounded-full bg-foreground flex-shrink-0" />
             <h4 className="text-sm font-medium">{copy("TikTok Options")}</h4>
           </div>
 
@@ -349,7 +349,7 @@ export function PlatformOptionsComponent({ selectedPlatforms, options, onOptions
       {selectedPlatforms.includes("threads") && (
         <Card className="p-4 space-y-2 border-border">
           <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-black flex-shrink-0" />
+            <div className="w-2 h-2 rounded-full bg-foreground flex-shrink-0" />
             <h4 className="text-sm font-medium">{copy("Threads Options")}</h4>
           </div>
           <p className="text-xs text-muted-foreground">
@@ -390,7 +390,7 @@ export function PlatformOptionsComponent({ selectedPlatforms, options, onOptions
       {selectedPlatforms.includes("forem") && (
         <Card className="p-4 space-y-4 border-border">
           <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-black flex-shrink-0" />
+            <div className="w-2 h-2 rounded-full bg-foreground flex-shrink-0" />
             <h4 className="text-sm font-medium">{copy("DEV/Forem Options")}</h4>
           </div>
 

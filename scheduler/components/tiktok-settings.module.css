@@ -63,7 +63,7 @@
 .select {
   width: 11rem;
   max-width: 100%;
-  margin-inline: auto;
+  margin-inline-start: auto;
   flex: none;
   border-color: color-mix(in srgb, var(--foreground) 30%, var(--border));
   background: color-mix(in srgb, var(--foreground) 8%, var(--card));

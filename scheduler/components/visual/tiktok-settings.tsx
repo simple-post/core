@@ -125,7 +125,7 @@ export function TikTokPrivacyRow({
                 part1: (
                   <>
                     {showAccountName ? (
-                      <span className={styles.accountName}>{getAccountDisplayName(account)}</span>
+                      <bdi className={styles.accountName}>{getAccountDisplayName(account)}</bdi>
                     ) : null}
                   </>
                 ),

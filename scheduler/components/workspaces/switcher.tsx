@@ -37,11 +37,15 @@ export function useWorkspaceIndex() {
 
 export function WorkspaceSwitcher() {
   const { copy } = useUiCopy();
-  const { id, data, refresh } = useWorkspaceIndex();
+  const { id, data, pending, refresh } = useWorkspaceIndex();
   const router = useRouter();
   const pathname = usePathname();
   const switchPath = ["/accounts", "/analytics", "/inbox", "/workspaces/settings"].includes(pathname) ? pathname : "/";
-  if (!data) return null;
+  // Hold the space so the navigation beside it does not jump once the workspaces load.
+  if (!data)
+    return pending ? (
+      <div aria-hidden className="h-11 w-40 animate-pulse rounded-lg bg-secondary/60 lg:h-[2.125rem] lg:w-[13.25rem]" />
+    ) : null;
   return (
     <WorkspaceSwitcherView
       id={id}

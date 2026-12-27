@@ -66,5 +66,6 @@
   "Delete all {{count, number}}": "Delete all {{count, number}}",
   "Repeats · {{count, number}} scheduled": "Repeats · {{count, number}} scheduled",
   "{{count, number}} scheduled posts deleted": "{{count, number}} scheduled post deleted",
-  "This is one of {{count, number}} scheduled repeats. The others keep their times.": "This is one of {{count, number}} scheduled repeat. The others keep their times."
+  "This is one of {{count, number}} scheduled repeats. The others keep their times.": "This is one of {{count, number}} scheduled repeat. The others keep their times.",
+  "{{count, number}} connected accounts": "{{count, number}} connected account"
 }

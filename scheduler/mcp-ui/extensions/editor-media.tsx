@@ -1,7 +1,7 @@
 import { useId, useState, type Ref } from "react";
 
 import { Feature } from "@prisma/client";
-import { X } from "lucide-react";
+import { Link2, X } from "lucide-react";
 
 import { MediaUpload, type MediaUploadHandle } from "@/components/media-upload";
 import { Button } from "@/components/ui/button";
@@ -108,7 +108,14 @@ export function EditorMedia({
         aria-controls={expanded ? id : undefined}
         disabled={uploading}
         onClick={() => setExpanded(!expanded)}>
-        {upload ? t("mediaUrl") : <MediaAddStripLabel uploading={uploading} allowPdf={allowPdf} />}
+        {upload ? (
+          <>
+            <Link2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <span className="text-xs text-muted-foreground">{t("mediaUrl")}</span>
+          </>
+        ) : (
+          <MediaAddStripLabel uploading={uploading} allowPdf={allowPdf} />
+        )}
       </button>
       {expanded && (
         <div id={id} className="space-y-2">

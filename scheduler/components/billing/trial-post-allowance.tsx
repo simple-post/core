@@ -130,7 +130,8 @@ export function TrialLimitNotice({ allowance }: { allowance: TrialPostAllowance 
   const { exceeded, runningLow, threadTooLong, maxThreadSegments } = allowance;
   const balance = allowance.balances?.length ? (
     <p className="text-sm text-muted-foreground">
-      {copy("Remaining")} · {allowance.balances.map((e) => e.label + " " + e.remaining + "/" + e.limit).join(" · ")}
+      {copy("Trial posts left")} ·{" "}
+      {allowance.balances.map((e) => e.label + " " + e.remaining + "/" + e.limit).join(" · ")}
     </p>
   ) : null;
   if (exceeded.length === 0 && runningLow.length === 0 && !threadTooLong) {

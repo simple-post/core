@@ -577,7 +577,10 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       setSubmittedPostId(data.post?.id);
       if (data.post?.id) {
         clearRecoveryDraft();
-        if (isDuplicate) resetDraft();
+        if (isDuplicate) {
+          resetDraft();
+          setSubmitAttempted(false);
+        }
         markSaved();
       }
 

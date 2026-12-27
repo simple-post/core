@@ -28,6 +28,8 @@ it.each(["public", "draft"])("renders TikTok photo controls for %s", (publishMod
   expect(html).toContain("Cover photo");
   expect(html).toContain("Photo description");
   expect(html).toContain("90 characters");
-  expect(html).toContain("add music and edit in TikTok before publishing manually");
+  expect(html).toContain(
+    publishMode === "draft" ? "The post goes to your TikTok inbox." : "TikTok publishes the post for you",
+  );
   expect(html.includes("Automatically add music")).toBe(publishMode === "public");
 });

@@ -18,7 +18,7 @@
     margin: auto;
     background: var(--sp-bg);
     color: var(--sp-text);
-    min-height: 100vh;
+    min-height: calc(100vh - var(--host-inset-bottom, 0px));
   }
   /* The host resizes inline frames to their content. A viewport minimum
      would keep reporting the tallest previous view after the content shrinks. */
@@ -570,7 +570,7 @@
   }
   .sp-selection {
     position: sticky;
-    bottom: 12px;
+    bottom: calc(12px + var(--host-inset-bottom, 0px));
     box-shadow: 0 8px 24px #0008;
   }
   @media (max-width: 800px) {

@@ -9,6 +9,11 @@
   --font-jetbrains-mono: "JetBrains Mono", monospace;
 }
 
+/* Set by useHostInsets when the host floats its own controls over the bottom of the app. */
+body {
+  padding-bottom: var(--host-inset-bottom, 0px);
+}
+
 /* Use region-appropriate glyph shapes when the Latin brand fonts lack them. */
 :lang(ja) {
   --ui-local-font: "Hiragino Sans", "Yu Gothic", "Noto Sans CJK JP";

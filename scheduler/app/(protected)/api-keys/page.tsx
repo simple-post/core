@@ -218,17 +218,17 @@ export default function ApiKeysPage() {
             {copy(
               "The key acts as your account. Choose a workspace on supported requests. Access follows your membership and role.",
             )}{" "}
-            {copy("Copy the key now. It stays valid until you rotate or deactivate it.")} <bdi dir="ltr">/api/v1</bdi>
+            {copy("A key stays valid until you rotate or deactivate it.")}
           </p>
-          <Button asChild variant="outline" size="sm" className="mb-5">
-            <a href="https://docs.simplepost.social/api-reference" target="_blank" rel="noreferrer">
-              {t("viewApiDocs")}
-              <ExternalLink className="h-3.5 w-3.5" />
-            </a>
-          </Button>
-          <HelpLink path="/api#hosted-api-quickstart" className="mb-4">
-            {t("hostedApiSetupHelp")}
-          </HelpLink>
+          <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3">
+            <Button asChild variant="outline" size="sm">
+              <a href="https://docs.simplepost.social/api-reference" target="_blank" rel="noreferrer">
+                {t("viewApiDocs")}
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </Button>
+            <HelpLink path="/api#hosted-api-quickstart">{t("hostedApiSetupHelp")}</HelpLink>
+          </div>
           <TerminalBlock title="curl">{`curl -H "Authorization: Bearer $SIMPLEPOST_API_KEY" \\
   "${APP_URL}/api/v1/accounts"`}</TerminalBlock>
           {N8N_NODE_URL && (

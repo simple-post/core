@@ -41,8 +41,6 @@ export function TeamSettings({
   actionError: string;
 }) {
   const { copy } = useUiCopy();
-  const [deleting, setDeleting] = useState(false);
-  const [confirmation, setConfirmation] = useState("");
   const [inviting, setInviting] = useState(false);
   const [inviteError, setInviteError] = useState(false);
   const [removing, setRemoving] = useState<Member>();
@@ -318,50 +316,70 @@ export function TeamSettings({
           ))}
         </Card>
       )}
-      {w.member.role === "Admin" && (
-        <Card className="border-destructive/40 p-5">
-          <h2 className="text-lg font-semibold">
-            {copy("Danger zone")} · <bdi>{w.name}</bdi>
-          </h2>
-          <Button
-            className="self-start"
-            variant="destructive"
-            onClick={() => {
-              setConfirmation("");
-              setDeleting(true);
-            }}>
-            {copy("Delete workspace")}
-          </Button>
-          <Dialog open={deleting} onOpenChange={setDeleting}>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>{copy("Delete workspace")}</DialogTitle>
-                <DialogDescription>
-                  {copy(
-                    "This permanently removes all drafts and posts, scheduled posts, files, connections and members from this workspace.",
-                  )}
-                </DialogDescription>
-              </DialogHeader>
-              <Label className="flex-col items-stretch">
-                {copy("Type {{name}} to confirm", { name: w.name })}
-                <Input value={confirmation} onChange={(e) => setConfirmation(e.target.value)} />
-              </Label>
-              {actionError && <p role="alert">{actionError}</p>}
-              <DialogFooter>
-                <DialogClose asChild>
-                  <Button variant="outline">{copy("Cancel")}</Button>
-                </DialogClose>
-                <Button
-                  variant="destructive"
-                  disabled={busy || confirmation !== w.name}
-                  onClick={() => void run({ action: "deleteWorkspace", name: confirmation })}>
-                  {copy("Delete workspace")}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        </Card>
-      )}
     </div>
+  );
+}
+
+/** Kept apart from the other settings so it can come last, after posting slots and categories. */
+export function DeleteTeamWorkspace({
+  workspace: w,
+  run,
+  busy,
+  actionError,
+}: {
+  workspace: Workspace;
+  run: Run;
+  busy: boolean;
+  actionError: string;
+}) {
+  const { copy } = useUiCopy();
+  const [deleting, setDeleting] = useState(false);
+  const [confirmation, setConfirmation] = useState("");
+  return (
+    <Card id="danger-zone" className="scroll-mt-28 gap-4 border-destructive/40 px-5 sm:px-6 lg:scroll-mt-20">
+      <div>
+        <h2 className="text-lg font-semibold tracking-tight">{copy("Danger zone")}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {copy("Deleting this workspace removes its posts, files, connections and members for good.")}
+        </p>
+      </div>
+      <Button
+        className="self-start"
+        variant="destructive"
+        onClick={() => {
+          setConfirmation("");
+          setDeleting(true);
+        }}>
+        {copy("Delete workspace")}
+      </Button>
+      <Dialog open={deleting} onOpenChange={setDeleting}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{copy("Delete workspace")}</DialogTitle>
+            <DialogDescription>
+              {copy(
+                "This permanently removes all drafts and posts, scheduled posts, files, connections and members from this workspace.",
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <Label className="flex-col items-stretch">
+            {copy("Type {{name}} to confirm", { name: w.name })}
+            <Input value={confirmation} onChange={(e) => setConfirmation(e.target.value)} />
+          </Label>
+          {actionError && <p role="alert">{actionError}</p>}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline">{copy("Cancel")}</Button>
+            </DialogClose>
+            <Button
+              variant="destructive"
+              disabled={busy || confirmation !== w.name}
+              onClick={() => void run({ action: "deleteWorkspace", name: confirmation })}>
+              {copy("Delete workspace")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </Card>
   );
 }

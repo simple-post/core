@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
-import { useMediaRequest, saveToMedia, type Item } from "./client";
+import { useMediaRequest, saveToMedia, UNSUPPORTED_FILE, type Item } from "./client";
 
 export type UploadTask = {
   key: ReturnType<typeof crypto.randomUUID>;
@@ -184,6 +184,7 @@ function useQueue(refresh: () => void) {
   const dialog = ask && (
     <Dialog open>
       <DialogContent
+        className="sm:max-w-xl"
         showCloseButton={false}
         onEscapeKeyDown={(e) => e.preventDefault()}
         onInteractOutside={(e) => e.preventDefault()}>
@@ -194,8 +195,8 @@ function useQueue(refresh: () => void) {
           )}
         </DialogDescription>
         {error && <p role="alert">{error}</p>}
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="ghost" className="mr-auto" disabled={saving} onClick={cancel}>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button variant="ghost" className="sm:me-auto" disabled={saving} onClick={cancel}>
             {copy("Cancel upload")}
           </Button>
           <Button variant="outline" disabled={saving} onClick={() => decide(false)}>
@@ -241,7 +242,8 @@ export function UploadTile({
   return (
     <div style={tileStyle(ratio)} className="relative min-w-0 overflow-hidden bg-muted">
       {failed ? (
-        <span className="absolute inset-2 truncate">{task.file.name}</span>
+        // The error below already names the file.
+        !task.error && <span className="absolute inset-2 truncate">{task.file.name}</span>
       ) : task.file.type.startsWith("video") ? (
         <video
           className="size-full object-contain"
@@ -266,13 +268,16 @@ export function UploadTile({
           <p className="break-words">
             {task.file.name} · {copy(task.error)}
           </p>
-          <button
-            type="button"
-            className="p-2"
-            onClick={() => retry(task)}
-            aria-label={copy("Retry {{name}}", { name: task.file.name })}>
-            <RotateCw className="size-4" />
-          </button>
+          {/* The same file would only be rejected again. */}
+          {task.error !== UNSUPPORTED_FILE && (
+            <button
+              type="button"
+              className="p-2"
+              onClick={() => retry(task)}
+              aria-label={copy("Retry {{name}}", { name: task.file.name })}>
+              <RotateCw className="size-4" />
+            </button>
+          )}
           <button
             type="button"
             className="p-2"

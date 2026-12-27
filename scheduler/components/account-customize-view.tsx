@@ -205,7 +205,7 @@ export function AccountCustomizeView({
           <h1 className="text-xl font-semibold tracking-[-0.025em] text-foreground truncate">
             <UiCopy
               source="Customize <part1></part1>"
-              components={{ part1: <span className="text-primary">{accountLabel}</span> }}
+              components={{ part1: <bdi className="text-primary">{accountLabel}</bdi> }}
             />
           </h1>
         </div>

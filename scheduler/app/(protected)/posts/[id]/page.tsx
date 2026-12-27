@@ -650,7 +650,9 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
             <div className="rounded-2xl border border-border bg-card p-6">
               <div className="section-kicker">
                 <span className="section-kicker-dot" />
-                <span className="section-kicker-label">{copy("Publishing to")}</span>
+                <span className="section-kicker-label">
+                  {isPublished ? copy("Published to") : copy("Publishing to")}
+                </span>
               </div>
               <div className="space-y-3 mt-2">
                 {disconnectedPublications(post).map(({ platform, postId }, index) => (
@@ -675,7 +677,9 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                     <div key={account.id} className="flex items-center gap-3">
                       <PlatformIconBadge platform={account.platform} className="size-7" iconClassName="text-xs" />
                       <div className="flex-1">
-                        <div className="text-sm font-medium">{getAccountDisplayName(account)}</div>
+                        <div className="text-sm font-medium">
+                          <bdi>{getAccountDisplayName(account)}</bdi>
+                        </div>
                         <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground mt-0.5">
                           {platformConfig?.name}
                           {placement === "story"

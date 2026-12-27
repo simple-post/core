@@ -22,7 +22,7 @@ import { buildDashboardHref } from "@/lib/category-filter";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { parseSlotPrefill, slotCreateHref } from "@/lib/scheduling/slot-link";
 
-import { TeamSettings } from "./settings";
+import { DeleteTeamWorkspace, TeamSettings } from "./settings";
 import { WorkspaceSettingsLayout } from "./settings-layout";
 import { workspaceHref } from "./switcher";
 import { TeamDashboardView, TeamPostView } from "./team-views";
@@ -154,6 +154,7 @@ export function TeamScreen({
             { id: "categories", label: copy("Categories") },
           ]
         : []),
+      ...(w?.member.role === "Admin" ? [{ id: "danger-zone", label: copy("Danger zone") }] : []),
     ];
     return (
       <WorkspaceSettingsLayout id={id} name={w?.name} color={w?.color} sections={w ? sections : []}>
@@ -167,6 +168,11 @@ export function TeamScreen({
             {bigBang && (
               <div className="mt-5 space-y-5">
                 <SchedulingSettings workspaceId={w.id} canEdit={w.member.role === "Admin"} advanced />
+              </div>
+            )}
+            {w.member.role === "Admin" && (
+              <div className="mt-5">
+                <DeleteTeamWorkspace workspace={w} run={run} busy={busy} actionError={error} />
               </div>
             )}
           </>

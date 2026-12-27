@@ -30,6 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { UiCopy } from "@/components/ui-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -83,13 +84,16 @@ export function Confirm({ prompt, close }: { prompt: Prompt; close: () => void }
             }
           }}>
           {editing && (
-            <Input
-              aria-label={prompt.title}
-              required
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              maxLength={160}
-            />
+            <Label className="flex-col items-stretch">
+              {copy("Name")}
+              <Input
+                aria-label={prompt.title}
+                required
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                maxLength={160}
+              />
+            </Label>
           )}
           {error && (
             <p role="alert" className="text-sm text-destructive">

@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { LogOut } from "lucide-react";
+
 import { useSelfHosted } from "@/components/billing/subscription-gate";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -61,11 +63,18 @@ export function UserMenu() {
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuLabel>
           <div className="flex flex-col space-y-1">
-            <p className="text-sm font-medium">
-              <bdi>{session.user.name || t("user")}</bdi>
-            </p>
+            {(session.user.name || !session.user.email) && (
+              <p className="text-sm font-medium">
+                <bdi>{session.user.name || t("user")}</bdi>
+              </p>
+            )}
             {session.user.email && (
-              <p className="text-xs text-muted-foreground wrap-anywhere">
+              <p
+                className={
+                  session.user.name
+                    ? "text-xs text-muted-foreground wrap-anywhere"
+                    : "text-sm font-medium wrap-anywhere"
+                }>
                 <bdi>{session.user.email}</bdi>
               </p>
             )}
@@ -74,6 +83,7 @@ export function UserMenu() {
         <DropdownMenuSeparator />
         <UserMenuLinks teams={teams} billing={!selfHosted} />
         <DropdownMenuItem onClick={handleSignOut} disabled={isLoading}>
+          <LogOut className="size-4 rtl:rotate-180" />
           {isLoading ? t("signingOut") : t("signOut")}
         </DropdownMenuItem>
       </DropdownMenuContent>

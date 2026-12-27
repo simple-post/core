@@ -762,11 +762,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
         disabled={isUploading}
         ref={fileInputRef}
       />
-      {mediaEnabled && !isUploading && !canUploadPdf ? (
-        <span className="text-xs">{copy("Upload from device")}</span>
-      ) : (
-        <MediaAddStripLabel uploading={isUploading} allowPdf={canUploadPdf} />
-      )}
+      <MediaAddStripLabel uploading={isUploading} allowPdf={canUploadPdf} fromDevice={mediaEnabled} />
     </div>
   );
 

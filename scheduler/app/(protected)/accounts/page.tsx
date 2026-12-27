@@ -33,7 +33,7 @@ import { Label } from "@/components/ui/label";
 import { AccountCardActions, AccountCardView } from "@/components/visual/account-card";
 import { AccountPlatformChoices } from "@/components/visual/account-platform-picker";
 import { AccountsSection, ConnectingAccountDialog } from "@/components/visual/accounts-section";
-import { normalizePlatformId } from "@/components/visual/platforms";
+import { accountTitle, normalizePlatformId } from "@/components/visual/platforms";
 import { useWorkspaceIndex, workspaceHref } from "@/components/workspaces/switcher";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useWorkspaceReadOnly } from "@/hooks/use-billing";
@@ -590,7 +590,12 @@ function ScopedAccountsPage({
                   ? copy(
                       "TikTok rejected a requested permission. TikTok must approve it before this account can grant access.",
                     )
-                  : t(connectionError)}
+                  : connectionError === "oauthDenied" && failedPlatform
+                    ? copy(
+                        "{{platform}} wasn't connected because access wasn't granted. Connect again and approve the request.",
+                        { platform: getPlatformById(failedPlatform)?.name ?? failedPlatform },
+                      )
+                    : t(connectionError)}
               </p>
               {searchParams.get("source") === "assistant_handoff" && <p>{t("returnFreshLink")}</p>}
               {recoveryReturnTo && recoveryReturnTo !== "/accounts" && (
@@ -643,7 +648,12 @@ function ScopedAccountsPage({
           <div className="mb-4 space-y-1 text-sm">
             <strong>
               <bdi>{workspaceName}</bdi>
-              {!loading && !isError && " · " + accounts.length}
+              {!loading && !isError && (
+                <>
+                  {" · "}
+                  {copy("{{count, number}} connected accounts", { count: accounts.length })}
+                </>
+              )}
             </strong>
             <p className="text-muted-foreground">{copy("Each workspace has its own connected accounts.")}</p>
           </div>
@@ -700,7 +710,7 @@ function ScopedAccountsPage({
                       size="lg"
                     />
                   }
-                  name={[...new Set([getAccountDisplayName(account), account.username].filter(Boolean))].join(" · ")}
+                  name={accountTitle(account)}
                   platform={account.platform}
                   connectedAt={new Date(account.createdAt).toLocaleDateString(locale)}
                   email={account.email}

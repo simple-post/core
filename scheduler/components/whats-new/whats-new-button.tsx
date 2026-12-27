@@ -46,7 +46,7 @@ export function WhatsNewButton() {
   const [highlight, setHighlight] = useState<Set<string>>(new Set());
   const [card, setCard] = useState<WhatsNewEntry | null>(null);
   const dialogOpen = useDialogOpen();
-  const { data } = useQuery({
+  const { data, isPending } = useQuery({
     queryKey: WHATS_NEW_QUERY_KEY,
     staleTime: 10 * 60_000,
     queryFn: async (): Promise<WhatsNewResponse> => {
@@ -86,6 +86,7 @@ export function WhatsNewButton() {
     }
   }
 
+  if (isPending) return <span aria-hidden className="size-11 lg:size-9" />;
   if (!data || data.entries.length === 0) return null;
   const label = unseen > 0 ? copy("What's new, unread updates") : copy("What's new");
   const formatDate = (date: string) =>

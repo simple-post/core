@@ -82,7 +82,7 @@ export function VideoPlacement({
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2">
                 <Label htmlFor={controlId} className="flex min-w-0 items-center gap-2">
                   <PlatformIcon platform={account.platform} className="size-4 shrink-0" />
-                  <span className="truncate">{getAccountDisplayName(account)}</span>
+                  <bdi className="truncate">{getAccountDisplayName(account)}</bdi>
                 </Label>
                 <Select
                   disabled={disabled}
@@ -149,7 +149,7 @@ export function VideoPlacement({
                 <div className="min-w-0 space-y-1">
                   <Label id={`${controlId}-label`} htmlFor={controlId} className="flex min-w-0 items-center gap-2">
                     <PlatformIcon platform={account.platform} className="size-4 shrink-0" />
-                    <span className="truncate">{getAccountDisplayName(account)}</span>
+                    <bdi className="truncate">{getAccountDisplayName(account)}</bdi>
                   </Label>
                   <p id={`${controlId}-description`} className="text-xs text-muted-foreground">
                     {placement === "story"

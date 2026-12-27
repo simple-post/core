@@ -126,7 +126,7 @@ function UsageMeter({ label, used, limit }: { label: string; used: number; limit
       </div>
       <Progress value={usagePercent(used, limit)} />
       {limit !== null && (
-        <p className="text-xs text-muted-foreground">
+        <p className="mt-1.5 text-xs text-muted-foreground">
           {copy("Remaining")} · {Math.max(0, limit - used).toLocaleString(locale)}
         </p>
       )}
@@ -306,19 +306,21 @@ export default function BillingPage() {
       <main className="mx-auto max-w-6xl px-[clamp(18px,4vw,48px)] py-6">
         <div className="mb-6 animate-reveal">
           <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <div className="section-kicker !mb-0">
                 <span className="section-kicker-dot" />
                 <span className="section-kicker-label">{copy("Subscription")}</span>
               </div>
               <span className="h-3 w-px bg-border" />
-              <HelpLink path="/billing">{copy("Plans, allowances, and expiry")}</HelpLink>
               <h1 className="text-xl font-semibold tracking-[-0.025em] text-foreground">
                 <UiCopy
                   source="Plan and <part1>billing</part1>"
                   components={{ part1: <span className="text-primary" /> }}
                 />
               </h1>
+              <HelpLink path="/billing" className="max-sm:basis-full">
+                {copy("Plans, allowances, and expiry")}
+              </HelpLink>
             </div>
             <Button
               type="button"

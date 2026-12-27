@@ -78,13 +78,13 @@ const libraryFormats = new Map([
   ["tiff", "image/tiff"],
 ]);
 const supported = new Set([...ALLOWED_MEDIA_TYPES, ...libraryFormats.values()]);
+export const UNSUPPORTED_FILE = sourceCopy("Unsupported file format. Choose a photo or video supported by Media.");
 export function libraryMimeType(file: Pick<File, "type" | "name">) {
   const reported = file.type.split(";")[0].trim().toLowerCase();
   const type =
     normalizeContentType(reported === "application/octet-stream" ? "" : reported, file.name) ??
     libraryFormats.get(file.name.split(".").pop()?.toLowerCase() ?? "");
-  if (!type || type === "application/pdf" || !supported.has(type))
-    throw new Error(sourceCopy("Unsupported file format. Choose a photo or video supported by Media."));
+  if (!type || type === "application/pdf" || !supported.has(type)) throw new Error(UNSUPPORTED_FILE);
   return type;
 }
 

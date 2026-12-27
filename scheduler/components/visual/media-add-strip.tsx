@@ -10,14 +10,19 @@ export const mediaAddStripClassName =
 export function MediaAddStripLabel({
   uploading = false,
   allowPdf = false,
+  fromDevice = false,
 }: {
   uploading?: boolean;
   allowPdf?: boolean;
+  /** Set when a "Choose from Media" button sits beside the strip. */
+  fromDevice?: boolean;
 }) {
   const { copy } = useUiCopy();
   let idleLabel = copy("Add media");
   if (allowPdf) {
     idleLabel = copy("Add media or PDF");
+  } else if (fromDevice) {
+    idleLabel = copy("Upload from device");
   }
   return (
     <>

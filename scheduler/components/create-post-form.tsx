@@ -181,6 +181,7 @@ export function CreatePostForm() {
     accounts,
     accountsLoading,
     selectedAccounts,
+    resetFeedback,
     enabledOverrides,
     imageFittingEnabled,
     firstCommentFeatureEnabled,
@@ -323,13 +324,15 @@ export function CreatePostForm() {
 
   const resetDraftToDefaults = useCallback(() => {
     resetDraft();
+    // The next post starts clean: its saved accounts come back before any text does.
+    resetFeedback();
     if (defaultRepostSettings) {
       setRepostSettings(defaultRepostSettings);
       defaultRepostAppliedRef.current = true;
     } else {
       defaultRepostAppliedRef.current = false;
     }
-  }, [defaultRepostSettings, resetDraft, setRepostSettings]);
+  }, [defaultRepostSettings, resetDraft, setRepostSettings, resetFeedback]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

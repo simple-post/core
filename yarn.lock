@@ -6008,6 +6008,7 @@ __metadata:
     "@radix-ui/react-collapsible": "npm:1.1.21"
     "@radix-ui/react-context-menu": "npm:2.2.16"
     "@radix-ui/react-dialog": "npm:1.2.0"
+    "@radix-ui/react-direction": "npm:1.1.5"
     "@radix-ui/react-dropdown-menu": "npm:2.1.25"
     "@radix-ui/react-hover-card": "npm:1.1.24"
     "@radix-ui/react-label": "npm:2.1.17"

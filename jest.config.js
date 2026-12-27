@@ -1,5 +1,7 @@
 module.exports = {
   preset: "ts-jest",
+  // Limit concurrent TypeScript transforms on shared development machines.
+  maxWorkers: 2,
   testEnvironment: "node",
   roots: ["<rootDir>/sdk/src", "<rootDir>/sdk/tests"],
   testMatch: ["**/__tests__/**/*.test.ts", "<rootDir>/sdk/tests/**/*.test.ts"],

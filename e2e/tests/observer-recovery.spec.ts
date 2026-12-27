@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { assertObserverReady, verifyPage } from "../src/verification/browser.js";
+import { assertObserverReady, verifyPage, verifyStaticPage } from "../src/verification/browser.js";
 import { VerificationHttpError, VerificationSetupError, verificationRetry } from "../src/verification/retry.js";
 import {
   formerThreadsReplySelector,
@@ -73,7 +73,7 @@ test("Threads root matches captionless posts by timestamp permalink, including n
 });
 test("Threads wrong direct parent cannot pass via grandparent or a recommendation", async ({ page }) => {
   await conversation(page, "/@testuser/post/wrong");
-  await expect(verifyPage(page, s, a)).rejects.toThrow("requested direct parent");
+  await expect(verifyStaticPage(page, s, a)).rejects.toThrow("requested direct parent");
 });
 test("Threads a similar permalink prefix cannot identify the saved post", async ({ page }) => {
   await conversation(page, parentPath, currentPath + "-other");

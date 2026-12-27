@@ -55,13 +55,23 @@ async function verificationAssertion(label: string, check: () => Promise<void>) 
 function remainingTimeout(maximum = 5000) {
   return verificationTimeout(verificationScope.getStore(), maximum);
 }
+// An offline fixture can deliberately contain the wrong author, media or fields.
+// Its DOM is already settled, so a failed observation won't improve with a retry.
+// Scope the override to this call, never to the worker or the live verifier.
+const staticFixture = new AsyncLocalStorage<boolean>();
+export function verifyStaticPage(page: Page, scenario: Materialized, account: Account) {
+  return staticFixture.run(true, () => verifyPage(page, scenario, account));
+}
+
 function verificationExpect() {
-  return playwrightExpect.configure({ timeout: remainingTimeout() });
+  return playwrightExpect.configure({ timeout: staticFixture.getStore() ? 250 : remainingTimeout() });
 }
 function verificationPoll<T>(
   actual: () => T | Promise<T>,
   settings?: { message?: string; timeout?: number; intervals?: number[] },
 ) {
+  // budgetPoll always awaits the first read, even with no time for another one.
+  if (staticFixture.getStore()) return budgetPoll(actual, { ...settings, timeout: 0 });
   const budget = verificationScope.getStore();
   return budgetPoll(
     actual,
@@ -555,7 +565,7 @@ async function verifyContent(page: Page, root: Locator, s: Materialized, account
     // Count only content images, never avatars; carousel controls can provide an exact count
     // when a platform mounts one image at a time (configure fields.mediaCount).
     if (account.observer.fields.mediaCount) await verificationExpect()(images.first()).toBeVisible();
-    else await verificationExpect()(images).toHaveCount(imageCount);
+    else await verificationExpect()(images, "Image count must match the requested post").toHaveCount(imageCount);
     await verificationExpect()(images.first()).toBeVisible();
     // Solid-color original fixtures make order assertions independent of captions and CDN URLs.
     const keys = s.media.filter((key) => !isVideoFixture(key));
@@ -612,7 +622,7 @@ async function verifyContent(page: Page, root: Locator, s: Materialized, account
       await verificationPoll(
         () => video.evaluate((n) => n instanceof HTMLVideoElement && n.readyState >= 2 && n.videoWidth > 0),
         {
-          message: "Video must be processed and playable",
+          message: `Video must be processed and playable (item ${index + 1})`,
           timeout: 30_000,
         },
       ).toBe(true);
@@ -711,8 +721,12 @@ async function verifyContent(page: Page, root: Locator, s: Materialized, account
         async () => (await locator.getAttribute(probe.attribute!))?.replace(/^This contains:\s*/i, "").trim(),
         { message: "Pinterest Pin must preserve the requested alt text" },
       ).toBe(expected);
-    } else if (probe.attribute) await verificationExpect()(locator).toHaveAttribute(probe.attribute, expected);
-    else await verificationExpect()(locator).toHaveText(expected);
+    } else if (probe.attribute)
+      await verificationExpect()(locator, `Platform field ${key} must match`).toHaveAttribute(
+        probe.attribute,
+        expected,
+      );
+    else await verificationExpect()(locator, `Platform field ${key} must match`).toHaveText(expected);
   }
 }
 export async function verifyOnPlatform(

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { verifyPage } from "../src/verification/browser.js";
+import { verifyPage, verifyStaticPage } from "../src/verification/browser.js";
 import { materialize, catalog } from "../src/catalog.js";
 import { account } from "./helpers.js";
 
@@ -39,7 +39,6 @@ test("Pinterest observer migrates shipped selectors to the current pin DOM", asy
 });
 
 test("Pinterest observer verifies the destination URL and displayed alt text", async ({ page }) => {
-  test.setTimeout(30_000);
   const pinterestAccount = account({
     username: "eclompton",
     observer: {
@@ -74,12 +73,12 @@ test("Pinterest observer verifies the destination URL and displayed alt text", a
   await verifyPage(page, s, pinterestAccount);
 
   await page.setContent(document("https://unrelated.example/"));
-  await expect(verifyPage(page, s, pinterestAccount)).rejects.toThrow(
+  await expect(verifyStaticPage(page, s, pinterestAccount)).rejects.toThrow(
     "Pinterest Pin must preserve the requested external destination",
   );
 
   await page.setContent(document("https://example.com/", "A different description"));
-  await expect(verifyPage(page, s, pinterestAccount)).rejects.toThrow(
+  await expect(verifyStaticPage(page, s, pinterestAccount)).rejects.toThrow(
     "Pinterest Pin must preserve the requested alt text",
   );
 });

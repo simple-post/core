@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { catalog, materialize } from "../src/catalog.js";
-import { verifyPage } from "../src/verification/browser.js";
+import { verifyStaticPage } from "../src/verification/browser.js";
 import { account, serve } from "./helpers.js";
 
 const xAccount = account({
@@ -77,7 +77,7 @@ async function verifyDocument(page: Page, pathname: string, html: string, scenar
   });
   try {
     await page.goto(`${server.url}${pathname}`);
-    await verifyPage(page, scenario, xAccount);
+    await verifyStaticPage(page, scenario, xAccount);
   } finally {
     await server.close();
   }
@@ -200,7 +200,6 @@ test("guest X reply verifies the immediate parent ID across three conversation a
 });
 
 test("guest X reply rejects an earlier ancestor when it is not the immediate parent", async ({ page }) => {
-  test.setTimeout(45_000);
   const pathname = "/testuser/status/4003";
   const scenario = { ...textOnly, expectedFields: { replyToId: "4001" } };
   await expect(
@@ -219,7 +218,6 @@ test("guest X reply rejects an earlier ancestor when it is not the immediate par
 
 for (const fault of ["wrong author", "wrong content", "wrong media"] as const) {
   test(`guest X verification rejects ${fault}`, async ({ page }) => {
-    test.setTimeout(45_000);
     const pathname = `/testuser/status/fault-${fault.replaceAll(" ", "-")}`;
     const options =
       fault === "wrong author"

@@ -84,6 +84,7 @@
     "build": "tsup",
     "compile": "tsc --noEmit",
     "check": "tsc --noEmit && tsc --project tsconfig.tests.json && eslint . && prettier --check .",
+    "check:cached": "tsc --noEmit --incremental --tsBuildInfoFile .cache/source.tsbuildinfo && tsc --project tsconfig.tests.json --incremental --tsBuildInfoFile .cache/tests.tsbuildinfo && eslint . && prettier --check .",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --check .",

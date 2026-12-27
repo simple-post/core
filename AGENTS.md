@@ -20,11 +20,13 @@ from the operator rather than guessing an endpoint or using public database acce
 - Do not run migrations, resets, or seed commands merely to test connectivity.
   Do not change firewall rules or public database exposure as part of connecting.
 
-## Scheduler feedback during development
+## Repeat checks during development
 
-- For repeat checks in one checkout, run `yarn workspace @simple-post/scheduler check:cached`.
-  It caches ESLint by file content. Use the regular check after changing dependencies,
-  imports or configuration, and run the complete checks before submission.
+- For repeated checks in one checkout, use `yarn check:cached` to run up to two
+  workspaces at once, or `yarn workspace @simple-post/sdk check:cached` for one.
+  TypeScript reuses build information per workspace. The scheduler also caches
+  ESLint by file content. Use regular `yarn check` after changing dependencies,
+  imports or configuration, and before submission.
 - When waiting for a pull request, use a single
   `gh pr checks <number> --watch --interval 5 --fail-fast` watcher.
   Check the first failure immediately and confirm all checks for the current

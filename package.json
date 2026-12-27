@@ -14,6 +14,7 @@
   },
   "scripts": {
     "check": "yarn workspaces foreach --all --parallel run check",
+    "check:cached": "yarn workspaces foreach --all --parallel --jobs 2 --exclude @simple-post/core run check:cached",
     "test": "yarn workspace @simple-post/sdk test && yarn workspace @simple-post/server test && yarn workspace @simple-post/scheduler test && yarn workspace @simple-post/cli test",
     "test:coverage": "jest --coverage --maxWorkers=1 --workerIdleMemoryLimit=2GB",
     "test:watch": "jest --watch",

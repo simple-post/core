@@ -362,6 +362,91 @@ describe("social activity adapters", () => {
     expect(new URL(String(fetchMock.mock.calls[1][0])).pathname).toBe("/v25.0/111/replies");
   });
 
+  describe("Threads Inbox replies", () => {
+    const send = () =>
+      replyToSocialComment({
+        account: account("threads"),
+        target: { nativeId: "101", nativePostId: "100", kind: "mention", body: "Question", canReply: true },
+        text: "My answer",
+      });
+    const missing = () => json({ error: { code: 24, error_subcode: 4_279_009 } }, 400);
+    beforeEach(() => {
+      jest.useFakeTimers();
+      fetchMock.mockResolvedValueOnce(json({ id: "200" }));
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it("waits for the container, then publishes once to the authenticated author", async () => {
+      fetchMock
+        .mockResolvedValueOnce(missing())
+        .mockResolvedValueOnce(json({ status: "IN_PROGRESS" }))
+        .mockResolvedValueOnce(json({ status: "FINISHED" }))
+        .mockResolvedValueOnce(json({ id: "300" }));
+      const pending = send();
+      await jest.runAllTimersAsync();
+      expect(await pending).toMatchObject({ ok: true, data: { nativeId: "300" } });
+      expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+        "/v1.0/me/threads",
+        "/v1.0/200",
+        "/v1.0/200",
+        "/v1.0/200",
+        "/v1.0/me/threads_publish",
+      ]);
+      for (const [url, init] of fetchMock.mock.calls) {
+        expect(String(url)).not.toContain("access-token");
+        expect(init?.headers).toMatchObject({ Authorization: "Bearer access-token" });
+      }
+      expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+        media_type: "TEXT",
+        text: "My answer",
+        reply_to_id: "101",
+      });
+      expect(JSON.parse(String(fetchMock.mock.calls[4][1]?.body))).toEqual({ creation_id: "200" });
+    });
+
+    it("only retries the exact visibility rejection with the same container", async () => {
+      fetchMock
+        .mockResolvedValueOnce(json({ status: "FINISHED" }))
+        .mockResolvedValueOnce(missing())
+        .mockResolvedValueOnce(json({ status: "READY" }))
+        .mockResolvedValueOnce(json({ post_id: "301" }));
+      const pending = send();
+      await jest.runAllTimersAsync();
+      expect(await pending).toMatchObject({ ok: true, data: { nativeId: "301" } });
+      expect(fetchMock.mock.calls[2][1]?.body).toBe(fetchMock.mock.calls[4][1]?.body);
+      expect(fetchMock).toHaveBeenCalledTimes(5);
+    });
+
+    it.each(["IN_PROGRESS", "EXPIRED", "ERROR", "PUBLISHED"])("never publishes a %s container", async (status) => {
+      fetchMock.mockImplementation(async () => json({ status }));
+      const pending = send();
+      await jest.runAllTimersAsync();
+      expect(await pending).toMatchObject({
+        ok: false,
+        error: { code: status === "PUBLISHED" ? "uncertain" : "invalid_request" },
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(status === "IN_PROGRESS" ? 5 : 2);
+      expect(fetchMock.mock.calls.slice(1).every(([, init]) => init?.method !== "POST")).toBe(true);
+    });
+
+    it.each([400, 503])("does not repeat a rejected or ambiguous publish (%s)", async (status) => {
+      fetchMock
+        .mockResolvedValueOnce(json({ status: "FINISHED" }))
+        .mockResolvedValueOnce(
+          json({ error: { code: 24, error_subcode: 999, message: "private access-token" } }, status),
+        );
+      const pending = send();
+      await jest.runAllTimersAsync();
+      const result = await pending;
+      expect(result).toMatchObject({ ok: false, error: { code: status === 400 ? "invalid_request" : "uncertain" } });
+      if (status === 400) expect(JSON.stringify(result)).toContain("Meta 24/999");
+      expect(JSON.stringify(result)).not.toContain("access-token");
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+  });
+
   it("reads explicit Threads reply ownership and direct parent IDs", async () => {
     fetchMock.mockResolvedValueOnce(
       json({

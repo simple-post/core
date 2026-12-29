@@ -49,6 +49,8 @@ export function TagSearch({
 }) {
   const { copy } = useUiCopy();
   const [query, setQuery] = useState("");
+  const [catalogs, setCatalogs] = useState<Match[]>();
+  const [catalogId, setCatalogId] = useState("");
   const [matches, setMatches] = useState<Match[]>();
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -59,18 +61,24 @@ export function TagSearch({
       : kind === "partner"
         ? copy("Instagram username")
         : copy("Search products");
-  async function search() {
-    if (pending || query.trim().length < 2) return;
+  async function search(listCatalogs = false) {
+    if (pending || (!listCatalogs && query.trim().length < 2)) return;
     setPending(true);
     setFailed(false);
     setMatches(undefined);
     setConnect("");
     try {
-      const params = new URLSearchParams({ kind, q: query.trim() });
+      const params = listCatalogs
+        ? new URLSearchParams({ kind: "catalog" })
+        : new URLSearchParams({ kind, q: query.trim() });
+      if (!listCatalogs && catalogId) params.set("catalogId", catalogId);
       const response = await fetch(`/api/v1/accounts/${encodeURIComponent(accountId)}/instagram-search?${params}`);
       const payload = await response.json();
       if (response.ok) {
-        setMatches(payload.results);
+        if (listCatalogs) {
+          setCatalogs(payload.results);
+          setCatalogId("");
+        } else setMatches(payload.results);
       } else {
         if (kind === "product" && payload.canConnect)
           setConnect(
@@ -92,6 +100,36 @@ export function TagSearch({
   }
   return (
     <div className="mt-1 space-y-1">
+      {kind === "product" && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <Button type="button" disabled={pending} size="sm" variant="outline" onClick={() => void search(true)}>
+            {copy("Show catalogs")}
+          </Button>
+          {!!catalogs?.length && (
+            <select
+              className="min-w-0 max-w-full flex-1 truncate rounded-md border bg-background p-2"
+              aria-label={copy("All catalogs")}
+              value={catalogId}
+              disabled={pending}
+              onChange={(event) => {
+                setCatalogId(event.target.value);
+                setMatches(undefined);
+                setFailed(false);
+                setQuery("");
+              }}>
+              <option value="">{copy("All catalogs")}</option>
+              {catalogs.map((catalog) => (
+                <option key={catalog.id} value={catalog.id}>
+                  {catalog.label === catalog.id ? catalog.id : catalog.label + " · " + catalog.id}
+                </option>
+              ))}
+            </select>
+          )}
+          {catalogs?.length === 0 && (
+            <span role="status">{copy("No catalogs available for this Instagram account.")}</span>
+          )}
+        </div>
+      )}
       <div className="flex items-center gap-1">
         <Input
           aria-label={placeholder}

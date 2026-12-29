@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 
 import { PlatformIconBadge } from "@/components/platform-icons";
+import { ThreadsProfileSearch } from "@/components/threads-profile-search";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
@@ -154,6 +155,9 @@ export function InboxMonitors({
             </option>
           ))}
         </select>
+        {platform === "threads" && (
+          <ThreadsProfileSearch key={account.id} url={url} accountId={account.id} viewerId={viewerId} />
+        )}
         {canManage && (
           <form
             className="space-y-2"

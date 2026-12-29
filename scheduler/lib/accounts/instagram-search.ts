@@ -3,6 +3,7 @@ type GraphItem = {
   id?: string;
   product_id?: string;
   catalog_id?: string;
+  catalog_name?: string;
   name?: string;
   product_name?: string;
   username?: string;
@@ -13,7 +14,13 @@ type GraphResult = {
   business_discovery?: GraphItem;
   available_catalogs?: GraphItem[] | { data?: GraphItem[] };
 };
-export async function searchInstagramTags(igId: string, token: string, kind: InstagramSearchKind, query: string) {
+export async function searchInstagramTags(
+  igId: string,
+  token: string,
+  kind: InstagramSearchKind | "catalog",
+  query: string,
+  catalogId?: string,
+) {
   if (!/^\d+$/.test(igId)) throw new Error("Missing Instagram profile ID");
   const signal = AbortSignal.timeout(8000);
   async function read(path: string, params: Record<string, string>): Promise<GraphResult> {
@@ -43,10 +50,17 @@ export async function searchInstagramTags(igId: string, token: string, kind: Ins
     const { available_catalogs: available } = await read(igId, { fields: "available_catalogs" });
     if (!available) throw new Error("Instagram catalog access unavailable");
     const catalogs = Array.isArray(available) ? available : (available?.data ?? []);
+    const availableCatalogs = catalogs.flatMap((catalog) => {
+      const id = catalog.catalog_id ?? catalog.id;
+      if (typeof id !== "string" || !/^\d+$/.test(id)) return [];
+      return [{ id, label: catalog.catalog_name || catalog.name || id }];
+    });
+    if (kind === "catalog") return availableCatalogs;
+    // The browser can only narrow the list returned by Instagram for this profile.
     const results = await Promise.all(
-      catalogs
-        .map((catalog) => catalog.catalog_id ?? catalog.id)
-        .filter((id): id is string => !!id && /^\d+$/.test(id))
+      availableCatalogs
+        .map((catalog) => catalog.id)
+        .filter((id) => !catalogId || catalogId === id)
         .slice(0, 5)
         .map((id) => read(igId + "/catalog_product_search", { catalog_id: id, q: query, limit: "10" })),
     );

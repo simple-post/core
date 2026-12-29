@@ -442,6 +442,7 @@ model ConnectedAccount {
   disconnectNotifications AccountDisconnectNotification[]
   postAnalytics           PostAnalytics[]
   analyticsSnapshots      AccountAnalyticsSnapshot[]
+  pageComments PageComment[]
   socialActivityItems SocialActivityItem[]
   nativePostImport NativePostImport?
   importedNativePosts Post[] @relation("NativeSource")
@@ -695,6 +696,7 @@ model Post {
   accounts  ConnectedAccount[]
   media     MediaFile[]
   analytics PostAnalytics[]
+  pageComments PageComment[]
   socialActivityItems SocialActivityItem[]
 
   @@unique([userId, idempotencyKey])
@@ -804,7 +806,27 @@ model MediaFile {
 // Cached, authenticated social activity. Native IDs are obtained only from
 // SimplePost's own publish records or provider responses, never from a browser
 // request. This makes reply targets independently owner-verifiable.
+// Keep top-level Page comments distinct from replies so they never mark a visitor question answered.
+model PageComment {
+  id        String           @id @default(cuid())
+  accountId String
+  account   ConnectedAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  postId    String
+  post      Post             @relation(fields: [postId], references: [id], onDelete: Cascade)
+  key       String
+  nativeId  String?
+  status    String           @default("pending")
+  body      String
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@unique([accountId, key])
+  @@index([accountId, postId, createdAt])
+  @@map("page_comment")
+}
+
 model SocialActivityItem {
+  moderation       String?  // null, hidden or deleted. Provider sync does not undo a local deletion.
   id               String   @id @default(cuid())
   userId           String
   user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)

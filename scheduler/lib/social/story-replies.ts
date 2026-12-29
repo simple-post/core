@@ -179,11 +179,15 @@ export async function subscribeStories(
     authLogger.warn({ viaPage }, "Instagram Story subscription failed. Reconnect to retry.");
   }
 }
-async function subscribe(profile: string, token: string, viaPage: boolean) {
-  if (!storiesEnabled()) return;
+export async function storyFields(profile: string, token: string, viaPage: boolean) {
   const url = graph(viaPage, profile) + "/subscribed_apps";
   const headers = { Authorization: "Bearer " + token };
-  const current = await fetch(url + "?fields=id,subscribed_fields", { headers, signal: AbortSignal.timeout(8000) });
+  const current = await fetch(url + "?fields=id,subscribed_fields", {
+    headers,
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(8000),
+  });
   if (!current.ok) throw new BadRequestError("Could not check Instagram webhook subscriptions.");
   const apps = z
     .object({ data: z.array(z.object({ id: z.string(), subscribed_fields: z.array(z.string()).optional() })) })
@@ -193,10 +197,18 @@ async function subscribe(profile: string, token: string, viaPage: boolean) {
   if (existing.some((a) => !a.subscribed_fields))
     throw new BadRequestError("Could not verify existing webhook fields.");
   const fields = new Set(existing.flatMap((a) => a.subscribed_fields ?? []));
+  return fields;
+}
+async function subscribe(profile: string, token: string, viaPage: boolean) {
+  if (!storiesEnabled()) return;
+  const fields = await storyFields(profile, token, viaPage);
   if (fields.has("messages")) return;
+  const url = graph(viaPage, profile) + "/subscribed_apps";
+  const headers = { Authorization: "Bearer " + token };
   fields.add("messages");
   const response = await fetch(url, {
     method: "POST",
+    redirect: "error",
     headers,
     body: new URLSearchParams({ subscribed_fields: [...fields].join(",") }),
     signal: AbortSignal.timeout(8000),

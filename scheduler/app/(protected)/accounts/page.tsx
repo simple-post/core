@@ -16,6 +16,7 @@ import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconn
 import { NativePostTracking } from "@/components/accounts/native-post-tracking";
 import { FeedbackPromptHost } from "@/components/feedback/feedback-prompt-host";
 import { HelpLink } from "@/components/help-link";
+import { MetaAccess } from "@/components/meta-engagement";
 import { Navbar } from "@/components/navbar";
 import { PlatformIconBadge } from "@/components/platform-icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -733,6 +734,18 @@ function ScopedAccountsPage({
                       accountActions
                     ))
                   }>
+                  {canDisconnect &&
+                    !account.previewOnly &&
+                    ["instagram", "facebook", "threads"].includes(account.platform) && (
+                      <MetaAccess
+                        key={account.updatedAt.toString()}
+                        scope={{ accountId: account.id, workspaceId: workspaceId ?? undefined }}
+                        platform={account.platform}
+                        viaPage={account.instagramViaFacebook}
+                        permissions={account.scope}
+                        canCheck={!readOnly && !!account.outboundMentionsEnabled}
+                      />
+                    )}
                   {account.nativeTrackingPolicy && (
                     <NativePostTracking
                       account={account}

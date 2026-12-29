@@ -209,10 +209,11 @@ it.each([
     { params: Promise.resolve({ platform: "instagram" }) },
   );
   expect(result.status).toBe(status);
-  if (status === 307)
-    expect(new URL(result.headers.get("location")!).searchParams.get("scope")?.split(",")).toEqual(
-      expect.arrayContaining(["catalog_management", "instagram_shopping_tag_products"]),
-    );
+  if (status === 307) {
+    const scopes = new URL(result.headers.get("location")!).searchParams.get("scope")?.split(",");
+    expect(scopes).toContain("instagram_shopping_tag_products");
+    expect(scopes).not.toContain("catalog_management");
+  }
 });
 
 it("asks for nothing new and keeps Page inbox access closed without advanced engagement", async () => {

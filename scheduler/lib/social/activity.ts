@@ -82,6 +82,7 @@ export interface SocialInboxQuery {
   platforms?: string[];
   accountId?: string;
   needsReply?: boolean;
+  answered?: boolean;
   cursor?: string;
   limit?: number;
 }
@@ -764,11 +765,13 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
         isOwnActivity: false,
         kind: options.kind,
         AND: [
+          { OR: [{ moderation: null }, { moderation: "hidden" }] },
           visibleKinds(engaged),
           ...(options.hideLinkedInMentions ? [{ NOT: { platform: "linkedin", kind: "mention" } }] : []),
         ],
         platform: { in: platforms },
         accountId: options.accountId,
+        ...(options.answered ? { replies: { some: { status: "sent" } } } : {}),
         ...(options.needsReply
           ? {
               canReply: true,
@@ -796,7 +799,7 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
             publishedAt: true,
           },
         },
-        replies: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 5 },
+        replies: { where: { status: { not: "deleted" } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 5 },
       },
       orderBy: [{ eventAt: "desc" }, { id: "desc" }],
       take: limit + 1,
@@ -844,6 +847,8 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
         platform: item.platform,
         accountId: item.accountId,
         accountName: accountLabel(item.account),
+        ...(item.platform === "instagram" && item.moderation === "hidden" && { hidden: true }),
+        ...(item.kind === "story_reply" && { expiresAt: new Date(item.eventAt.getTime() + 86_400_000).toISOString() }),
         accountUsername: item.account.username ?? undefined,
         postId: item.postId ?? undefined,
         sourceBody: typeof postedMessage === "string" ? postedMessage : (item.post?.message ?? ""),
@@ -867,6 +872,8 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
         reply: reply
           ? {
               status: replyStatus(reply),
+              ...(reply.createdAt && { sentAt: reply.createdAt.toISOString() }),
+              ...(item.platform === "facebook" && reply.nativeReplyId && { pageReplyId: reply.id }),
               body: reply.body,
               nativeReplyUrl: safeNativeUrl(reply.nativeReplyUrl ?? undefined),
               errorMessage: reply.errorMessage ?? undefined,
@@ -885,6 +892,9 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
         id: account.id,
         platform: mapPlatformName(account.platform),
         name: accountLabel(account),
+        ...(account.platform === "instagram" && grants.has("instagram") && storiesEnabled() && { storyReplies: true }),
+        ...(account.platform === "facebook" &&
+          hasInboxScopes(account.scope, ["pages_manage_engagement"]) && { canPublishPageComment: true }),
         canSync: supportsInbox(account.platform),
         hasMore:
           account.socialActivitySync?.lastErrorCode !== "no_tracked_posts" &&
@@ -1887,6 +1897,7 @@ export async function sendSocialReply(
     }
     throw new ConflictError("This inbox item already has a reply.");
   }
+  if (item.moderation === "deleted") throw new NotFoundError("Social inbox item not found");
   if (item.kind === "story_reply") checkStoryReply(item.eventAt, body);
   if (!item.canReply) throw new BadRequestError("Replies are unavailable for this item.");
   const account = await refreshedAccount(userId, item.accountId, workspaceId);

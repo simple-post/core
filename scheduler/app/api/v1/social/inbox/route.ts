@@ -34,6 +34,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       await getSocialInbox(userId, {
         ...options,
+        answered: !options.needsReply && query.get("answered") === "true",
         hideLinkedInMentions: !canViewLinkedInMentions(session, userId, req),
         excludeYouTube: isExternalRestSession(session),
         workspaceId,

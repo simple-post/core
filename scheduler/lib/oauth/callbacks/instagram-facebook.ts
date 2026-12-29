@@ -25,6 +25,7 @@ const PAGE_TASKS = new Set([
 ]);
 
 type FacebookPage = {
+  name?: string;
   access_token?: string;
   tasks?: string[];
   instagram_business_account?: { id: string; username?: string; name?: string; profile_picture_url?: string };
@@ -96,12 +97,12 @@ export async function handleInstagramFacebookCallback(
 
   const accounts = new Map<
     string,
-    { id: string; username?: string; name?: string; profilePicture?: string; accessToken: string }
+    { id: string; username?: string; name?: string; pageName?: string; profilePicture?: string; accessToken: string }
   >();
   const endpoint = new URL(`${FACEBOOK_GRAPH}/me/accounts`);
   endpoint.searchParams.set(
     "fields",
-    "access_token,tasks,instagram_business_account{id,username,name,profile_picture_url}",
+    "access_token,tasks,name,instagram_business_account{id,username,name,profile_picture_url}",
   );
   endpoint.searchParams.set("limit", "100");
 
@@ -117,6 +118,7 @@ export async function handleInstagramFacebookCallback(
       accounts.set(ig.id, {
         id: ig.id,
         username: ig.username,
+        pageName: pageAccount.name,
         name: ig.name,
         profilePicture: ig.profile_picture_url,
         accessToken: encryptConnectedAccountSecrets({ accessToken: pageAccount.access_token }).accessToken,

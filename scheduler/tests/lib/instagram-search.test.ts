@@ -37,3 +37,19 @@ it("only suggests pages with coordinates and resolves exact partner handles", as
   await expect(searchInstagramTags("123", "access", "partner", "brand){other}")).resolves.toEqual([]);
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
+it("lists catalogs and only searches a selection returned for the connected profile", async () => {
+  const available_catalogs = [
+    { catalog_id: "12", catalog_name: "Prints" },
+    { id: "34", name: "Cards" },
+  ];
+  const fetcher = jest.spyOn(global, "fetch").mockImplementation(async () => Response.json({ available_catalogs }));
+  await expect(searchInstagramTags("123", "access", "catalog", "")).resolves.toEqual([
+    { id: "12", label: "Prints" },
+    { id: "34", label: "Cards" },
+  ]);
+  await expect(searchInstagramTags("123", "access", "product", "spiral", "999")).resolves.toEqual([]);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  await searchInstagramTags("123", "access", "product", "spiral", "34");
+  expect(fetcher).toHaveBeenCalledTimes(4);
+  expect(String(fetcher.mock.calls[3][0])).toContain("/123/catalog_product_search?catalog_id=34&q=spiral");
+});

@@ -150,7 +150,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           ...(comments && inboxScopes.includes("instagram_business_manage_messages")
             ? ["instagram_manage_messages", "pages_manage_metadata"]
             : []),
-          ...(shopping ? ["catalog_management", "instagram_shopping_tag_products"] : []),
+          // Instagram catalogs are searched for tagging only. No business catalog administration.
+          ...(shopping ? ["instagram_shopping_tag_products"] : []),
         ].join(","),
         auth_type: "rerequest",
         state,

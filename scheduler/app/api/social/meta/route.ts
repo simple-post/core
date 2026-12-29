@@ -10,8 +10,7 @@ import { requireBrowserSession } from "@/lib/middleware/auth";
 import { prisma } from "@/lib/prisma";
 import { refreshedAccount, safeNativeUrl } from "@/lib/social/activity";
 import { changeComment, instagramProfile, UnconfirmedCommentError } from "@/lib/social/meta-graph";
-import { hasInboxScopes, storiesEnabled } from "@/lib/social/permissions";
-import { storyFields, subscribeStories } from "@/lib/social/story-replies";
+import { hasInboxScopes } from "@/lib/social/permissions";
 import { BadRequestError, ConflictError, ForbiddenError, handleApiError, NotFoundError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 
@@ -19,8 +18,6 @@ const key = z.string().min(1).max(128);
 const text = z.string().trim().min(1).max(5000);
 const command = z.discriminatedUnion("action", [
   z.object({ action: z.literal("profile"), username: z.string().regex(/^[a-zA-Z0-9._]{1,30}$/u) }),
-  z.object({ action: z.literal("check") }),
-  z.object({ action: z.literal("retry") }),
   z.object({ action: z.literal("posts") }),
   z.object({ action: z.literal("create"), postId: key, body: text, key: z.string().uuid() }),
   z.object({ action: z.enum(["hide", "restore", "remove"]), itemId: key }),
@@ -45,10 +42,7 @@ export async function POST(req: NextRequest) {
       true,
     );
     const owner = { id: accountId, userId, workspaceId };
-    const platform =
-      input.action === "profile" || input.action === "check" || input.action === "retry" || "itemId" in input
-        ? "instagram"
-        : "facebook";
+    const platform = input.action === "profile" || "itemId" in input ? "instagram" : "facebook";
     const stored = await prisma.connectedAccount.findFirst({ where: { ...owner, platform }, select: { scope: true } });
     if (input.action === "profile") {
       if (
@@ -71,34 +65,6 @@ export async function POST(req: NextRequest) {
     }
     if (!stored || !(await hasPlatformFeature(userId, "SOCIAL_INBOX", platform))) throw new NotFoundError();
     await assertActiveSubscription(userId, { action: "social_inbox" });
-    if (input.action === "check" || input.action === "retry") {
-      if (!storiesEnabled() || !(await hasEngagement(platform, userId, user.id))) throw new ForbiddenError();
-      const account = await refreshedAccount(userId, accountId, workspaceId);
-      const page = usesInstagramFacebookLogin(account.tokenMetadata);
-      if (
-        !hasInboxScopes(
-          account.scope,
-          page ? ["instagram_manage_messages", "pages_manage_metadata"] : ["instagram_business_manage_messages"],
-        )
-      )
-        throw new BadRequestError("Reconnect Instagram to allow messaging.");
-      const last = await prisma.socialActivityItem.findFirst({
-        where: { accountId, userId, kind: "story_reply", platform },
-        orderBy: { firstSeenAt: "desc" },
-        select: { firstSeenAt: true },
-      });
-      try {
-        if (input.action === "retry")
-          await subscribeStories(account.platformAccountId, account.accessToken, page, userId, account.scope);
-        const fields = await storyFields(account.platformAccountId, account.accessToken, page);
-        return NextResponse.json(
-          { active: fields.has("messages"), last: last?.firstSeenAt ?? null, checked: new Date(), page },
-          noStore,
-        );
-      } catch {
-        throw new BadRequestError("Could not verify the subscription. Check messaging access and reconnect Instagram.");
-      }
-    }
     if (
       !hasInboxScopes(
         stored.scope,

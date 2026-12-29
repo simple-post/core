@@ -3,7 +3,6 @@ import { NextRequest } from "next/server";
 import { POST } from "@/app/api/social/meta/route";
 import { prisma } from "@/lib/prisma";
 import { changeComment, UnconfirmedCommentError } from "@/lib/social/meta-graph";
-import { subscribeStories } from "@/lib/social/story-replies";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 
 jest.mock("@/lib/middleware/auth", () => ({ requireBrowserSession: async () => ({ user: { id: "owner" } }) }));
@@ -16,14 +15,6 @@ jest.mock("@/lib/engagement", () => ({ hasEngagement: async () => true }));
 jest.mock("@/lib/social/meta-graph", () => ({
   ...jest.requireActual("@/lib/social/meta-graph"),
   changeComment: jest.fn(),
-}));
-jest.mock("@/lib/social/permissions", () => ({
-  ...jest.requireActual("@/lib/social/permissions"),
-  storiesEnabled: () => true,
-}));
-jest.mock("@/lib/social/story-replies", () => ({
-  storyFields: async () => new Set(["messages"]),
-  subscribeStories: jest.fn(),
 }));
 jest.mock("@/lib/social/activity", () => ({
   refreshedAccount: async (_owner: string, id: string) => ({
@@ -115,11 +106,9 @@ it("only hides incoming comments attached to owned posts", async () => {
   await expect(send(hide, "instagram")).resolves.toHaveProperty("status", 404);
   expect(changeComment).toHaveBeenCalledTimes(1);
 });
-it("keeps a subscription check read-only and distinguishes it from delivery", async () => {
-  jest.mocked(prisma.socialActivityItem.findFirst).mockResolvedValue(null);
-  const response = await send({ action: "check" }, "instagram");
-  expect(await response.json()).toMatchObject({ active: true, last: null });
-  expect(subscribeStories).not.toHaveBeenCalled();
-  await expect(send({ action: "retry" }, "instagram")).resolves.toHaveProperty("status", 200);
-  expect(subscribeStories).toHaveBeenCalledTimes(1);
+it("requires a Facebook-linked Instagram account for public profile lookups", async () => {
+  await expect(send({ action: "profile", username: "sample.studio" }, "instagram")).resolves.toHaveProperty(
+    "status",
+    400,
+  );
 });

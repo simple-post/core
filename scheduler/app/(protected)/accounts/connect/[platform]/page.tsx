@@ -209,11 +209,7 @@ export default function ConnectAccountPickerPage() {
                 })}
               </p>
             )}
-            <p>
-              {copy(
-                "Inbox and insights depend on the permissions you grant. Check access in Accounts after connecting.",
-              )}
-            </p>
+            <p>{copy("Inbox and insights depend on the permissions you grant.")}</p>
           </div>
         ) : (
           <div className="flex gap-2">

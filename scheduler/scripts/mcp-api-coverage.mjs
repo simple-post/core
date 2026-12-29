@@ -11,7 +11,7 @@ export const WEB_ONLY_ENDPOINTS = {
   "/api/v1/workspaces/:id/files/:id": "A download link, opened by the host in the user's browser",
   "/api/v1/accounts/:id/avatar": "Only used for accounts with updatedAt, which the bridge removes",
   "/api/social/meta":
-    "InboxTransport hides PageComments and CommentTools. MetaAccess only renders on the web Accounts page.",
+    "InboxTransport hides PageComments, CommentTools and InboxMonitors, including Instagram profile search.",
   "/api/v1/social": "SocialInbox reads InboxTransport, which calls the inbox tools",
   "/api/v1/social/monitors": "SocialInbox leaves monitors out when it reads through InboxTransport",
   "/api/v1/upload": "The widget passes storeFile, which uploads through the host",

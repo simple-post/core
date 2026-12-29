@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
+import { Dialog, DialogContent, DialogTrigger, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { workspaceHref } from "@/components/workspaces/workspace-href";
@@ -278,91 +279,22 @@ function PageComposer({
     </div>
   );
 }
-type Health = { active: boolean; last: string | null; checked: string; page: boolean };
-export function MetaAccess({
-  scope,
-  platform,
-  permissions,
-  canCheck,
-  viaPage,
-}: {
-  scope: Scope;
-  platform: string;
-  permissions: string | null;
-  canCheck: boolean;
-  viaPage?: boolean;
-}) {
-  const { copy, locale } = useUiCopy();
-  const status = useMutation({ mutationFn: (action: string) => request<Health>(scope, { action }), retry: false });
-  const granted = new Set(permissions?.split(/[ ,]+/u));
-  const messages = granted.has(viaPage ? "instagram_manage_messages" : "instagram_business_manage_messages");
-  const login =
-    platform === "instagram"
-      ? viaPage
-        ? "Facebook Login"
-        : "Instagram Login"
-      : platform === "facebook"
-        ? "Facebook"
-        : "Threads";
+export function InstagramProfileSearch({ scope }: { scope: Scope }) {
+  const { copy } = useUiCopy();
   return (
-    <>
-      <details className="mt-2 text-xs">
-        <summary className="cursor-pointer font-medium">
-          {copy("Permissions")} · {login}
-        </summary>
-        <div className="mt-2 flex flex-wrap gap-1">
-          {[...granted].filter(Boolean).map((p) => (
-            <code className="rounded bg-muted px-1.5 py-1 wrap-anywhere" key={p}>
-              {p}
-            </code>
-          ))}
-          {!permissions && copy("Reconnect")}
-        </div>
-        {canCheck && platform === "instagram" && messages && (
-          <div className="mt-3 space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <strong>{copy("Story replies")}</strong>
-              <Button
-                variant="outline"
-                type="button"
-                size="sm"
-                disabled={status.isPending}
-                onClick={() => status.mutate("check")}>
-                {copy("Check subscription")}
-              </Button>
-              {(status.data?.active === false || status.error) && (
-                <Button size="sm" type="button" disabled={status.isPending} onClick={() => status.mutate("retry")}>
-                  {copy("Retry")}
-                </Button>
-              )}
-            </div>
-            {status.data && (
-              <div role="status" className="space-y-1">
-                <p>
-                  {status.data.active ? copy("Subscribed") : copy("Not subscribed")} ·{" "}
-                  {new Date(status.data.checked).toLocaleString(locale)}
-                </p>
-                <p>
-                  {copy("Last Story reply")} ·{" "}
-                  {status.data.last ? new Date(status.data.last).toLocaleString(locale) : "—"}
-                </p>
-              </div>
-            )}
-            {status.error && (
-              <p role="alert" className="text-destructive">
-                {status.error.message}
-              </p>
-            )}
-          </div>
-        )}
-      </details>
-      {platform === "instagram" && canCheck && viaPage && granted.has("instagram_manage_insights") && (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button type="button" size="sm" variant="ghost">
+          {copy("Public Instagram profile")}
+        </Button>
+      </DialogTrigger>
+      <DialogContent aria-describedby={undefined} className="max-h-[85dvh] overflow-y-auto">
+        <DialogTitle className="pe-5">{copy("Public Instagram profile")}</DialogTitle>
         <PublicProfile scope={scope} />
-      )}
-    </>
+      </DialogContent>
+    </Dialog>
   );
 }
-
 function PublicProfile({ scope }: { scope: Scope }) {
   const { copy, locale } = useUiCopy();
   const [input, setInput] = useState("");
@@ -373,16 +305,15 @@ function PublicProfile({ scope }: { scope: Scope }) {
   });
   const result = profile.data;
   return (
-    <details className="mt-3 text-xs">
-      <summary className="cursor-pointer font-medium">{copy("Public Instagram profile")}</summary>
+    <>
       <form
-        className="mt-2 flex flex-wrap items-center gap-2"
+        className="flex items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           if (!profile.isPending && username) profile.mutate(username);
         }}>
         <Input
-          className="min-w-32 flex-1"
+          className="min-w-0 flex-1"
           aria-label={copy("Instagram username")}
           placeholder="@instagram"
           maxLength={31}
@@ -403,28 +334,32 @@ function PublicProfile({ scope }: { scope: Scope }) {
         </p>
       )}
       {result && (
-        <div className="mt-3 space-y-2 wrap-anywhere" aria-live="polite">
-          <strong>
-            {result.name} @{result.username}
-          </strong>
-          <p>
-            {copy("Followers")} {result.followers_count?.toLocaleString(locale) ?? "—"} · {copy("Posts")}{" "}
-            {result.media_count?.toLocaleString(locale) ?? "—"}
-          </p>
+        <div className="space-y-3 text-sm wrap-anywhere" aria-live="polite">
+          <div>
+            <div className="font-medium">
+              {result.name} <bdi className="text-muted-foreground">@{result.username}</bdi>
+            </div>
+            <p className="mt-1 text-muted-foreground">
+              {copy("Followers")} {result.followers_count?.toLocaleString(locale) ?? "—"} · {copy("Posts")}{" "}
+              {result.media_count?.toLocaleString(locale) ?? "—"}
+            </p>
+          </div>
           {result.media?.data.map((post) => (
-            <div className="space-y-1 border-t pt-2" key={post.permalink}>
+            <div className="space-y-1 border-t pt-3" key={post.permalink}>
               <p className="line-clamp-2">{post.caption}</p>
-              <p>
-                {copy("Likes")} {post.like_count?.toLocaleString(locale) ?? "—"} · {copy("Comments")}{" "}
-                {post.comments_count?.toLocaleString(locale) ?? "—"}
-              </p>
-              <a href={post.permalink} className="underline" target="_blank" rel="noreferrer">
-                {copy("Open on platform")}
-              </a>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <p className="text-muted-foreground">
+                  {copy("Likes")} {post.like_count?.toLocaleString(locale) ?? "—"} · {copy("Comments")}{" "}
+                  {post.comments_count?.toLocaleString(locale) ?? "—"}
+                </p>
+                <a href={post.permalink} className="underline" target="_blank" rel="noreferrer">
+                  {copy("Open on platform")}
+                </a>
+              </div>
             </div>
           ))}
         </div>
       )}
-    </details>
+    </>
   );
 }

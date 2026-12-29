@@ -9,7 +9,7 @@ import { hasPlatformFeature } from "@/lib/feature-platforms";
 import { requireBrowserSession } from "@/lib/middleware/auth";
 import { prisma } from "@/lib/prisma";
 import { refreshedAccount, safeNativeUrl } from "@/lib/social/activity";
-import { changeComment, UnconfirmedCommentError } from "@/lib/social/meta-graph";
+import { changeComment, instagramProfile, UnconfirmedCommentError } from "@/lib/social/meta-graph";
 import { hasInboxScopes, storiesEnabled } from "@/lib/social/permissions";
 import { storyFields, subscribeStories } from "@/lib/social/story-replies";
 import { BadRequestError, ConflictError, ForbiddenError, handleApiError, NotFoundError } from "@/lib/utils/errors";
@@ -18,6 +18,7 @@ import { workspaceConnections } from "@/lib/workspaces/connections";
 const key = z.string().min(1).max(128);
 const text = z.string().trim().min(1).max(5000);
 const command = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("profile"), username: z.string().regex(/^[a-zA-Z0-9._]{1,30}$/u) }),
   z.object({ action: z.literal("check") }),
   z.object({ action: z.literal("retry") }),
   z.object({ action: z.literal("posts") }),
@@ -45,8 +46,29 @@ export async function POST(req: NextRequest) {
     );
     const owner = { id: accountId, userId, workspaceId };
     const platform =
-      input.action === "check" || input.action === "retry" || "itemId" in input ? "instagram" : "facebook";
+      input.action === "profile" || input.action === "check" || input.action === "retry" || "itemId" in input
+        ? "instagram"
+        : "facebook";
     const stored = await prisma.connectedAccount.findFirst({ where: { ...owner, platform }, select: { scope: true } });
+    if (input.action === "profile") {
+      if (
+        !stored ||
+        !(await hasPlatformFeature(userId, "POST_ANALYTICS", "instagram")) ||
+        !(await hasEngagement("instagram", userId, user.id))
+      )
+        throw new NotFoundError();
+      await assertActiveSubscription(userId, { action: "post_analytics" });
+      const account = await refreshedAccount(userId, accountId, workspaceId);
+      if (
+        !usesInstagramFacebookLogin(account.tokenMetadata) ||
+        !hasInboxScopes(account.scope, ["instagram_manage_insights", "instagram_basic", "pages_read_engagement"])
+      )
+        throw new BadRequestError("Reconnect Instagram via Facebook Login with insights access.");
+      return NextResponse.json(
+        await instagramProfile(account.platformAccountId, account.accessToken, input.username),
+        noStore,
+      );
+    }
     if (!stored || !(await hasPlatformFeature(userId, "SOCIAL_INBOX", platform))) throw new NotFoundError();
     await assertActiveSubscription(userId, { action: "social_inbox" });
     if (input.action === "check" || input.action === "retry") {

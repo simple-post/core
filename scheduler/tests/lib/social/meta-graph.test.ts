@@ -1,4 +1,4 @@
-import { changeComment } from "@/lib/social/meta-graph";
+import { changeComment, instagramProfile } from "@/lib/social/meta-graph";
 
 describe("Meta comment changes", () => {
   const original = global.fetch;
@@ -50,4 +50,25 @@ describe("Meta comment changes", () => {
     await expect(changeComment("facebook", "fixture", "12_30", "create", "Hi")).rejects.toThrow("Unconfirmed");
     await expect(changeComment("instagram", "fixture", "123", "hide")).rejects.toThrow("reconnect");
   });
+});
+
+it("limits public profile discovery to the requested account and strips provider paging data", async () => {
+  const data = {
+    username: "studio",
+    followers_count: 7,
+    media: { data: [{ like_count: 0, permalink: "https://www.instagram.com/p/ABC/" }] },
+  };
+  const fetcher = jest
+    .spyOn(global, "fetch")
+    .mockImplementation(async () =>
+      Response.json({ business_discovery: { ...data, media: { ...data.media, paging: { next: "private" } } } }),
+    );
+  try {
+    await expect(instagramProfile("123", "fixture", "studio){bad}")).rejects.toThrow();
+    expect(fetcher).not.toHaveBeenCalled();
+    await expect(instagramProfile("123", "fixture", "studio")).resolves.toEqual(data);
+    await expect(instagramProfile("123", "fixture", "other")).rejects.toThrow();
+  } finally {
+    fetcher.mockRestore();
+  }
 });

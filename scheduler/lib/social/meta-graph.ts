@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { BadRequestError } from "@/lib/utils/errors";
 
 export class UnconfirmedCommentError extends Error {
@@ -51,4 +53,49 @@ export async function changeComment(
     if (action !== "create" && (result === true || result?.success === true)) return id;
   }
   throw new UnconfirmedCommentError();
+}
+
+const count = z.number().int().nonnegative().nullish();
+const publicInstagram = z.object({
+  username: z.string(),
+  name: z.string().nullish(),
+  followers_count: count,
+  media_count: count,
+  media: z
+    .object({
+      data: z
+        .array(
+          z.object({
+            permalink: z.string().regex(/^https:\/\/(?:www\.)?instagram\.com\/(?:p|reels?|tv)\/[\w-]+\/?$/u),
+            caption: z.string().nullish(),
+            like_count: count,
+            comments_count: count,
+          }),
+        )
+        .max(5),
+    })
+    .nullish(),
+});
+export type PublicInstagram = z.infer<typeof publicInstagram>;
+
+// Return only public counters and permalinks. Graph paging URLs can contain credentials.
+export async function instagramProfile(id: string, token: string, username: string) {
+  if (!/^\d{1,40}$/u.test(id) || !/^[a-zA-Z0-9._]{1,30}$/u.test(username))
+    throw new BadRequestError("Invalid Instagram profile.");
+  const url = new URL("https://graph.facebook.com/v25.0/" + id);
+  url.searchParams.set(
+    "fields",
+    `business_discovery.username(${username}){username,name,followers_count,media_count,media.limit(5){caption,permalink,like_count,comments_count}}`,
+  );
+  const response = await fetch(url, {
+    headers: { Authorization: "Bearer " + token },
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => null);
+  const body = response?.ok ? await response.json().catch(() => null) : null;
+  const profile = publicInstagram.safeParse(body?.business_discovery);
+  if (!profile.success || profile.data.username.toLowerCase() !== username.toLowerCase())
+    throw new BadRequestError("Check the public professional username and Instagram insights access.");
+  return profile.data;
 }

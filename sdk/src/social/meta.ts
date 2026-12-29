@@ -17,7 +17,7 @@ import {
   unsupported,
 } from "./shared";
 
-import type { JsonRecord } from "./shared";
+import type { JsonRecord, JsonRequestResult } from "./shared";
 import type {
   MentionOptions,
   MentionPage,
@@ -368,6 +368,72 @@ export class MetaProvider implements SocialActivityProvider {
     return result.data.success === true ? { ok: true, data: { liked: true } } : uncertainWrite(this.platform);
   }
 
+  // A new container can take time to reach either the read or publish endpoint.
+  // Only this exact rejection confirms the publish did not happen.
+  private threadsContainerMissing({ response, body }: JsonRequestResult) {
+    const error = record(body?.error);
+    return response?.status === 400 && error.code === 24 && error.error_subcode === 4_279_009;
+  }
+
+  private async sendThreadsReply(
+    token: string,
+    targetId: string,
+    text: string,
+  ): Promise<SocialActivityResult<SocialReply>> {
+    // Use the author of the grant, just as the /me/mentions read does.
+    const headers = { ...bearer(token), "Content-Type": "application/json" };
+    const create = await requestJson(this.platform, this.url("me/threads"), {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ media_type: "TEXT", text, reply_to_id: targetId }),
+    });
+    if (!create.result.ok) return this.threadsRejection(create, "create");
+    const id = string(create.result.data.id);
+    if (!id || !this.validId(id)) return uncertainReply(this.platform);
+
+    // Poll the same text container. Never recreate it or retry an ambiguous write.
+    for (const delay of [1000, 2000, 4000, 8000]) {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      const check = await requestJson(this.platform, this.url(id, { fields: "status" }), { headers: bearer(token) });
+      if (this.threadsContainerMissing(check)) continue;
+      if (!check.result.ok) {
+        if (check.result.error.code === "transient") continue;
+        return this.threadsRejection(check, "check");
+      }
+      const status = check.result.data.status;
+      if (status === "IN_PROGRESS") continue;
+      if (status === "PUBLISHED") return uncertainReply(this.platform);
+      if (status !== "READY" && status !== "FINISHED") {
+        return invalidRequest(this.platform, "the reply container was not ready. No reply was published.");
+      }
+
+      const publish = await requestJson(this.platform, this.url("me/threads_publish"), {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ creation_id: id }),
+      });
+      if (this.threadsContainerMissing(publish)) continue;
+      if (!publish.result.ok) return this.threadsRejection(publish, "publish");
+      const nativeId = string(publish.result.data.id) ?? string(publish.result.data.post_id);
+      return nativeId && this.validId(nativeId)
+        ? { ok: true, data: { nativeId, createdAt: new Date().toISOString() } }
+        : uncertainReply(this.platform);
+    }
+    return invalidRequest(this.platform, "the reply was not ready in time. No reply was published. Try again.");
+  }
+
+  private threadsRejection(
+    { result, body }: JsonRequestResult,
+    stage: "create" | "check" | "publish",
+  ): SocialActivityResult<SocialReply> {
+    if (result.ok) return uncertainReply(this.platform);
+    if (result.error.code !== "invalid_request") return result;
+    // Include only numeric provider diagnostics. Meta may echo a credential in its message.
+    const error = record(body?.error);
+    const codes = [error.code, error.error_subcode].filter((code) => Number.isSafeInteger(code)).join("/");
+    return invalidRequest(this.platform, `could not ${stage} the reply${codes ? ` (Meta ${codes})` : ""}.`);
+  }
+
   async replyToComment(request: SocialReplyRequest): Promise<SocialActivityResult<SocialReply>> {
     const igId = string(request.target.replyTarget?.instagramMentionAccountId);
     if (igId && this.kind === "facebook") {
@@ -402,33 +468,7 @@ export class MetaProvider implements SocialActivityProvider {
     if (this.kind === "threads") {
       if (!this.validId(request.account.platformAccountId))
         return invalidRequest(this.platform, "the account ID is invalid.");
-      const create = await requestJson(this.platform, this.url(`${request.account.platformAccountId}/threads`), {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          media_type: "TEXT",
-          text,
-          reply_to_id: request.target.nativeId,
-          access_token: request.account.accessToken,
-        }),
-      });
-      if (!create.result.ok) return create.result;
-      const creationId = string(create.result.data.id);
-      if (!creationId || !this.validId(creationId)) return uncertainReply<SocialReply>(this.platform);
-      const publish = await requestJson(
-        this.platform,
-        this.url(`${request.account.platformAccountId}/threads_publish`),
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({ creation_id: creationId, access_token: request.account.accessToken }),
-        },
-      );
-      if (!publish.result.ok) return publish.result;
-      const id = string(publish.result.data.id);
-      return id
-        ? { ok: true as const, data: { nativeId: id, createdAt: new Date().toISOString() } }
-        : uncertainReply<SocialReply>(this.platform);
+      return this.sendThreadsReply(request.account.accessToken, request.target.nativeId, text);
     }
 
     const parentId = string(request.target.replyTarget?.instagramParentId) ?? request.target.nativeId;

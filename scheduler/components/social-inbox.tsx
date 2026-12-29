@@ -22,6 +22,7 @@ import type { SocialInbox as InboxPage, SocialInboxItem } from "@/lib/social/act
 import { cn } from "@/lib/utils";
 
 import { InboxMonitors } from "./inbox-monitors";
+import { CommentTools, PageComments } from "./meta-engagement";
 
 const base = "/api/v1/social";
 
@@ -59,6 +60,7 @@ function InboxRow({
   showAccount,
   refresh,
   onLiked,
+  needsReply,
   focusNext,
 }: {
   item: SocialInboxItem;
@@ -67,6 +69,7 @@ function InboxRow({
   showAccount: boolean;
   refresh: () => Promise<unknown>;
   onLiked: (itemId: string) => void;
+  needsReply: boolean;
   focusNext: () => void;
 }) {
   const { copy, locale } = useUiCopy();
@@ -78,7 +81,7 @@ function InboxRow({
   const [liking, setLiking] = useState(false);
   const [replyFeedback, setReplyFeedback] = useState<string>();
   const [likeFeedback, setLikeFeedback] = useState<string>();
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<string>();
   const [previewOpen, setPreviewOpen] = useState(false);
   const previewTrigger = useRef<HTMLButtonElement>(null);
   const [showSentReply, setShowSentReply] = useState(false);
@@ -96,6 +99,12 @@ function InboxRow({
               ? copy("Reply")
               : copy("Comment");
   const replyState = sent ? "sent" : item.reply?.status;
+  const privateReply = item.kind === "story_reply";
+  const media = item.sourcePreview?.media[0];
+  const thumbnail = media?.thumbnailUrl || (media?.type === "image" ? media.url : undefined);
+  const scope = { accountId: item.accountId, workspaceId };
+  const onPost = !!item.postId && (item.kind === "comment" || item.kind === "reply");
+  const manageable = canManage && !transport && onPost;
   const isLiked = item.liked || liking;
   const likeError = isLiked ? undefined : (likeFeedback ?? item.likeError);
   const blocked = replyState === "pending" || replyState === "uncertain";
@@ -105,6 +114,7 @@ function InboxRow({
   async function replyToItem(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!body.trim() || replying) return;
+    const stay = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "stay";
     const key = replyKey ?? crypto.randomUUID();
     setReplyKey(key);
     setReplying(true);
@@ -115,11 +125,14 @@ function InboxRow({
         ? await transport.reply(item.id, input)
         : await inboxRequest<Receipt>(workspaceHref(`${actionUrl}/reply`, workspaceId), jsonPost(input));
       if (receipt.status === "sent") {
-        setSent(true);
+        setSent(body.trim());
+        setShowSentReply(stay);
         setOpen(false);
         setBody("");
         setReplyKey(undefined);
-        focusNext();
+        if (!stay) focusNext();
+        // Leave the confirmed receipt in view until the user refreshes the unanswered list.
+        if (stay && needsReply) return;
       } else {
         setReplyFeedback(receipt.errorMessage ?? copy("Check the platform to confirm your reply."));
       }
@@ -165,7 +178,7 @@ function InboxRow({
             ) : (
               <span>{kind}</span>
             )}
-            {showAccount && (
+            {(showAccount || privateReply || onPost) && (
               <>
                 <span aria-hidden>·</span>
                 <bdi className="max-w-full truncate">{item.accountName}</bdi>
@@ -181,6 +194,36 @@ function InboxRow({
               }).format(new Date(item.createdAt))}
             </time>
           </div>
+          {(privateReply || onPost) && item.postId && (thumbnail || item.sourceBody) && (
+            <button
+              type="button"
+              className="mt-2 flex w-full items-center gap-3 rounded-lg bg-muted/50 p-2 text-start text-xs text-muted-foreground hover:bg-muted"
+              aria-label={copy("Preview original post")}
+              onClick={() => setPreviewOpen(true)}>
+              {thumbnail && (
+                <img
+                  alt=""
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  className="size-12 shrink-0 rounded-md object-cover"
+                  src={thumbnail}
+                />
+              )}
+              <span className="min-w-0">
+                <span className="block font-semibold text-foreground">
+                  {privateReply ? copy("Story") : copy("Original post")}
+                </span>
+                <span className="line-clamp-2 wrap-anywhere">{item.sourceBody}</span>
+              </span>
+            </button>
+          )}
+          {privateReply && item.expiresAt && !item.reply && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              {item.canReply
+                ? copy("Reply by {{time}}", { time: new Date(item.expiresAt).toLocaleString(locale) })
+                : copy("Reply window closed")}
+            </p>
+          )}
           <p dir="auto" className="mt-1.5 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">
             {item.body || copy("This item has no text.")}
           </p>
@@ -219,7 +262,7 @@ function InboxRow({
                   size="sm"
                   aria-expanded={showSentReply}
                   onClick={() => setShowSentReply(!showSentReply)}
-                  disabled={!item.reply}>
+                  disabled={!item.reply && !sent}>
                   {copy("Replied")}
                 </Button>
               )}
@@ -236,12 +279,36 @@ function InboxRow({
               {copy("Check the platform to confirm your reply.")}
             </p>
           )}
-          {showSentReply && item.reply && replyState === "sent" && (
-            <div className="mt-2 border-s-2 border-border ps-3 text-sm text-muted-foreground">
+          {manageable && item.platform === "instagram" && (
+            <CommentTools
+              scope={scope}
+              target={{ kind: "instagram", id: item.id, hidden: !!item.hidden }}
+              refresh={refresh}
+            />
+          )}
+          {showSentReply && (item.reply || sent) && replyState === "sent" && (
+            <div className="mt-2 rounded-e-lg border-s-2 border-primary/60 bg-muted/40 p-3 text-sm">
+              <div className="mb-1 flex flex-wrap gap-2 text-xs text-muted-foreground">
+                <strong className="text-foreground">{item.accountName}</strong>
+                {privateReply ? copy("Private reply") : copy("Replied")}
+                {item.reply?.sentAt && (
+                  <time dateTime={item.reply.sentAt}>{new Date(item.reply.sentAt).toLocaleString(locale)}</time>
+                )}
+              </div>
               <p dir="auto" className="wrap-anywhere whitespace-pre-wrap">
-                {item.reply.body}
+                {item.reply?.status === "sent" ? item.reply.body : sent}
               </p>
-              {item.reply.nativeReplyUrl && (
+              {manageable && item.platform === "facebook" && item.reply?.pageReplyId && (
+                <CommentTools
+                  scope={scope}
+                  target={{ kind: "reply", id: item.reply.pageReplyId, body: item.reply.body }}
+                  refresh={async () => {
+                    setSent(undefined);
+                    await refresh();
+                  }}
+                />
+              )}
+              {item.reply?.nativeReplyUrl && (
                 <a
                   className="mt-1 inline-block text-xs underline"
                   href={item.reply.nativeReplyUrl}
@@ -270,11 +337,14 @@ function InboxRow({
                   setReplyKey(undefined);
                 }}
               />
-              <div className="flex justify-end gap-2 border-t border-border/60 pt-2">
+              <div className="flex flex-wrap justify-end gap-2 border-t border-border/60 pt-2">
                 <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>
                   {copy("Cancel")}
                 </Button>
-                <Button size="sm" disabled={replying || !body.trim()}>
+                <Button type="submit" value="stay" size="sm" variant="outline" disabled={replying || !body.trim()}>
+                  {copy("Reply and stay")}
+                </Button>
+                <Button type="submit" value="next" size="sm" disabled={replying || !body.trim()}>
                   {replying ? copy("Sending…") : copy("Reply and next")}
                 </Button>
               </div>
@@ -375,6 +445,7 @@ export function SocialInbox({
   const transport = useContext(InboxTransport);
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
   const [activityKind, setActivityKind] = useState("");
+  const [answered, setAnswered] = useState(false);
   const [needsReply, setNeedsReply] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string>();
@@ -382,7 +453,7 @@ export function SocialInbox({
   const queryClient = useQueryClient();
   const queryKey = ["social-inbox", viewerId, workspaceId];
   const feed = useInfiniteQuery({
-    queryKey: [...queryKey, selectedPlatforms, needsReply, activityKind],
+    queryKey: [...queryKey, selectedPlatforms, needsReply, activityKind, answered],
     initialPageParam: "",
     queryFn: ({ pageParam }): Promise<InboxPage & { canManage?: boolean }> => {
       if (transport)
@@ -391,6 +462,7 @@ export function SocialInbox({
       if (workspaceId) query.set("workspace", workspaceId);
       for (const platform of selectedPlatforms) query.append("platform", platform);
       if (activityKind) query.set("kind", activityKind);
+      if (answered) query.set("answered", "true");
       if (needsReply) query.set("needsReply", "true");
       if (pageParam) query.set("cursor", pageParam);
       return inboxRequest<InboxPage>(`${base}/inbox?${query}`);
@@ -421,7 +493,7 @@ export function SocialInbox({
   // No connected account can feed the inbox yet: explain what is supported instead of an empty list.
   const unsupported = Boolean(platformSupport && feed.data && !feed.isPlaceholderData && accounts.length === 0);
   const canSync = canManage && accounts.some((account) => account.canSync);
-  const filtered = !!activityKind || needsReply || selectedPlatforms.length > 0;
+  const filtered = answered || !!activityKind || needsReply || selectedPlatforms.length > 0;
   const showSyncMore =
     canManage &&
     accounts.some(
@@ -569,6 +641,13 @@ export function SocialInbox({
           canManage={canManage}
         />
       )}
+      {!transport && !embedded && canManage && (
+        <PageComments
+          pages={accounts.filter((a) => a.platform === "facebook" && a.canPublishPageComment && !a.needsReconnect)}
+          workspaceId={workspaceId}
+          viewerId={viewerId}
+        />
+      )}
       {unsupported && platformSupport ? (
         <PlatformSupportPanel feature="inbox" support={platformSupport} workspaceId={workspaceId} />
       ) : (
@@ -644,7 +723,7 @@ export function SocialInbox({
                 selected={selectedPlatforms}
                 onChange={(update) => setSelectedPlatforms((current) => update(current).sort())}
               />
-              {!transport && accounts.some((a) => a.mentionStreams?.length) && (
+              {!transport && accounts.length > 0 && (
                 <select
                   className="h-9 max-w-full rounded-md border border-border bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring"
                   aria-label={copy("Activity type")}
@@ -654,8 +733,15 @@ export function SocialInbox({
                   <option value="comment">{copy("Comment")}</option>
                   <option value="reply">{copy("Reply")}</option>
                   <option value="quote">{copy("Quote post")}</option>
-                  <option value="mention">{copy("Account mentions")}</option>
-                  <option value="tag">{copy("Account tags")}</option>
+                  {accounts.some((a) => a.platform === "instagram" && a.storyReplies) && (
+                    <option value="story_reply">{copy("Story replies")}</option>
+                  )}
+                  {accounts.some((a) => a.mentionStreams?.length) && (
+                    <>
+                      <option value="mention">{copy("Account mentions")}</option>
+                      <option value="tag">{copy("Account tags")}</option>
+                    </>
+                  )}
                 </select>
               )}
               <Button
@@ -663,9 +749,25 @@ export function SocialInbox({
                 type="button"
                 aria-pressed={needsReply}
                 variant={needsReply ? "secondary" : "ghost"}
-                onClick={() => setNeedsReply(!needsReply)}>
+                onClick={() => {
+                  setAnswered(false);
+                  setNeedsReply(!needsReply);
+                }}>
                 {copy("Unanswered")}
               </Button>
+              {!transport && (
+                <Button
+                  size="sm"
+                  type="button"
+                  aria-pressed={answered}
+                  variant={answered ? "secondary" : "ghost"}
+                  onClick={() => {
+                    setAnswered(!answered);
+                    setNeedsReply(false);
+                  }}>
+                  {copy("Replied")}
+                </Button>
+              )}
             </div>
             {platformSupport && <PlatformSupportCaption support={platformSupport} className="pb-3" />}
             {items.map((item, index) => (
@@ -677,6 +779,7 @@ export function SocialInbox({
                 showAccount={(accountCounts.get(item.platform) ?? 0) > 1}
                 refresh={refresh}
                 onLiked={confirmLike}
+                needsReply={needsReply}
                 focusNext={() => focusNext(index)}
               />
             ))}
@@ -705,6 +808,7 @@ export function SocialInbox({
                       onClick={() => {
                         setSelectedPlatforms([]);
                         setNeedsReply(false);
+                        setAnswered(false);
                         setActivityKind("");
                       }}>
                       {copy("Clear filters")}

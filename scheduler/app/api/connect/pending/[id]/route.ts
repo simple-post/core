@@ -18,6 +18,7 @@ import { workspaceConnections } from "@/lib/workspaces/connections";
 import { isExternalRestSession, youtubeUnsupported } from "@/lib/youtube/api-access";
 
 type PendingAccount = {
+  pageName?: string;
   id: string;
   name?: string | null;
   username?: string | null;
@@ -45,7 +46,8 @@ function assertPendingFacebookLoginAllowed(data: PendingData, platform: string) 
 }
 
 function sanitizeAccounts(accounts: PendingAccount[]) {
-  return accounts.map(({ id, name, username, profilePicture }) => ({
+  return accounts.map(({ id, name, username, profilePicture, pageName }) => ({
+    ...(pageName && { pageName }),
     id,
     name,
     username,

@@ -10,19 +10,21 @@ import { workspaceConnections } from "@/lib/workspaces/connections";
 export async function searchAccountInstagramTags(
   userId: string,
   accountId: string,
-  kind: InstagramSearchKind,
+  kind: InstagramSearchKind | "catalog",
   query: string,
+  catalogId?: string,
 ) {
   await requireInstagramAdvanced(userId);
   const account = await prisma.connectedAccount.findFirst({ where: { id: accountId, platform: "instagram" } });
   if (!account) throw new NotFoundError("Account not found");
   const workspace = await workspaceConnections(userId, account.workspaceId);
   if (!workspace.canEdit || account.userId !== workspace.userId) throw new ForbiddenError();
-  if (kind === "product" && userId !== account.userId) await requireInstagramAdvanced(account.userId);
+  if ((kind === "product" || kind === "catalog") && userId !== account.userId)
+    await requireInstagramAdvanced(account.userId);
   const { accessToken, tokenMetadata } = decryptConnectedAccountSecrets(account);
   if (!usesInstagramFacebookLogin(tokenMetadata)) throw new BadRequestError();
   try {
-    return { results: await searchInstagramTags(account.platformAccountId, accessToken, kind, query) };
+    return { results: await searchInstagramTags(account.platformAccountId, accessToken, kind, query, catalogId) };
   } catch {
     return { results: null, canConnect: workspace.canConnect, workspaceId: account.workspaceId };
   }

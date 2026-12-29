@@ -21,6 +21,7 @@ import type { MessageKey } from "@/lib/i18n/translate";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 type PendingAccount = {
+  pageName?: string;
   id: string;
   name?: string | null;
   username?: string | null;
@@ -208,11 +209,7 @@ export default function ConnectAccountPickerPage() {
                 })}
               </p>
             )}
-            <p>
-              {copy(
-                "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.",
-              )}
-            </p>
+            <p>{copy("Inbox and insights depend on the permissions you grant.")}</p>
           </div>
         ) : (
           <div className="flex gap-2">
@@ -247,6 +244,11 @@ export default function ConnectAccountPickerPage() {
                     <div dir="auto" className="font-medium text-sm">
                       {account.name || account.username || account.id}
                     </div>
+                    {account.pageName && (
+                      <p className="text-sm text-muted-foreground">
+                        Facebook · <bdi>{account.pageName}</bdi>
+                      </p>
+                    )}
                     {account.username && (
                       <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground mt-0.5">
                         <bdi>@{account.username.replace(/^@/, "")}</bdi>

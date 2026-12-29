@@ -6,13 +6,29 @@ import { searchAccountInstagramTags } from "@/lib/accounts/instagram-tag-search"
 import { requireBrowserSession } from "@/lib/middleware/auth";
 import { handleApiError } from "@/lib/utils/errors";
 
-const search = z.object({ kind: z.enum(["partner", "location", "product"]), q: z.string().trim().min(2).max(100) });
+const search = z.union([
+  z.object({ kind: z.literal("catalog") }),
+  z.object({
+    kind: z.enum(["partner", "location", "product"]),
+    q: z.string().trim().min(2).max(100),
+    catalogId: z
+      .string()
+      .regex(/^\d{1,40}$/u)
+      .optional(),
+  }),
+]);
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { user } = await requireBrowserSession(req);
     const { id } = await params;
-    const { kind, q } = search.parse(Object.fromEntries(req.nextUrl.searchParams));
-    const { results, ...reason } = await searchAccountInstagramTags(user.id, id, kind, q);
+    const input = search.parse(Object.fromEntries(req.nextUrl.searchParams));
+    const { results, ...reason } = await searchAccountInstagramTags(
+      user.id,
+      id,
+      input.kind,
+      input.kind === "catalog" ? "" : input.q,
+      input.kind === "product" ? input.catalogId : undefined,
+    );
     return results
       ? NextResponse.json({ results }, { headers: { "Cache-Control": "private, no-store" } })
       : NextResponse.json(reason, { status: 502 });

@@ -3,7 +3,9 @@ import { useState } from "react";
 
 import { useQuery, useMutation } from "@tanstack/react-query";
 
+import { InstagramProfileSearch } from "@/components/meta-engagement";
 import { PlatformIconBadge } from "@/components/platform-icons";
+import { ThreadsProfileSearch } from "@/components/threads-profile-search";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
@@ -15,7 +17,13 @@ import { useFeatures } from "@/hooks/use-features";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 interface Data {
-  accounts: { id: string; platform: string; username: string | null; displayName: string | null }[];
+  accounts: {
+    id: string;
+    platform: string;
+    username: string | null;
+    displayName: string | null;
+    canLookupInstagramProfile?: boolean;
+  }[];
   monitors: {
     id: string;
     accountId: string;
@@ -130,30 +138,41 @@ export function InboxMonitors({
         </Badge>
       </summary>
       <div className="mt-4 space-y-3">
-        <select
-          aria-label={copy("Account")}
-          disabled={busy}
-          className="h-9 max-w-full rounded-md border border-border bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring"
-          value={account.id}
-          onChange={(e) => {
-            select(e.target.value);
-            filter("");
-            setTerm("");
-            setName("");
-            setEdit("");
-            setPaid(false);
-            setTop(false);
-            setReply("");
-            setBody("");
-            setNotice("");
-            action.reset();
-          }}>
-          {feed.data.accounts.map((a) => (
-            <option key={a.id} value={a.id}>
-              {getPlatformName(a.platform)} · {a.displayName || a.username || a.id}
-            </option>
-          ))}
-        </select>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label={copy("Account")}
+            disabled={busy}
+            className="h-9 max-w-full rounded-md border border-border bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring"
+            value={account.id}
+            onChange={(e) => {
+              select(e.target.value);
+              filter("");
+              setTerm("");
+              setName("");
+              setEdit("");
+              setPaid(false);
+              setTop(false);
+              setReply("");
+              setBody("");
+              setNotice("");
+              action.reset();
+            }}>
+            {feed.data.accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {getPlatformName(a.platform)} · {a.displayName || a.username || a.id}
+              </option>
+            ))}
+          </select>
+          {canManage &&
+            hasFeature("POST_ANALYTICS") &&
+            platform === "instagram" &&
+            account.canLookupInstagramProfile && (
+              <InstagramProfileSearch key={account.id} scope={{ accountId: account.id, workspaceId }} />
+            )}
+        </div>
+        {platform === "threads" && (
+          <ThreadsProfileSearch key={account.id} url={url} accountId={account.id} viewerId={viewerId} />
+        )}
         {canManage && (
           <form
             className="space-y-2"

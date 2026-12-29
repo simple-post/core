@@ -26,6 +26,7 @@ import { BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/error
 import type { ConnectedAccount } from "@/types";
 
 import { definitelyFailed, refreshedAccount, socialAccount } from "./activity";
+import { hasInboxScopes } from "./permissions";
 import { cachedThreadsPost } from "./threads-cache";
 
 const SCHEDULED_PLATFORMS = ["instagram", "threads", "bluesky", "youtube", "forem"];
@@ -70,7 +71,7 @@ async function allowedAccounts({ userId, workspaceId, actorId, external }: Scope
       workspaceId,
       platform: { in: grants.filter((p) => (!platforms || platforms.includes(p)) && (!external || p !== "youtube")) },
     },
-    select: { id: true, username: true, platform: true, displayName: true },
+    select: { id: true, username: true, platform: true, displayName: true, scope: true },
   });
 }
 export const threadsLookupSchema = z.object({
@@ -318,7 +319,18 @@ export async function monitors(scope: Scope, input: Input) {
         replyBody: true,
       },
     });
-    return { accounts, monitors, items };
+    return {
+      accounts: accounts.map(({ scope: granted, ...account }) => ({
+        ...account,
+        ...(!scope.external &&
+          account.platform === "instagram" &&
+          hasInboxScopes(granted, ["instagram_manage_insights", "instagram_basic", "pages_read_engagement"]) && {
+            canLookupInstagramProfile: true,
+          }),
+      })),
+      monitors,
+      items,
+    };
   }
   const selected = accounts.find((a) => a.id === input.accountId);
   if (!selected) throw missing();

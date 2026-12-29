@@ -86,7 +86,16 @@ const routes: Record<string, Route> = {
     callTool(app, "read_post_editor_options", { operation: { kind: "tiktok", accountId: id, workspaceId } }),
   "GET /api/v1/accounts/:id/instagram-search": async ({ app }, { id, query }) => {
     const { results, ...reason } = await callTool<{ results: unknown[] | null }>(app, "read_post_editor_options", {
-      operation: { kind: "instagram-tags", accountId: id, search: query.get("kind"), query: query.get("q") },
+      operation:
+        query.get("kind") === "catalog"
+          ? { kind: "instagram-catalogs", accountId: id }
+          : {
+              kind: "instagram-tags",
+              accountId: id,
+              search: query.get("kind"),
+              query: query.get("q"),
+              catalogId: query.get("catalogId") ?? undefined,
+            },
     });
     return results ? { results } : Response.json(reason, { status: 502 });
   },

@@ -363,7 +363,15 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
           z.object({ kind: z.literal("boards"), accountId: z.string().min(1), workspaceId: mcpWorkspaceId }),
           z.object({ kind: z.literal("tiktok"), accountId: z.string().min(1), workspaceId: mcpWorkspaceId }),
           z.object({
+            kind: z.literal("instagram-catalogs"),
+            accountId: z.string().min(1),
+          }),
+          z.object({
             kind: z.literal("instagram-tags"),
+            catalogId: z
+              .string()
+              .regex(/^\d{1,40}$/u)
+              .optional(),
             accountId: z.string().min(1),
             search: z.enum(["partner", "location", "product"]),
             query: z.string().trim().min(2).max(100),
@@ -382,25 +390,41 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
       try {
         await guard(input.kind === "schedule" ? ["posts:read"] : ["posts:read", "accounts:read"]);
         let options: Record<string, unknown>;
-        if (input.kind === "schedule")
-          options = await getEditorScheduleSlots(
-            context.userId,
-            await resolveAssistantSlotTimeZone(context.userId, input.timeZone),
-            input.excludePostId,
-          );
-        else if (input.kind === "instagram-tags")
-          options = await searchAccountInstagramTags(
-            context.workspaceActor?.id ?? context.userId,
-            input.accountId,
-            input.search,
-            input.query,
-          );
-        else {
-          const scope = await resolveMcpWorkspace(context, input.workspaceId);
-          options =
-            input.kind === "boards"
-              ? { boards: await listPinterestBoards(scope.userId, input.accountId, scope.workspaceId) }
-              : { creatorInfo: await getAccountTikTokCreatorInfo(scope.userId, input.accountId, scope.workspaceId) };
+        switch (input.kind) {
+          case "schedule": {
+            options = await getEditorScheduleSlots(
+              context.userId,
+              await resolveAssistantSlotTimeZone(context.userId, input.timeZone),
+              input.excludePostId,
+            );
+            break;
+          }
+          case "instagram-catalogs": {
+            options = await searchAccountInstagramTags(
+              context.workspaceActor?.id ?? context.userId,
+              input.accountId,
+              "catalog",
+              "",
+            );
+            break;
+          }
+          case "instagram-tags": {
+            options = await searchAccountInstagramTags(
+              context.workspaceActor?.id ?? context.userId,
+              input.accountId,
+              input.search,
+              input.query,
+              input.catalogId,
+            );
+            break;
+          }
+          default: {
+            const scope = await resolveMcpWorkspace(context, input.workspaceId);
+            options =
+              input.kind === "boards"
+                ? { boards: await listPinterestBoards(scope.userId, input.accountId, scope.workspaceId) }
+                : { creatorInfo: await getAccountTikTokCreatorInfo(scope.userId, input.accountId, scope.workspaceId) };
+          }
         }
         return { content: [{ type: "text", text: "Post editor options" }], structuredContent: options };
       } catch (error) {

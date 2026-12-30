@@ -19,7 +19,8 @@ type GraphResult = {
   id?: string;
   data?: GraphItem[];
   business_discovery?: GraphItem;
-  available_catalogs?: GraphItem[] | { data?: GraphItem[] };
+  business?: { id?: string };
+  instagram_business_account?: { id?: string };
 };
 export async function searchInstagramTags(
   igId: string,
@@ -27,6 +28,7 @@ export async function searchInstagramTags(
   kind: InstagramSearchKind | "catalog" | "inventory",
   query: string,
   catalogId?: string,
+  inventory?: { pageId: string; businessId?: string },
 ) {
   if (!/^\d+$/.test(igId)) throw new Error("Missing Instagram profile ID");
   const signal = AbortSignal.timeout(8000);
@@ -42,7 +44,13 @@ export async function searchInstagramTags(
     if (!response.ok) {
       const body = await response.json().catch(() => null);
       authLogger.warn(
-        { kind, status: response.status, code: typeof body?.error?.code === "number" ? body.error.code : undefined },
+        {
+          kind,
+          edge: path.split("/")[1] ?? "profile",
+          status: response.status,
+          subcode: typeof body?.error?.error_subcode === "number" ? body.error.error_subcode : undefined,
+          code: typeof body?.error?.code === "number" ? body.error.code : undefined,
+        },
         "Instagram lookup refused by Graph.",
       );
       if (response.status === 401 || response.status === 403 || [10, 190, 200].includes(body?.error?.code))
@@ -58,10 +66,23 @@ export async function searchInstagramTags(
   }
   let items: GraphItem[];
   if (kind === "inventory") {
-    // The Page token is scoped to the Page selected at Facebook Login. Inventory
-    // and Instagram eligibility are independent. Never create tags from this list.
-    const page = await read("me/product_catalogs", { fields: "id,name", limit: "5" });
-    if (!Array.isArray(page.data)) throw new Error("Missing Page catalogs");
+    if (!inventory || !/^\d+$/u.test(inventory.pageId)) throw new InstagramSearchPermissionError();
+    const { pageId, businessId } = inventory;
+    // Confirm the same Page still links the same Instagram profile and business.
+    // The browser cannot supply any asset ID for a business inventory request.
+    const linked = await read(pageId, { fields: "id,business{id},instagram_business_account{id}" });
+    if (
+      linked.id !== pageId ||
+      linked.instagram_business_account?.id !== igId ||
+      linked.business?.id !== businessId ||
+      (businessId !== undefined && !/^\d+$/u.test(businessId))
+    )
+      throw new InstagramSearchPermissionError("Inventory connection changed");
+    const page = await read(businessId ? businessId + "/owned_product_catalogs" : pageId + "/product_catalogs", {
+      fields: "id,name",
+      limit: "5",
+    });
+    if (!Array.isArray(page.data)) throw new Error("Missing inventory catalogs");
     const rows = await Promise.all(
       page.data
         .filter((c) => c.id && /^\d{1,40}$/u.test(c.id))
@@ -96,22 +117,16 @@ export async function searchInstagramTags(
     const pages = await read("pages/search", { q: query, fields: "id,name,location", limit: "25" });
     items = (pages.data ?? []).filter((p) => p.location?.latitude != null && p.location.longitude != null);
   } else {
-    const profile = await read(igId, { fields: "id,available_catalogs" });
-    const available = profile.available_catalogs;
-    // Graph can omit the field when the selected account has no eligible shop.
-    // Accept that case only for a valid response identifying the requested profile.
-    if (available == null && profile.id === igId) {
-      authLogger.info(
-        { kind, hasField: Object.hasOwn(profile, "available_catalogs") },
-        "No Instagram catalogs returned for this profile.",
-      );
-      return [];
-    }
-    const catalogs = Array.isArray(available) ? available : available?.data;
+    // Read the edge directly. A profile response can omit an expanded field even
+    // when the app lacks access. Only a successful empty edge proves an empty list.
+    const { data: catalogs } = await read(igId + "/available_catalogs", {
+      fields: "catalog_id,catalog_name",
+      limit: "100",
+    });
     if (!Array.isArray(catalogs)) throw new Error("Instagram catalog access unavailable");
     const availableCatalogs = catalogs.flatMap((catalog) => {
       const id = catalog.catalog_id ?? catalog.id;
-      if (typeof id !== "string" || !/^\d+$/.test(id)) return [];
+      if (typeof id !== "string" || !/^\d+$/.test(id)) throw new Error("Invalid Instagram catalog ID");
       return [{ id, label: catalog.catalog_name || catalog.name || id }];
     });
     if (kind === "catalog") return availableCatalogs;
@@ -121,9 +136,19 @@ export async function searchInstagramTags(
         .map((catalog) => catalog.id)
         .filter((id) => !catalogId || catalogId === id)
         .slice(0, 5)
-        .map((id) => read(igId + "/catalog_product_search", { catalog_id: id, q: query, limit: "10" })),
+        .map((id) =>
+          read(igId + "/catalog_product_search", {
+            catalog_id: id,
+            q: query,
+            fields: "product_id,product_name",
+            limit: "10",
+          }),
+        ),
     );
-    items = results.flatMap((page) => page.data ?? []);
+    items = results.flatMap((page) => {
+      if (!Array.isArray(page.data)) throw new Error("Missing Instagram product search results");
+      return page.data;
+    });
   }
   return items
     .flatMap((item) => {

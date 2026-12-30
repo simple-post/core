@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import {
   InstagramSearchPermissionError,
@@ -9,6 +11,14 @@ import { prisma } from "@/lib/prisma";
 import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 import { BadRequestError, ForbiddenError, NotFoundError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
+
+const inventoryGrant = z.object({
+  inventory: z.object({
+    pageId: z.string().regex(/^\d+$/u),
+    businessId: z.string().regex(/^\d+$/u).optional(),
+    encryptedToken: z.string().min(1),
+  }),
+});
 
 /** Finds partners, places or products to tag. Shared by the web route and the MCP App. */
 export async function searchAccountInstagramTags(
@@ -44,6 +54,22 @@ export async function searchAccountInstagramTags(
   )
     return permission;
   try {
+    if (kind === "inventory") {
+      const parsed = inventoryGrant.safeParse(tokenMetadata);
+      if (!parsed.success) return permission;
+      const { encryptedToken, pageId, businessId } = parsed.data.inventory;
+      const { accessToken: userToken } = decryptConnectedAccountSecrets({
+        accessToken: encryptedToken,
+        refreshToken: null,
+        tokenMetadata: null,
+      });
+      return {
+        results: await searchInstagramTags(account.platformAccountId, userToken, kind, "", undefined, {
+          pageId,
+          businessId,
+        }),
+      };
+    }
     return { results: await searchInstagramTags(account.platformAccountId, accessToken, kind, query, catalogId) };
   } catch (error) {
     if (shopping && error instanceof InstagramSearchPermissionError) return permission;

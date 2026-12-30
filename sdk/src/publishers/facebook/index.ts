@@ -142,17 +142,23 @@ export class FacebookPublisher extends Publisher {
     const headers = { Authorization: `Bearer ${this.pageAccessToken}` };
     const accepted = { id: postId, error: PostErrorType.NO_ERROR };
     const warning = "Facebook accepted the post. Check the original Page mentions on Facebook.";
-    type Tag = { id?: string; type?: string };
+    type Tag = { id?: string | number; type?: string };
     type Receipt = { is_published?: boolean; message?: string; message_tags?: Tag[] | Record<string, Tag[]> };
-    const hasTags = (receipt: Receipt) => {
+    const inspect = (receipt: Receipt) => {
       const tags = receipt?.message_tags;
       const rows = Array.isArray(tags)
         ? tags
         : Object.entries(tags ?? {}).flatMap(([offset, values]) =>
-            /^\d+$/u.test(offset) && Array.isArray(values) ? values : [],
+            (offset === "data" || /^\d+$/u.test(offset)) && Array.isArray(values) ? values : [],
           );
-      const ids = new Set(rows.filter((tag) => !tag?.type || tag.type === "page").map((tag) => tag?.id));
-      return !!receipt?.message && pageIds.every((id) => ids.has(id));
+      const ids = new Set<string>();
+      for (const tag of rows) {
+        if (tag?.type !== undefined && (typeof tag.type !== "string" || tag.type.toLowerCase() !== "page")) continue;
+        if (typeof tag?.id === "string" || Number.isSafeInteger(tag?.id)) ids.add(String(tag.id));
+      }
+      const missing = pageIds.filter((id) => !ids.has(id)).length;
+      const hasMessage = typeof receipt?.message === "string" && receipt.message.trim().length > 0;
+      return { verified: hasMessage && missing === 0, missing, hasMessage, tagCount: rows.length };
     };
     let receipt: Receipt;
     try {
@@ -168,9 +174,12 @@ export class FacebookPublisher extends Publisher {
       receipt = await read();
       // Tag indexing can lag behind creation. Retry only the read on the exact
       // unpublished object. Never attempt promotion without a complete receipt.
-      if (!scheduled && receipt?.is_published === false && !hasTags(receipt)) {
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-        receipt = await read().catch(() => receipt);
+      if (!scheduled) {
+        for (const delay of [1000, 2000]) {
+          if (receipt?.is_published !== false || inspect(receipt).verified) break;
+          await new Promise((resolve) => setTimeout(resolve, delay));
+          receipt = await read();
+        }
       }
     } catch {
       // A native schedule is already committed and must never be resubmitted.
@@ -181,7 +190,7 @@ export class FacebookPublisher extends Publisher {
         { postId },
       );
     }
-    const verified = hasTags(receipt);
+    const { verified, missing, hasMessage, tagCount } = inspect(receipt);
     if (scheduled || receipt?.is_published === true) return verified ? accepted : { ...accepted, message: warning };
     if (receipt?.is_published !== false)
       throw new PostError(
@@ -192,8 +201,10 @@ export class FacebookPublisher extends Publisher {
     if (!verified)
       throw new PostError(
         PostErrorType.PREPARATION_ERROR,
-        "Facebook left this post unpublished because a Page mention is missing. Check Page Mentions access or remove the tag.",
-        { postId },
+        tagCount === 0
+          ? "Facebook returned no Page tags. The post remains unpublished. Check Page Mentions access and the target Page’s tagging settings."
+          : "Facebook did not confirm every requested Page mention. The post remains unpublished. Check the target Page IDs.",
+        { postId, missing, hasMessage, tagCount },
       );
     // Promote this exact object once. An ambiguous response is never permission to create another feed post.
     try {

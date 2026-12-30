@@ -25,6 +25,8 @@ const PAGE_TASKS = new Set([
 ]);
 
 type FacebookPage = {
+  id?: string;
+  business?: { id?: string };
   name?: string;
   access_token?: string;
   tasks?: string[];
@@ -47,7 +49,7 @@ export async function handleInstagramFacebookCallback(
   ctx: Pick<
     CallbackContext,
     "initiatorId" | "accessToken" | "baseURL" | "userId" | "source" | "workspaceId" | "reconnectAccountId"
-  >,
+  > & { instagramInventory?: true },
 ) {
   const accountsUrl = new URL("/accounts", ctx.baseURL);
   if (ctx.workspaceId) accountsUrl.searchParams.set("workspace", ctx.workspaceId);
@@ -95,14 +97,30 @@ export async function handleInstagramFacebookCallback(
     return NextResponse.redirect(accountsUrl);
   }
 
+  // A prior grant can still appear in /me/permissions. Keep a business credential
+  // only on an explicit, signed inventory reconnect initiated by the owner.
+  const inventory =
+    ctx.instagramInventory &&
+    alreadyUsesFacebook &&
+    (!ctx.initiatorId || ctx.userId === ctx.initiatorId) &&
+    granted.has("catalog_management");
   const accounts = new Map<
     string,
-    { id: string; username?: string; name?: string; pageName?: string; profilePicture?: string; accessToken: string }
+    {
+      id: string;
+      username?: string;
+      name?: string;
+      pageName?: string;
+      profilePicture?: string;
+      accessToken: string;
+      inventory?: { pageId: string; businessId?: string; encryptedToken: string };
+    }
   >();
   const endpoint = new URL(`${FACEBOOK_GRAPH}/me/accounts`);
   endpoint.searchParams.set(
     "fields",
-    "access_token,tasks,name,instagram_business_account{id,username,name,profile_picture_url}",
+    (inventory ? "id,business{id}," : "") +
+      "access_token,tasks,name,instagram_business_account{id,username,name,profile_picture_url}",
   );
   endpoint.searchParams.set("limit", "100");
 
@@ -122,6 +140,15 @@ export async function handleInstagramFacebookCallback(
         name: ig.name,
         profilePicture: ig.profile_picture_url,
         accessToken: encryptConnectedAccountSecrets({ accessToken: pageAccount.access_token }).accessToken,
+        ...(inventory &&
+          pageAccount.id &&
+          /^\d+$/u.test(pageAccount.id) && {
+            inventory: {
+              pageId: pageAccount.id,
+              ...(pageAccount.business?.id && { businessId: pageAccount.business.id }),
+              encryptedToken: encryptConnectedAccountSecrets({ accessToken: userToken }).accessToken,
+            },
+          }),
       });
     }
     if (!page.paging?.next || (reconnect && accounts.has(reconnect.platformAccountId))) break;
@@ -169,7 +196,8 @@ export async function handleInstagramFacebookCallback(
             "pages_manage_metadata",
           ].filter((permission) => engagement && granted.has(permission)),
           // Shopping has its own INSTAGRAM_ADVANCED grant, checked when the permission is requested.
-          ...["catalog_management", "instagram_shopping_tag_products"].filter((permission) => granted.has(permission)),
+          ...["instagram_shopping_tag_products"].filter((permission) => granted.has(permission)),
+          ...(inventory && eligibleAccounts[0]?.inventory ? ["catalog_management"] : []),
         ].join(","),
         instagramViaFacebook: true,
         ...(ctx.source && { source: ctx.source }),

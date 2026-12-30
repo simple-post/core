@@ -6,6 +6,7 @@ import { upsertConnectedAccount } from "@/lib/oauth";
 import { handleFacebookCallback } from "@/lib/oauth/callbacks/facebook";
 import { prisma } from "@/lib/prisma";
 
+jest.mock("@/lib/accounts/instagram-facebook-config", () => ({ allowsNewInstagramFacebookConnections: () => true }));
 jest.mock("@/lib/middleware/auth", () => ({ requireAuth: async () => ({ user: { id: "user-1" } }) }));
 jest.mock("@/lib/analytics/events", () => ({ recordFunnelEvent: jest.fn(), measurementFailure: () => "test_failure" }));
 jest.mock("@/lib/oauth", () => ({ upsertConnectedAccount: jest.fn() }));
@@ -78,4 +79,45 @@ it("retains AI origin through Facebook page selection and counts completion only
   } finally {
     fetchMock.mockRestore();
   }
+});
+
+it("keeps the business grant out of both the Instagram picker and its save response", async () => {
+  const inventory = { pageId: "22", businessId: "71", encryptedToken: "sealed-business-credential" };
+  const pending = {
+    id: "ig-pending",
+    platform: "instagram",
+    userId: "user-1",
+    expiresAt: new Date(Date.now() + 60_000),
+    data: {
+      instagramViaFacebook: true,
+      scope: "instagram_basic,catalog_management",
+      accounts: [{ id: "123", username: "studio", accessToken: "page-credential", inventory }],
+    },
+  };
+  jest.mocked(prisma.pendingOAuthConnection.findFirst).mockResolvedValue(pending as never);
+  jest
+    .mocked(prisma.$transaction)
+    .mockImplementation(async (callback) => (callback as (tx: typeof prisma) => Promise<unknown>)(prisma));
+  const params = { params: Promise.resolve({ id: pending.id }) };
+  const url = "https://simplepost.example/api/connect/pending/ig-pending";
+  const picker = await GET(new NextRequest(url), params);
+  expect(picker.status).toBe(200);
+  expect(await picker.text()).not.toMatch(/credential|businessId|inventory/);
+  const saved = await POST(
+    new NextRequest(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ selectedAccountIds: ["123"] }),
+    }),
+    params,
+  );
+  expect(saved.status).toBe(200);
+  expect(await saved.text()).not.toMatch(/credential|businessId|inventory/);
+  expect(upsertConnectedAccount).toHaveBeenCalledWith(
+    expect.objectContaining({
+      tokenMetadata: { instagramLogin: "facebook", inventory },
+      accessToken: "page-credential",
+    }),
+    prisma,
+  );
 });

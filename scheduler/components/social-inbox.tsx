@@ -509,7 +509,12 @@ export function SocialInbox({
     accounts.some(
       (account) => account.hasMore && (selectedPlatforms.length === 0 || selectedPlatforms.includes(account.platform)),
     );
-  const refresh = () => queryClient.invalidateQueries({ queryKey });
+  const refresh = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey }),
+      !transport && queryClient.invalidateQueries({ queryKey: ["ig-reply-rule", workspaceId] }),
+    ]);
+  };
 
   function confirmLike(itemId: string) {
     queryClient.setQueriesData<InfiniteData<InboxPage>>(

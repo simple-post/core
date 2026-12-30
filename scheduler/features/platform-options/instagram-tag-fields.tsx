@@ -116,7 +116,7 @@ export function TagSearch({
           </Button>
           {stock && (
             <div role="status" className="w-full max-h-40 overflow-auto text-muted-foreground">
-              <p>{copy("Page inventory preview. Only Instagram search results can be tagged.")}</p>
+              <p>{copy("Inventory preview. Only Instagram search results can be tagged.")}</p>
               {stock.length === 0
                 ? copy("No results")
                 : stock.map((row) => (
@@ -147,7 +147,16 @@ export function TagSearch({
             </select>
           )}
           {catalogs?.length === 0 && (
-            <span role="status">{copy("No catalogs available for this Instagram account.")}</span>
+            <span role="status">
+              {copy("No catalogs available for this Instagram account.")}{" "}
+              <AppLink
+                href="https://business.facebook.com/commerce/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline">
+                Commerce Manager
+              </AppLink>
+            </span>
           )}
         </div>
       )}

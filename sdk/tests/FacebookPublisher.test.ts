@@ -165,7 +165,7 @@ describe("FacebookPublisher", () => {
       [null, PostErrorType.API_ERROR],
     ] as const)("leaves unverifiable Page mentions unpublished (%j)", async (data, errorType) => {
       mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: "123_456" } });
-      if (data) mockAxiosInstance.get.mockResolvedValueOnce({ data }).mockResolvedValueOnce({ data });
+      if (data) mockAxiosInstance.get.mockResolvedValue({ data });
       else mockAxiosInstance.get.mockRejectedValueOnce(new Error("private provider response"));
       await expect(publisher.postContent(contentWithMentions, mentionOptions)).rejects.toMatchObject({
         errorType,
@@ -178,6 +178,52 @@ describe("FacebookPublisher", () => {
       );
     });
 
+    it("accepts a delayed wrapped receipt only after every Page matches", async () => {
+      jest.useFakeTimers();
+      try {
+        mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: "123_456" } }).mockResolvedValueOnce({ data: true });
+        mockAxiosInstance.get
+          .mockResolvedValueOnce({ data: { is_published: false } })
+          .mockResolvedValueOnce({ data: { ...complete, message_tags: [] } })
+          .mockResolvedValueOnce({
+            data: {
+              ...complete,
+              message_tags: {
+                data: [
+                  { id: 11, type: "Page" },
+                  { id: "22", type: "PAGE" },
+                ],
+              },
+            },
+          });
+        const result = publisher.postContent(contentWithMentions, mentionOptions);
+        await jest.advanceTimersByTimeAsync(3001);
+        await expect(result).resolves.toMatchObject({ id: "123_456" });
+        expect(mockAxiosInstance.get).toHaveBeenCalledTimes(3);
+        expect(mockAxiosInstance.post).toHaveBeenCalledTimes(2);
+        expect(mockAxiosInstance.post).toHaveBeenLastCalledWith("/123_456", { is_published: true }, expect.any(Object));
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+    it("refuses a non-Page tag with a matching ID and reports counts without the receipt", async () => {
+      jest.useFakeTimers();
+      try {
+        mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: "123_456" } });
+        mockAxiosInstance.get.mockResolvedValue({
+          data: { ...complete, message_tags: [{ id: "11" }, { id: "22", type: "user" }] },
+        });
+        const result = expect(publisher.postContent(contentWithMentions, mentionOptions)).rejects.toMatchObject({
+          errorType: PostErrorType.PREPARATION_ERROR,
+          details: { missing: 1, tagCount: 2, hasMessage: true },
+        });
+        await jest.advanceTimersByTimeAsync(3001);
+        await result;
+        expect(mockAxiosInstance.post).toHaveBeenCalledTimes(1);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
     it("waits for offset-keyed Page tags without creating another draft", async () => {
       mockAxiosInstance.get
         .mockResolvedValueOnce({ data: { is_published: false, message: complete.message } })

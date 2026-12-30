@@ -119,11 +119,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       const facebook = getPlatformOAuthConfig("facebook");
       if (!facebook?.clientId || !facebook.clientSecret) throw new BadRequestError("Facebook Login is not configured.");
 
-      const state = createOAuthState(session.user.id, "facebook", source, undefined, undefined, {
-        workspaceId: workspaceId ?? undefined,
-        reconnectAccountId: instagramReconnect?.id,
-        instagramViaFacebook: true,
-      });
       const eligible = async (feature: "POST_ANALYTICS" | "SOCIAL_INBOX") =>
         (await hasPlatformFeature(session.user.id, feature, "instagram")) &&
         (session.user.id === userId || (await hasPlatformFeature(userId, feature, "instagram")));
@@ -138,6 +133,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         await requireInstagramAdvanced(session.user.id);
         if (userId !== session.user.id) await requireInstagramAdvanced(userId);
       }
+      const inventory = shopping && request.nextUrl.searchParams.get("inventory") === "1";
+      if (inventory && userId !== session.user.id) throw new ForbiddenError();
+      const state = createOAuthState(session.user.id, "facebook", source, undefined, undefined, {
+        workspaceId: workspaceId ?? undefined,
+        reconnectAccountId: instagramReconnect?.id,
+        instagramViaFacebook: true,
+        ...(inventory && { instagramInventory: true }),
+      });
       const authorization = new URL(facebook.authUrl);
       authorization.search = new URLSearchParams({
         client_id: facebook.clientId,
@@ -151,7 +154,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             ? ["instagram_manage_messages", "pages_manage_metadata"]
             : []),
           // Inventory is a separate, explicit opt-in on a shopping reconnect.
-          ...(shopping && request.nextUrl.searchParams.get("inventory") === "1" ? ["catalog_management"] : []),
+          ...(inventory ? ["catalog_management"] : []),
           ...(shopping ? ["instagram_shopping_tag_products"] : []),
         ].join(","),
         auth_type: "rerequest",

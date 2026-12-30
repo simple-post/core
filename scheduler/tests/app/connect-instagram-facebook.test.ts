@@ -252,4 +252,22 @@ it("requests catalog management only for an explicit inventory check on a linked
   expect(new URL(result.headers.get("location")!).searchParams.get("scope")?.split(",")).toEqual(
     expect.arrayContaining(["catalog_management", "instagram_shopping_tag_products"]),
   );
+  expect(verifyOAuthState(new URL(result.headers.get("location")!).searchParams.get("state")!).instagramInventory).toBe(
+    true,
+  );
+});
+
+it("does not allow a delegated admin to authorize business inventory for the owner", async () => {
+  jest.mocked(requireBrowserSession).mockResolvedValue({ user: { id: "invited-admin" } } as never);
+  jest.mocked(requireInstagramAdvanced).mockImplementation(async () => {});
+  jest
+    .mocked(prisma.connectedAccount.findFirst)
+    .mockResolvedValue({ id: "stored", tokenMetadata: { instagramLogin: "facebook" } } as never);
+  const result = await start(
+    new NextRequest(
+      "https://simplepost.example/api/connect/instagram?method=facebook&workspace=team&reconnectAccountId=stored&shopping=1&inventory=1",
+    ),
+    { params: Promise.resolve({ platform: "instagram" }) },
+  );
+  expect(result.status).toBe(403);
 });

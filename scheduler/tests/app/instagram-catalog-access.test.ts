@@ -10,7 +10,7 @@ jest.mock("@/lib/prisma", () => ({ prisma: { connectedAccount: { findFirst: jest
 jest.mock("@/lib/workspaces/connections", () => ({ workspaceConnections: jest.fn() }));
 jest.mock("@/lib/security/connected-account-secrets", () => ({ decryptConnectedAccountSecrets: (a: unknown) => a }));
 
-function request(scope: string, canConnect = true, kind = "catalog", canManage = false) {
+function request(scope: string, canConnect = true, kind = "catalog", canManage = false, inventory = false) {
   jest
     .mocked(workspaceConnections)
     .mockResolvedValue({ canConnect, canEdit: true, canManage, workspaceId: "team", userId: "owner" });
@@ -19,7 +19,10 @@ function request(scope: string, canConnect = true, kind = "catalog", canManage =
     userId: "owner",
     workspaceId: "team",
     scope,
-    tokenMetadata: { instagramLogin: "facebook" },
+    tokenMetadata: {
+      instagramLogin: "facebook",
+      ...(inventory && { inventory: { pageId: "789", businessId: "321", encryptedToken: "user-credential" } }),
+    },
     accessToken: "sensitive",
   } as never);
   return GET(new NextRequest("https://example.test/api/v1/accounts/ig/instagram-search?kind=" + kind), {
@@ -40,7 +43,7 @@ it("distinguishes a refused grant, an outage and an empty catalog", async () => 
     .spyOn(global, "fetch")
     .mockResolvedValueOnce(Response.json({ error: { code: 10 } }, { status: 400 }))
     .mockResolvedValueOnce(new Response("sensitive", { status: 503 }))
-    .mockResolvedValueOnce(Response.json({ available_catalogs: [] }));
+    .mockResolvedValueOnce(Response.json({ data: [] }));
   const scope = "instagram_basic instagram_shopping_tag_products";
   const forbidden = await request(scope);
   expect(await forbidden.json()).toMatchObject({ reason: "permission", canConnect: true });
@@ -51,14 +54,23 @@ it("distinguishes a refused grant, an outage and an empty catalog", async () => 
 });
 
 it("keeps inventory owner-only and requires a distinct grant before reading Page stock", async () => {
-  const fetcher = jest.spyOn(global, "fetch").mockResolvedValueOnce(Response.json({ data: [] }));
+  const fetcher = jest
+    .spyOn(global, "fetch")
+    .mockResolvedValueOnce(
+      Response.json({ id: "789", business: { id: "321" }, instagram_business_account: { id: "123" } }),
+    )
+    .mockResolvedValueOnce(Response.json({ data: [] }));
   const denied = await request("catalog_management", true, "inventory");
   expect(denied.status).toBe(403);
   const missing = await request("instagram_shopping_tag_products", true, "inventory", true);
   expect(missing.status).toBe(403);
   expect(await missing.json()).toMatchObject({ reason: "permission" });
   expect(fetcher).not.toHaveBeenCalled();
-  const allowed = await request("catalog_management", true, "inventory", true);
+  const legacy = await request("catalog_management", true, "inventory", true);
+  expect(legacy.status).toBe(403);
+  expect(fetcher).not.toHaveBeenCalled();
+  const allowed = await request("catalog_management", true, "inventory", true, true);
   expect(await allowed.json()).toEqual({ results: [] });
-  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(fetcher.mock.calls[1][1]?.headers).toEqual({ Authorization: "Bearer user-credential" });
 });

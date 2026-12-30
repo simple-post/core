@@ -48,6 +48,7 @@
   "Tagged photo": "タグした写真",
   "Term": "キーワード",
   "These use Instagram connected through a Facebook Page. Stories cannot include them.": "これらは Facebook ページ経由で接続した Instagram を使います。ストーリーズには含められません。",
+  "This Instagram account is not eligible for product tagging.": "このInstagramアカウントは商品をタグ付けするための要件を満たしていません。",
   "This video is no longer available.": "この動画は利用できなくなりました。",
   "To remove the stored connection and its tokens, disconnect the YouTube channel in SimplePost. To revoke access at Google, use <part1>Google Account permissions</part1>. To request deletion of stored data, see <part2>account and data deletion</part2> or email <part3></part3>.": "保存された接続とトークンを削除するには、SimplePost で YouTube チャンネルの接続を解除してください。Google 側でアクセス権を取り消すには、<part1>Google アカウントの権限設定</part1>を使用してください。保存済みデータの削除を依頼するには、<part2>アカウントとデータの削除</part2>をご覧になるか、<part3></part3>までメールでご連絡ください。",
   "Trial Reel": "トライアルリール",
@@ -2599,6 +2600,6 @@
   "Delete this conversation from SimplePost? It will stay on Instagram.": "この会話をSimplePostから削除しますか？Instagramには残ります。",
   "Enable auto-reply": "自動返信を有効にする",
   "Instagram viewer": "Instagramの閲覧者",
-  "Page inventory preview. Only Instagram search results can be tagged.": "ページの在庫プレビューです。タグ付けできるのはInstagramの検索結果のみです。",
+  "Inventory preview. Only Instagram search results can be tagged.": "在庫プレビュー。タグ付けできるのはInstagramの検索結果のみです。",
   "Reply publicly once to the next exact match on this post. Expires in 24 hours.": "この投稿で次に完全一致したコメントに一度だけ公開返信します。24時間後に期限が切れます。"
 }

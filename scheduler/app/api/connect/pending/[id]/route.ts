@@ -18,6 +18,7 @@ import { workspaceConnections } from "@/lib/workspaces/connections";
 import { isExternalRestSession, youtubeUnsupported } from "@/lib/youtube/api-access";
 
 type PendingAccount = {
+  inventory?: { pageId: string; businessId?: string; encryptedToken: string };
   pageName?: string;
   id: string;
   name?: string | null;
@@ -211,7 +212,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                   tokenMetadata: null,
                 }).accessToken
               : account.accessToken,
-            ...(data.instagramViaFacebook && { tokenMetadata: { instagramLogin: "facebook" } }),
+            ...(data.instagramViaFacebook && {
+              tokenMetadata: {
+                instagramLogin: "facebook",
+                ...(account.inventory && owner.userId === session.user.id && { inventory: account.inventory }),
+              },
+            }),
             refreshToken: null,
             expiresAt: null,
             scope,

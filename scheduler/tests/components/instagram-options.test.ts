@@ -66,3 +66,33 @@ it("maps the grid opt-out to a false feed flag and hides it on Stories", () => {
   screenView.rerender(view({ placement: "story" }));
   expect(screen.queryByLabelText(name)).toBeNull();
 });
+
+it("keeps business inventory read-only and links to Commerce Manager for an empty Instagram catalog list", async () => {
+  const original = global.fetch;
+  const onChange = jest.fn();
+  const fetcher = jest
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ results: [{ id: "401", label: "Prints · Poster · SP · out of stock" }] }),
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ results: [] }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ results: [], taggingUnavailable: true }) });
+  global.fetch = fetcher;
+  try {
+    render(createElement(InstagramOptions, { ...props, onChange, viaFacebook: true, advanced: true }));
+    fireEvent.click(screen.getByText("Check inventory"));
+    expect(await screen.findByText(/Prints · Poster/)).toBeTruthy();
+    expect(screen.getByLabelText("Product ID").getAttribute("value")).toBe("456");
+    fireEvent.click(screen.getByText("Show catalogs"));
+    const commerce = await screen.findByText("Commerce Manager");
+    expect(commerce.getAttribute("href")).toBe("https://business.facebook.com/commerce/");
+    expect(screen.queryByText(/Prints · Poster/)).toBeNull();
+    expect(screen.getByText(/No catalogs available/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Show catalogs"));
+    expect(await screen.findByText(/not eligible for product tagging/)).toBeTruthy();
+    expect(onChange).not.toHaveBeenCalled();
+  } finally {
+    global.fetch = original;
+  }
+});

@@ -48,6 +48,7 @@
   "Tagged photo": "Photo identifiée",
   "Term": "Terme",
   "These use Instagram connected through a Facebook Page. Stories cannot include them.": "Ces options utilisent Instagram connecté via une Page Facebook. Les stories ne peuvent pas les inclure.",
+  "This Instagram account is not eligible for product tagging.": "Ce compte Instagram ne remplit pas les conditions pour identifier des produits.",
   "This video is no longer available.": "Cette vidéo n’est plus disponible.",
   "To remove the stored connection and its tokens, disconnect the YouTube channel in SimplePost. To revoke access at Google, use <part1>Google Account permissions</part1>. To request deletion of stored data, see <part2>account and data deletion</part2> or email <part3></part3>.": "Pour supprimer la connexion enregistrée et ses jetons, déconnectez la chaîne YouTube dans SimplePost. Pour révoquer l’accès auprès de Google, utilisez les <part1>autorisations de votre compte Google</part1>. Pour demander la suppression de données conservées, consultez la page de <part2>suppression du compte et des données</part2> ou écrivez à <part3></part3>.",
   "Trial Reel": "Reel d’essai",
@@ -2737,6 +2738,6 @@
   "Delete this conversation from SimplePost? It will stay on Instagram.": "Supprimer cette conversation de SimplePost ? Elle restera sur Instagram.",
   "Enable auto-reply": "Activer la réponse automatique",
   "Instagram viewer": "Spectateur Instagram",
-  "Page inventory preview. Only Instagram search results can be tagged.": "Aperçu du stock de la Page. Seuls les résultats de recherche Instagram peuvent être identifiés.",
+  "Inventory preview. Only Instagram search results can be tagged.": "Aperçu du stock. Seuls les résultats de recherche Instagram peuvent être identifiés.",
   "Reply publicly once to the next exact match on this post. Expires in 24 hours.": "Répondre publiquement une seule fois à la prochaine correspondance exacte sur cette publication. Expire dans 24 heures."
 }

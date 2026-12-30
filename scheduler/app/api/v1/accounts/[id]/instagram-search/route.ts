@@ -30,7 +30,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       input.kind === "product" ? input.catalogId : undefined,
     );
     const headers = { "Cache-Control": "private, no-store" };
-    if (results !== null) return NextResponse.json({ results }, { headers });
+    if (results !== null)
+      return NextResponse.json(
+        { results, ...("taggingUnavailable" in reason && reason.taggingUnavailable && { taggingUnavailable: true }) },
+        { headers },
+      );
     return NextResponse.json(reason, { headers, status: reason.reason === "permission" ? 403 : 502 });
   } catch (error) {
     return handleApiError(error, req);

@@ -33,7 +33,9 @@ export function ReplyRule({ scope, itemId, postId }: { scope: Scope; itemId: str
   const [body, setBody] = useState("");
   const rule = useQuery({
     queryKey: ["ig-reply-rule", scope.workspaceId, scope.accountId, postId],
-    enabled: open,
+    // Keep an armed rule refreshable after its dialog closes. Inactive posts
+    // must not issue a request per comment when the Inbox refreshes.
+    enabled: (query) => open || Boolean(query.state.data?.rule),
     refetchInterval: open ? 5000 : false,
     retry: false,
     queryFn: () => request<{ rule: { keyword: string; body: string } | null }>(scope, { action: "getRule", itemId }),
@@ -47,7 +49,7 @@ export function ReplyRule({ scope, itemId, postId }: { scope: Scope; itemId: str
       await rule.refetch();
     },
   });
-  const active = rule.data?.rule;
+  const active = !rule.isError && rule.data?.rule;
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>

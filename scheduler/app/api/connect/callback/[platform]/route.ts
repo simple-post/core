@@ -222,6 +222,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     }
     if (stateData.instagramViaFacebook) {
       return await handleInstagramFacebookCallback({
+        instagramInventory: stateData.instagramInventory,
         accessToken,
         baseURL,
         userId: scope.userId,

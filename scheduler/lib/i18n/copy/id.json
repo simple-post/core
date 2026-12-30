@@ -48,6 +48,7 @@
   "Tagged photo": "Foto yang ditandai",
   "Term": "Istilah",
   "These use Instagram connected through a Facebook Page. Stories cannot include them.": "Ini memakai Instagram yang terhubung lewat Halaman Facebook. Cerita tidak dapat memuatnya.",
+  "This Instagram account is not eligible for product tagging.": "Akun Instagram ini tidak memenuhi syarat untuk menandai produk.",
   "This video is no longer available.": "Video ini sudah tidak tersedia.",
   "To remove the stored connection and its tokens, disconnect the YouTube channel in SimplePost. To revoke access at Google, use <part1>Google Account permissions</part1>. To request deletion of stored data, see <part2>account and data deletion</part2> or email <part3></part3>.": "Untuk menghapus koneksi yang tersimpan beserta tokennya, putuskan koneksi channel YouTube di SimplePost. Untuk mencabut akses dari Google, buka <part1>izin Akun Google</part1>. Untuk meminta penghapusan data yang tersimpan, lihat <part2>penghapusan akun dan data</part2> atau kirim email ke <part3></part3>.",
   "Trial Reel": "Reel percobaan",
@@ -2599,6 +2600,6 @@
   "Delete this conversation from SimplePost? It will stay on Instagram.": "Hapus percakapan ini dari SimplePost? Percakapan akan tetap ada di Instagram.",
   "Enable auto-reply": "Aktifkan balasan otomatis",
   "Instagram viewer": "Penonton Instagram",
-  "Page inventory preview. Only Instagram search results can be tagged.": "Pratinjau stok Halaman. Hanya hasil pencarian Instagram yang dapat ditandai.",
+  "Inventory preview. Only Instagram search results can be tagged.": "Pratinjau stok. Hanya hasil pencarian Instagram yang dapat ditandai.",
   "Reply publicly once to the next exact match on this post. Expires in 24 hours.": "Balas secara publik sekali saat ada kecocokan persis berikutnya pada postingan ini. Berlaku selama 24 jam."
 }

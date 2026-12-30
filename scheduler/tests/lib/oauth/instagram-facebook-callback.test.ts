@@ -115,3 +115,44 @@ it.each([true, false])("keeps the new grants only with advanced engagement (%s)"
   const { data } = jest.mocked(prisma.pendingOAuthConnection.create).mock.calls[0][0];
   expect((data.data as { scope: string }).scope.includes("instagram_manage_comments")).toBe(engaged);
 });
+
+it.each([true, false])("retains encrypted inventory access only on explicit owner opt-in (%s)", async (optIn) => {
+  jest
+    .mocked(prisma.connectedAccount.findFirst)
+    .mockResolvedValue({ platformAccountId: "123", tokenMetadata: { instagramLogin: "facebook" } } as never);
+  jest.mocked(prisma.pendingOAuthConnection.create).mockResolvedValue({ id: "pending" } as never);
+  const fetcher = jest
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ access_token: "user-token" }))
+    .mockResolvedValueOnce(
+      Response.json({ data: [...permissions, { status: "granted", permission: "catalog_management" }] }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        data: [
+          {
+            id: "789",
+            business: { id: "321" },
+            access_token: "page-token",
+            tasks: ["MANAGE"],
+            instagram_business_account: { id: "123" },
+          },
+        ],
+      }),
+    );
+  await handleInstagramFacebookCallback({
+    ...context,
+    reconnectAccountId: "stored",
+    ...(optIn && { instagramInventory: true as const }),
+  });
+  const data = jest.mocked(prisma.pendingOAuthConnection.create).mock.calls[0][0].data.data as {
+    accounts: { inventory?: unknown; accessToken: string }[];
+    scope: string;
+  };
+  expect(data.accounts[0].accessToken).toBe("encrypted:page-token");
+  expect(data.scope.includes("catalog_management")).toBe(optIn);
+  expect(data.accounts[0].inventory).toEqual(
+    optIn ? { pageId: "789", businessId: "321", encryptedToken: "encrypted:user-token" } : undefined,
+  );
+  expect(new URL(String(fetcher.mock.calls[2][0])).searchParams.get("fields")?.includes("business{id}")).toBe(optIn);
+});

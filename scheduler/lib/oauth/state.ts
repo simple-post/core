@@ -14,6 +14,7 @@ export interface OAuthStatePayload {
   workspaceId?: string;
   reconnectAccountId?: string;
   instagramViaFacebook?: boolean;
+  instagramInventory?: true;
   pilotScopes?: { scope: string; analytics: boolean; inbox: boolean };
 }
 
@@ -31,7 +32,10 @@ export function createOAuthState(
   source?: "assistant_handoff",
   inboxAccountId?: string,
   pilotScopes?: OAuthStatePayload["pilotScopes"],
-  connection?: Pick<OAuthStatePayload, "workspaceId" | "reconnectAccountId" | "instagramViaFacebook">,
+  connection?: Pick<
+    OAuthStatePayload,
+    "workspaceId" | "reconnectAccountId" | "instagramViaFacebook" | "instagramInventory"
+  >,
 ): string {
   const payload: OAuthStatePayload = {
     userId,

@@ -48,6 +48,7 @@
   "Tagged photo": "已標記的照片",
   "Term": "關鍵字",
   "These use Instagram connected through a Facebook Page. Stories cannot include them.": "這些功能使用透過 Facebook 粉絲專頁連結的 Instagram。限時動態無法包含它們。",
+  "This Instagram account is not eligible for product tagging.": "此 Instagram 帳號不符合標註商品的資格。",
   "This video is no longer available.": "此影片已無法存取。",
   "To remove the stored connection and its tokens, disconnect the YouTube channel in SimplePost. To revoke access at Google, use <part1>Google Account permissions</part1>. To request deletion of stored data, see <part2>account and data deletion</part2> or email <part3></part3>.": "若要移除儲存的連結及其權杖，請在 SimplePost 中中斷 YouTube 頻道連結。若要在 Google 撤銷存取權，請使用 <part1>Google 帳戶權限設定</part1>。若要要求刪除已儲存的資料，請參閱<part2>帳戶與資料刪除說明</part2>或寄送電子郵件至 <part3></part3>。",
   "Trial Reel": "試用 Reel",
@@ -2599,6 +2600,6 @@
   "Delete this conversation from SimplePost? It will stay on Instagram.": "從 SimplePost 刪除此對話嗎？Instagram 上仍會保留。",
   "Enable auto-reply": "啟用自動回覆",
   "Instagram viewer": "Instagram 觀眾",
-  "Page inventory preview. Only Instagram search results can be tagged.": "粉絲專頁庫存預覽。只能標註 Instagram 搜尋結果中的商品。",
+  "Inventory preview. Only Instagram search results can be tagged.": "庫存預覽。只能標註 Instagram 搜尋結果中的商品。",
   "Reply publicly once to the next exact match on this post. Expires in 24 hours.": "僅對這篇貼文下一個完全符合的留言公開回覆一次。24 小時後失效。"
 }

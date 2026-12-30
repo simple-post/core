@@ -50,6 +50,7 @@ export function TagSearch({
   const { copy } = useUiCopy();
   const [query, setQuery] = useState("");
   const [catalogs, setCatalogs] = useState<Match[]>();
+  const [taggingUnavailable, setTaggingUnavailable] = useState(false);
   const [catalogId, setCatalogId] = useState("");
   const [stock, setStock] = useState<Match[]>();
   const [matches, setMatches] = useState<Match[]>();
@@ -82,8 +83,10 @@ export function TagSearch({
       const payload = await response.json();
       if (response.ok) {
         if (inventory) setStock(payload.results);
-        else if (listCatalogs) setCatalogs(payload.results);
-        else setMatches(payload.results);
+        else if (listCatalogs) {
+          setTaggingUnavailable(payload.taggingUnavailable === true);
+          setCatalogs(payload.results);
+        } else setMatches(payload.results);
       } else {
         if (kind === "product" && payload.reason === "permission" && payload.canConnect)
           setConnect(
@@ -116,7 +119,7 @@ export function TagSearch({
           </Button>
           {stock && (
             <div role="status" className="w-full max-h-40 overflow-auto text-muted-foreground">
-              <p>{copy("Page inventory preview. Only Instagram search results can be tagged.")}</p>
+              <p>{copy("Inventory preview. Only Instagram search results can be tagged.")}</p>
               {stock.length === 0
                 ? copy("No results")
                 : stock.map((row) => (
@@ -147,7 +150,18 @@ export function TagSearch({
             </select>
           )}
           {catalogs?.length === 0 && (
-            <span role="status">{copy("No catalogs available for this Instagram account.")}</span>
+            <span role="status">
+              {taggingUnavailable
+                ? copy("This Instagram account is not eligible for product tagging.")
+                : copy("No catalogs available for this Instagram account.")}{" "}
+              <AppLink
+                href="https://business.facebook.com/commerce/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline">
+                Commerce Manager
+              </AppLink>
+            </span>
           )}
         </div>
       )}

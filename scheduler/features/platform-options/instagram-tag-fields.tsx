@@ -53,7 +53,7 @@ export function TagSearch({
   const [catalogId, setCatalogId] = useState("");
   const [matches, setMatches] = useState<Match[]>();
   const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<"permission" | "unavailable">();
   const [connect, setConnect] = useState("");
   const placeholder =
     kind === "location"
@@ -64,9 +64,13 @@ export function TagSearch({
   async function search(listCatalogs = false) {
     if (pending || (!listCatalogs && query.trim().length < 2)) return;
     setPending(true);
-    setFailed(false);
+    setFailure(undefined);
     setMatches(undefined);
     setConnect("");
+    if (listCatalogs) {
+      setCatalogs(undefined);
+      setCatalogId("");
+    }
     try {
       const params = listCatalogs
         ? new URLSearchParams({ kind: "catalog" })
@@ -75,12 +79,10 @@ export function TagSearch({
       const response = await fetch(`/api/v1/accounts/${encodeURIComponent(accountId)}/instagram-search?${params}`);
       const payload = await response.json();
       if (response.ok) {
-        if (listCatalogs) {
-          setCatalogs(payload.results);
-          setCatalogId("");
-        } else setMatches(payload.results);
+        if (listCatalogs) setCatalogs(payload.results);
+        else setMatches(payload.results);
       } else {
-        if (kind === "product" && payload.canConnect)
+        if (kind === "product" && payload.reason === "permission" && payload.canConnect)
           setConnect(
             "/api/connect/instagram?" +
               new URLSearchParams({
@@ -90,10 +92,10 @@ export function TagSearch({
                 ...(payload.workspaceId ? { workspace: payload.workspaceId } : {}),
               }),
           );
-        setFailed(true);
+        setFailure(payload.reason === "permission" ? "permission" : "unavailable");
       }
     } catch {
-      setFailed(true);
+      setFailure("unavailable");
     } finally {
       setPending(false);
     }
@@ -114,7 +116,7 @@ export function TagSearch({
               onChange={(event) => {
                 setCatalogId(event.target.value);
                 setMatches(undefined);
-                setFailed(false);
+                setFailure(undefined);
                 setQuery("");
               }}>
               <option value="">{copy("All catalogs")}</option>
@@ -140,7 +142,7 @@ export function TagSearch({
           onChange={(e) => {
             setQuery(e.target.value);
             setMatches(undefined);
-            setFailed(false);
+            setFailure(undefined);
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -159,9 +161,13 @@ export function TagSearch({
           <Search className="size-4" />
         </Button>
       </div>
-      {failed && (
+      {failure && (
         <p role="status" className="text-xs text-muted-foreground">
-          {copy("Search unavailable. Enter the numeric ID.")}{" "}
+          {failure === "permission"
+            ? copy("Permission required")
+            : kind === "product"
+              ? copy("I couldn’t finish that request. Try again.")
+              : copy("Search unavailable. Enter the numeric ID.")}{" "}
           {connect && (
             <AppLink href={connect} target="_blank" rel="noopener noreferrer" className="underline">
               {copy("Connect catalog")}

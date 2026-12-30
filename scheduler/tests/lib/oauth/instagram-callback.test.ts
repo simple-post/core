@@ -113,7 +113,11 @@ it("accepts a reconnect when either exact Meta identity matches the stored accou
     where: { id: "ig-1", userId: "user-1", workspaceId: "workspace-1", platform: "instagram" },
   });
   expect(upsertConnectedAccount).toHaveBeenCalledWith(
-    expect.objectContaining({ reconnectAccountId: "ig-1", platformAccountId: "17900000000000001" }),
+    expect.objectContaining({
+      reconnectAccountId: "ig-1",
+      platformAccountId: "17900000000000001",
+      tokenMetadata: { verifiedInstagramProfileIds: ["17800000000000003"] },
+    }),
   );
 });
 

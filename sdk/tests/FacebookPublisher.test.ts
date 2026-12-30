@@ -78,6 +78,7 @@ describe("FacebookPublisher", () => {
   describe("constructor", () => {
     it("should initialize with valid credentials", () => {
       expect(mockedAxios.create).toHaveBeenCalledWith({
+        parseReviver: expect.any(Function),
         baseURL: "https://graph.facebook.com/v25.0",
         timeout: 30_000,
       });
@@ -113,7 +114,10 @@ describe("FacebookPublisher", () => {
     };
 
     it("publishes Page mentions and positional photo tags to the correct Graph edges", async () => {
-      mockAxiosInstance.post.mockResolvedValue({ data: { id: "123" } });
+      mockAxiosInstance.post.mockResolvedValue({ data: { id: "123", success: true } });
+      mockAxiosInstance.get.mockResolvedValueOnce({
+        data: { is_published: false, message: "News from ACME", message_tags: [{ id: "37" }] },
+      });
       await publisher.postContent(
         {
           text: "News from ACME",
@@ -130,15 +134,80 @@ describe("FacebookPublisher", () => {
           },
         },
       );
-      expect(mockAxiosInstance.post).toHaveBeenLastCalledWith(
+      expect(mockAxiosInstance.post).toHaveBeenCalledWith(
         "/test_page_id/feed",
-        expect.objectContaining({ message: "News from @[37]" }),
+        expect.objectContaining({ message: "News from @[37]", published: false }),
       );
       const form = mockedFormData.mock.results[1].value;
       expect(form.append.mock.calls.filter(([key]: string[]) => key === "tags")).toEqual([
         ["tags", '[{"tag_uid":"18","x":25,"y":90}]'],
       ]);
     });
+    const mentionOptions = {
+      facebook: {
+        ...options.facebook!,
+        facebookMentions: [
+          { pageId: "11", name: "One" },
+          { pageId: "22", name: "Two" },
+        ],
+      },
+    };
+    const contentWithMentions = { text: "Hello One and Two" };
+    const complete = { is_published: false, message: "Hello One and Two", message_tags: [{ id: "11" }, { id: "22" }] };
+
+    it.each([
+      [
+        { is_published: false, message: "Hello One and .", message_tags: [{ id: "11" }] },
+        PostErrorType.PREPARATION_ERROR,
+      ],
+      [{ is_published: false, message: "Hello One and Two" }, PostErrorType.PREPARATION_ERROR],
+      [{ message: "unknown visibility" }, PostErrorType.API_ERROR],
+      [null, PostErrorType.API_ERROR],
+    ] as const)("leaves unverifiable Page mentions unpublished (%j)", async (data, errorType) => {
+      mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: "123_456" } });
+      if (data) mockAxiosInstance.get.mockResolvedValueOnce({ data });
+      else mockAxiosInstance.get.mockRejectedValueOnce(new Error("private provider response"));
+      await expect(publisher.postContent(contentWithMentions, mentionOptions)).rejects.toMatchObject({
+        errorType,
+        details: { postId: "123_456" },
+      });
+      expect(mockAxiosInstance.post).toHaveBeenCalledTimes(1);
+      expect(mockAxiosInstance.post).toHaveBeenCalledWith(
+        "/test_page_id/feed",
+        expect.objectContaining({ published: false, message: "Hello @[11] and @[22]" }),
+      );
+    });
+
+    it.each([true, false])("promotes a verified post only once, confirmed: %s", async (confirmed) => {
+      mockAxiosInstance.get.mockResolvedValueOnce({ data: complete });
+      mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: "123_456" } });
+      if (confirmed) mockAxiosInstance.post.mockResolvedValueOnce({ data: { success: true } });
+      else mockAxiosInstance.post.mockRejectedValueOnce(new Error("network timeout"));
+      const send = publisher.postContent(contentWithMentions, mentionOptions);
+      await (confirmed
+        ? expect(send).resolves.toEqual({ id: "123_456", error: PostErrorType.NO_ERROR })
+        : expect(send).rejects.toMatchObject({
+            errorType: PostErrorType.API_ERROR,
+            details: { postId: "123_456" },
+          }));
+      expect(mockAxiosInstance.post).toHaveBeenCalledTimes(2);
+      expect(mockAxiosInstance.post).toHaveBeenLastCalledWith("/123_456", { is_published: true }, expect.any(Object));
+    });
+
+    it("never promotes or retries a native Facebook schedule", async () => {
+      mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: "123_456" } });
+      mockAxiosInstance.get.mockResolvedValueOnce({ data: { is_published: false, message: "Hello and ." } });
+      const result = await publisher.postContent(contentWithMentions, {
+        facebook: { ...mentionOptions.facebook, publishAt: new Date(Date.now() + 3_600_000).toISOString() },
+      });
+      expect(result).toMatchObject({
+        id: "123_456",
+        error: PostErrorType.NO_ERROR,
+        message: expect.stringContaining("Check"),
+      });
+      expect(mockAxiosInstance.post).toHaveBeenCalledTimes(1);
+    });
+
     it("should post text-only content successfully", async () => {
       const content: Content = {
         text: "Hello, Facebook!",

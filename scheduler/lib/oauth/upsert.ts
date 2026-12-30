@@ -131,7 +131,10 @@ export async function upsertConnectedAccount(data: UpsertAccountData, tx?: Trans
     if (requiresExistingFacebookLogin && !usesInstagramFacebookLogin(currentMetadata))
       throw new OAuthCallbackError("profile_fetch_failed", "Instagram login changed. Please connect again.");
 
-    const verifiedIds = new Set(getVerifiedInstagramProfileIds(currentMetadata));
+    const verifiedIds = new Set([
+      ...getVerifiedInstagramProfileIds(currentMetadata),
+      ...getVerifiedInstagramProfileIds(data.tokenMetadata),
+    ]);
     if (migratedInstagramProfileId) verifiedIds.add(migratedInstagramProfileId);
     verifiedIds.delete(data.platformAccountId);
     if (verifiedIds.size > 0) {

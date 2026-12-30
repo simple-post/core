@@ -85,19 +85,23 @@ const routes: Record<string, Route> = {
   "GET /api/v1/accounts/:id/tiktok/creator-info": ({ app }, { id, workspaceId }) =>
     callTool(app, "read_post_editor_options", { operation: { kind: "tiktok", accountId: id, workspaceId } }),
   "GET /api/v1/accounts/:id/instagram-search": async ({ app }, { id, query }) => {
-    const { results, ...reason } = await callTool<{ results: unknown[] | null }>(app, "read_post_editor_options", {
-      operation:
-        query.get("kind") === "catalog"
-          ? { kind: "instagram-catalogs", accountId: id }
-          : {
-              kind: "instagram-tags",
-              accountId: id,
-              search: query.get("kind"),
-              query: query.get("q"),
-              catalogId: query.get("catalogId") ?? undefined,
-            },
-    });
-    return results ? { results } : Response.json(reason, { status: 502 });
+    const { results, ...reason } = await callTool<{ results: unknown[] | null; reason?: string }>(
+      app,
+      "read_post_editor_options",
+      {
+        operation:
+          query.get("kind") === "catalog"
+            ? { kind: "instagram-catalogs", accountId: id }
+            : {
+                kind: "instagram-tags",
+                accountId: id,
+                search: query.get("kind"),
+                query: query.get("q"),
+                catalogId: query.get("catalogId") ?? undefined,
+              },
+      },
+    );
+    return results ? { results } : Response.json(reason, { status: reason.reason === "permission" ? 403 : 502 });
   },
   "POST /api/v1/accounts/:id/mention-candidates": ({ app }, { id, init }) =>
     callTool(app, "lookup_mention_candidates", { ...json(init), accountId: id }),

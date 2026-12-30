@@ -53,3 +53,16 @@ it("lists catalogs and only searches a selection returned for the connected prof
   expect(fetcher).toHaveBeenCalledTimes(4);
   expect(String(fetcher.mock.calls[3][0])).toContain("/123/catalog_product_search?catalog_id=34&q=spiral");
 });
+
+it("preserves native numeric catalog and product IDs and labels permission failures separately", async () => {
+  const fetcher = jest
+    .spyOn(global, "fetch")
+    .mockResolvedValueOnce(new Response('{"available_catalogs":[{"catalog_id":17900000000000001}]}'))
+    .mockResolvedValueOnce(new Response('{"data":[{"product_id":17900000000000003,"product_name":"Print"}]}'))
+    .mockResolvedValueOnce(Response.json({ error: { code: 200 } }, { status: 400 }));
+  await expect(searchInstagramTags("123", "access", "product", "print")).resolves.toEqual([
+    { id: "17900000000000003", label: "Print" },
+  ]);
+  expect(String(fetcher.mock.calls[1][0])).toContain("catalog_id=17900000000000001");
+  await expect(searchInstagramTags("123", "access", "catalog", "")).rejects.toThrow("needs permission");
+});

@@ -22,7 +22,7 @@ import type { SocialInbox as InboxPage, SocialInboxItem } from "@/lib/social/act
 import { cn } from "@/lib/utils";
 
 import { InboxMonitors } from "./inbox-monitors";
-import { CommentTools, PageComments } from "./meta-engagement";
+import { CommentTools, PageComments, RemoveStory } from "./meta-engagement";
 
 const base = "/api/v1/social";
 
@@ -85,7 +85,10 @@ function InboxRow({
   const [previewOpen, setPreviewOpen] = useState(false);
   const previewTrigger = useRef<HTMLButtonElement>(null);
   const [showSentReply, setShowSentReply] = useState(false);
-  const author = item.author?.name || item.author?.username || copy("Unknown author");
+  const author =
+    item.author?.name ||
+    item.author?.username ||
+    (item.kind === "story_reply" ? copy("Instagram viewer") : copy("Unknown author"));
   const kind =
     item.kind === "story_reply"
       ? copy("Story reply")
@@ -228,7 +231,10 @@ function InboxRow({
             {item.body || copy("This item has no text.")}
           </p>
 
-          {(item.canLike || replyState === "sent" || (item.canReply && !blocked)) && (
+          {((privateReply && canManage && !transport) ||
+            item.canLike ||
+            replyState === "sent" ||
+            (item.canReply && !blocked)) && (
             <div className="mt-1.5 -ms-2 flex flex-wrap items-center gap-1 text-muted-foreground">
               {(isLiked || (canManage && item.canLike)) && (
                 <Button
@@ -256,6 +262,9 @@ function InboxRow({
                   {item.kind === "story_reply" ? copy("Reply privately") : copy("Reply")}
                 </Button>
               )}
+              {privateReply && canManage && !transport && !blocked && !replying && (
+                <RemoveStory scope={scope} itemId={item.id} refresh={refresh} />
+              )}
               {replyState === "sent" && (
                 <Button
                   variant="ghost"
@@ -282,6 +291,7 @@ function InboxRow({
           {manageable && item.platform === "instagram" && (
             <CommentTools
               scope={scope}
+              rulePostId={item.canAutomate ? item.postId : undefined}
               target={{ kind: "instagram", id: item.id, hidden: !!item.hidden }}
               refresh={refresh}
             />
@@ -468,7 +478,7 @@ export function SocialInbox({
       return inboxRequest<InboxPage>(`${base}/inbox?${query}`);
     },
     getNextPageParam: (page) => page.nextCursor,
-    refetchInterval: canWrite ? false : 60_000,
+    refetchInterval: !transport && activityKind === "story_reply" ? 5000 : canWrite ? false : 60_000,
     placeholderData: keepPreviousData,
     retry: false,
   });

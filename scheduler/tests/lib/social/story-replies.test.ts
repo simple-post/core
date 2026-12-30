@@ -7,6 +7,7 @@ import {
   sendStoryReply,
   validateStoryTarget,
   subscribeStories,
+  subscribe,
   parseStoryEvent,
   validSignature,
 } from "@/lib/social/story-replies";
@@ -101,6 +102,14 @@ describe("enabled Story webhooks", () => {
     const request = jest.spyOn(globalThis, "fetch");
     await subscribeStories("123", "fixture", true, "user", "instagram_manage_messages pages_manage_metadata");
     expect(request).not.toHaveBeenCalled();
+  });
+  it("adds comment delivery on explicit opt-in while preserving the private messaging subscription", async () => {
+    const request = jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ data: [{ id: "instagram", subscribed_fields: ["messages"] }] }))
+      .mockResolvedValueOnce(Response.json({ success: true }));
+    await expect(subscribe("123", "fixture", false, "comments")).resolves.toBe(true);
+    expect(String(request.mock.calls[1][1]?.body)).toBe("subscribed_fields=messages%2Ccomments");
   });
   it("installs the Page app with feed only after metadata access, without requesting Messenger", async () => {
     const request = jest

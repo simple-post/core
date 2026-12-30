@@ -27,3 +27,16 @@ it.each([true, false])("shows the shopping reconnect only for an authorized mana
   else expect(link).toBeNull();
   expect(screen.queryByText(/Enter the numeric ID/)).toBeNull();
 });
+
+it("shows inventory without presenting unverified products as tag choices", async () => {
+  global.fetch = jest.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ results: [{ id: "15", label: "Studio · Poster · out of stock" }] }),
+  });
+  const choose = jest.fn();
+  render(createElement(TagSearch, { accountId: "account", kind: "product", choose }));
+  fireEvent.click(screen.getByText("Check inventory"));
+  fireEvent.click(await screen.findByText(/Studio · Poster/));
+  expect(choose).not.toHaveBeenCalled();
+  expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining("kind=inventory"));
+});

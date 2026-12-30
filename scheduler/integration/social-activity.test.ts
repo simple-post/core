@@ -12,6 +12,7 @@ import { prisma } from "@/lib/prisma";
 import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 import {
   getSocialInbox,
+  matchInstagramComment,
   receiveInstagramMention,
   refreshSocialInbox,
   runBackgroundInboxRefresh,
@@ -1127,4 +1128,71 @@ it("does not fetch LinkedIn mentions for external or non-owner refreshes", async
     if (original === undefined) delete process.env.SOCIAL_MENTION_PLATFORMS;
     else process.env.SOCIAL_MENTION_PLATFORMS = original;
   }
+});
+
+describe("Instagram one-time public reply", () => {
+  const event = () => matchInstagramComment("101", "500", "605", "palette");
+  const row = {
+    nativeId: "605",
+    nativePostId: "500",
+    body: "palette",
+    author: { id: "201", username: "visitor" },
+    canReply: true,
+  };
+  beforeEach(async () => {
+    await prisma.connectedAccount.update({
+      where: { id: accountId },
+      data: { platform: "instagram", scope: "instagram_business_basic instagram_business_manage_comments" },
+    });
+    await prisma.instagramReplyRule.create({
+      data: {
+        postId,
+        accountId,
+        mediaId: "500",
+        keyword: "palette",
+        body: "Here are the colors!",
+        createdAt: new Date(Date.now() - 10_000),
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    });
+    jest
+      .mocked(listSocialPostComments)
+      .mockResolvedValue({ ok: true, data: { data: [{ ...row, createdAt: new Date().toISOString() }] } });
+  });
+  it("matches the exact owner and keyword, confirms via Graph and reserves once across concurrent events", async () => {
+    await matchInstagramComment("100", "500", "605", "palette");
+    await matchInstagramComment("101", "500", "605", "palettes");
+    expect(listSocialPostComments).not.toHaveBeenCalled();
+    await Promise.all([event(), event()]);
+    await event();
+    expect(replyToSocialComment).toHaveBeenCalledTimes(1);
+    expect(replyToSocialComment).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "Here are the colors!", target: expect.objectContaining({ nativeId: "605" }) }),
+    );
+    expect(await prisma.instagramReplyRule.count({ where: { accountId } })).toBe(0);
+    expect(await prisma.socialActivityReply.findFirst({ where: { accountId } })).toMatchObject({ status: "sent" });
+  });
+  it("ignores old, self-authored, changed and nested comments, inactive rules and switched logins", async () => {
+    for (const change of [
+      { createdAt: new Date(0).toISOString() },
+      { author: { id: "101" } },
+      { body: "changed" },
+      { parentNativeId: "88" },
+    ]) {
+      jest.mocked(listSocialPostComments).mockResolvedValueOnce({
+        ok: true,
+        data: { data: [{ ...row, createdAt: new Date().toISOString(), ...change }] },
+      });
+      await event();
+    }
+    await prisma.connectedAccount.update({
+      where: { id: accountId },
+      data: { tokenMetadata: { instagramLogin: "facebook" } },
+    });
+    await event();
+    await prisma.instagramReplyRule.updateMany({ where: { accountId }, data: { expiresAt: new Date(0) } });
+    await event();
+    expect(listSocialPostComments).toHaveBeenCalledTimes(4);
+    expect(replyToSocialComment).not.toHaveBeenCalled();
+  });
 });

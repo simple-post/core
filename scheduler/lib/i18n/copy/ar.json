@@ -2937,5 +2937,13 @@
   "Show catalogs": "عرض الكتالوجات",
   "All catalogs": "كل الكتالوجات",
   "No catalogs available for this Instagram account.": "لا توجد كتالوجات متاحة لحساب Instagram هذا.",
-  "Public Instagram profile": "ملف Instagram عام"
+  "Public Instagram profile": "ملف Instagram عام",
+  "Auto-reply": "رد تلقائي",
+  "Check inventory": "التحقق من المخزون",
+  "Connect inventory": "ربط المخزون",
+  "Delete this conversation from SimplePost? It will stay on Instagram.": "هل تريد حذف المحادثة من SimplePost؟ ستبقى على Instagram.",
+  "Enable auto-reply": "تفعيل الرد التلقائي",
+  "Instagram viewer": "مشاهد على Instagram",
+  "Page inventory preview. Only Instagram search results can be tagged.": "معاينة مخزون الصفحة. لا يمكن وضع علامات إلا على نتائج بحث Instagram.",
+  "Reply publicly once to the next exact match on this post. Expires in 24 hours.": "رد علني واحد على أول تطابق تام في هذا المنشور. تنتهي الصلاحية بعد 24 ساعة."
 }

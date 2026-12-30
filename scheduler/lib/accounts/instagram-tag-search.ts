@@ -14,7 +14,7 @@ import { workspaceConnections } from "@/lib/workspaces/connections";
 export async function searchAccountInstagramTags(
   userId: string,
   accountId: string,
-  kind: InstagramSearchKind | "catalog",
+  kind: InstagramSearchKind | "catalog" | "inventory",
   query: string,
   catalogId?: string,
 ) {
@@ -23,7 +23,7 @@ export async function searchAccountInstagramTags(
   if (!account) throw new NotFoundError("Account not found");
   const workspace = await workspaceConnections(userId, account.workspaceId);
   if (!workspace.canEdit || account.userId !== workspace.userId) throw new ForbiddenError();
-  const shopping = kind === "product" || kind === "catalog";
+  const shopping = kind === "product" || kind === "catalog" || kind === "inventory";
   if (shopping && userId !== account.userId) await requireInstagramAdvanced(account.userId);
   const { accessToken, tokenMetadata } = decryptConnectedAccountSecrets(account);
   if (!usesInstagramFacebookLogin(tokenMetadata)) throw new BadRequestError();
@@ -33,9 +33,16 @@ export async function searchAccountInstagramTags(
     canConnect: workspace.canConnect,
     workspaceId: account.workspaceId,
   } as const;
+  if (kind === "inventory" && !workspace.canManage) throw new ForbiddenError();
   // A standard Facebook Login deliberately omits the optional shopping permission.
   // Offer the scoped reconnect before making a Graph request that cannot succeed.
-  if (shopping && !account.scope?.split(/[,\s]+/u).includes("instagram_shopping_tag_products")) return permission;
+  if (
+    shopping &&
+    !account.scope
+      ?.split(/[,\s]+/u)
+      .includes(kind === "inventory" ? "catalog_management" : "instagram_shopping_tag_products")
+  )
+    return permission;
   try {
     return { results: await searchInstagramTags(account.platformAccountId, accessToken, kind, query, catalogId) };
   } catch (error) {

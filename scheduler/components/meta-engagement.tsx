@@ -5,7 +5,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
-import { Dialog, DialogContent, DialogTrigger, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTrigger, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { workspaceHref } from "@/components/workspaces/workspace-href";
@@ -26,12 +26,135 @@ async function request<T>({ accountId, workspaceId }: Scope, data: Record<string
   return result;
 }
 
+export function ReplyRule({ scope, itemId, postId }: { scope: Scope; itemId: string; postId: string }) {
+  const { copy } = useUiCopy();
+  const [open, setOpen] = useState(false);
+  const [keyword, setKeyword] = useState("");
+  const [body, setBody] = useState("");
+  const rule = useQuery({
+    queryKey: ["ig-reply-rule", scope.workspaceId, scope.accountId, postId],
+    enabled: open,
+    refetchInterval: open ? 5000 : false,
+    retry: false,
+    queryFn: () => request<{ rule: { keyword: string; body: string } | null }>(scope, { action: "getRule", itemId }),
+  });
+  const change = useMutation({
+    mutationFn: (action: "setRule" | "clearRule") => request(scope, { action, itemId, keyword, body }),
+    retry: false,
+    onSuccess: async () => {
+      setKeyword("");
+      setBody("");
+      await rule.refetch();
+    },
+  });
+  const active = rule.data?.rule;
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="sm" type="button">
+          {copy("Auto-reply")}
+          {active && <span className="text-primary">{copy("Active")}</span>}
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogTitle>{copy("Auto-reply")}</DialogTitle>
+        <DialogDescription>
+          {copy("Reply publicly once to the next exact match on this post. Expires in 24 hours.")}
+        </DialogDescription>
+        {rule.error ? (
+          <p role="alert">{rule.error.message}</p>
+        ) : active ? (
+          <>
+            <strong className="break-all">{active.keyword}</strong>
+            <p dir="auto" className="break-words">
+              {active.body}
+            </p>
+            <Button disabled={change.isPending} onClick={() => change.mutate("clearRule")}>
+              {copy("Remove")}
+            </Button>
+          </>
+        ) : (
+          rule.data && (
+            <>
+              <label className="space-y-1 text-sm">
+                {copy("Keyword or phrase")}
+                <Input
+                  aria-label={copy("Keyword or phrase")}
+                  placeholder={copy("Keyword or phrase")}
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                  maxLength={80}
+                />
+              </label>
+              <label className="space-y-1 text-sm">
+                {copy("Reply")}
+                <Textarea
+                  aria-label={copy("Reply")}
+                  placeholder={copy("Reply")}
+                  value={body}
+                  onChange={(e) => setBody(e.target.value)}
+                  maxLength={500}
+                />
+              </label>
+              <Button
+                disabled={keyword.trim().length < 2 || !body.trim() || change.isPending}
+                onClick={() => change.mutate("setRule")}>
+                {copy("Enable auto-reply")}
+              </Button>
+            </>
+          )
+        )}
+        {change.error && <p role="alert">{change.error.message}</p>}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function RemoveStory({
+  scope,
+  itemId,
+  refresh,
+}: {
+  scope: Scope;
+  itemId: string;
+  refresh: () => Promise<unknown>;
+}) {
+  const { copy } = useUiCopy();
+  const confirm = useConfirm();
+  const erase = useMutation({
+    mutationFn: () => request(scope, { action: "eraseStory", itemId }),
+    retry: false,
+    onSuccess: async () => {
+      await refresh();
+    },
+  });
+  return (
+    <>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        disabled={erase.isPending}
+        onClick={() =>
+          confirm(copy("Delete this conversation from SimplePost? It will stay on Instagram."), () => erase.mutate(), {
+            action: copy("Delete"),
+          })
+        }>
+        {copy("Delete")}
+      </Button>
+      {erase.error && <span role="alert">{erase.error.message}</span>}
+    </>
+  );
+}
+
 export function CommentTools({
+  rulePostId,
   scope,
   target,
   refresh,
 }: {
   scope: Scope;
+  rulePostId?: string;
   target: { kind: "instagram"; id: string; hidden: boolean } | { kind: "comment" | "reply"; id: string; body: string };
   refresh: () => Promise<unknown>;
 }) {
@@ -92,6 +215,7 @@ export function CommentTools({
           </Button>
         </div>
       )}
+      {target.kind === "instagram" && rulePostId && <ReplyRule scope={scope} itemId={target.id} postId={rulePostId} />}
       {draft === undefined && (
         <Button
           type="button"

@@ -2661,5 +2661,13 @@
   "Show catalogs": "Kataloge anzeigen",
   "All catalogs": "Alle Kataloge",
   "No catalogs available for this Instagram account.": "Für dieses Instagram-Konto sind keine Kataloge verfügbar.",
-  "Public Instagram profile": "Öffentliches Instagram-Profil"
+  "Public Instagram profile": "Öffentliches Instagram-Profil",
+  "Auto-reply": "Automatische Antwort",
+  "Check inventory": "Bestand prüfen",
+  "Connect inventory": "Bestand verbinden",
+  "Delete this conversation from SimplePost? It will stay on Instagram.": "Diese Unterhaltung aus SimplePost löschen? Sie bleibt auf Instagram erhalten.",
+  "Enable auto-reply": "Automatische Antwort aktivieren",
+  "Instagram viewer": "Instagram-Zuschauer",
+  "Page inventory preview. Only Instagram search results can be tagged.": "Bestandsvorschau der Seite. Nur Ergebnisse der Instagram-Suche lassen sich markieren.",
+  "Reply publicly once to the next exact match on this post. Expires in 24 hours.": "Beim nächsten exakten Treffer unter diesem Beitrag einmal öffentlich antworten. Läuft nach 24 Stunden ab."
 }

@@ -10,10 +10,10 @@ jest.mock("@/lib/prisma", () => ({ prisma: { connectedAccount: { findFirst: jest
 jest.mock("@/lib/workspaces/connections", () => ({ workspaceConnections: jest.fn() }));
 jest.mock("@/lib/security/connected-account-secrets", () => ({ decryptConnectedAccountSecrets: (a: unknown) => a }));
 
-function request(scope: string, canConnect = true) {
+function request(scope: string, canConnect = true, kind = "catalog", canManage = false) {
   jest
     .mocked(workspaceConnections)
-    .mockResolvedValue({ canConnect, canEdit: true, canManage: false, workspaceId: "team", userId: "owner" });
+    .mockResolvedValue({ canConnect, canEdit: true, canManage, workspaceId: "team", userId: "owner" });
   jest.mocked(prisma.connectedAccount.findFirst).mockResolvedValue({
     platformAccountId: "123",
     userId: "owner",
@@ -22,7 +22,7 @@ function request(scope: string, canConnect = true) {
     tokenMetadata: { instagramLogin: "facebook" },
     accessToken: "sensitive",
   } as never);
-  return GET(new NextRequest("https://example.test/api/v1/accounts/ig/instagram-search?kind=catalog"), {
+  return GET(new NextRequest("https://example.test/api/v1/accounts/ig/instagram-search?kind=" + kind), {
     params: Promise.resolve({ id: "ig" }),
   });
 }
@@ -48,4 +48,17 @@ it("distinguishes a refused grant, an outage and an empty catalog", async () => 
   expect(await outage.json()).toEqual({ reason: "unavailable", canConnect: false });
   const empty = await request(scope);
   expect(await empty.json()).toEqual({ results: [] });
+});
+
+it("keeps inventory owner-only and requires a distinct grant before reading Page stock", async () => {
+  const fetcher = jest.spyOn(global, "fetch").mockResolvedValueOnce(Response.json({ data: [] }));
+  const denied = await request("catalog_management", true, "inventory");
+  expect(denied.status).toBe(403);
+  const missing = await request("instagram_shopping_tag_products", true, "inventory", true);
+  expect(missing.status).toBe(403);
+  expect(await missing.json()).toMatchObject({ reason: "permission" });
+  expect(fetcher).not.toHaveBeenCalled();
+  const allowed = await request("catalog_management", true, "inventory", true);
+  expect(await allowed.json()).toEqual({ results: [] });
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });

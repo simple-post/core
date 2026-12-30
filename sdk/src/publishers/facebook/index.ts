@@ -142,15 +142,36 @@ export class FacebookPublisher extends Publisher {
     const headers = { Authorization: `Bearer ${this.pageAccessToken}` };
     const accepted = { id: postId, error: PostErrorType.NO_ERROR };
     const warning = "Facebook accepted the post. Check the original Page mentions on Facebook.";
-    let receipt: { is_published?: boolean; message?: string; message_tags?: { id?: string }[] };
+    type Tag = { id?: string; type?: string };
+    type Receipt = { is_published?: boolean; message?: string; message_tags?: Tag[] | Record<string, Tag[]> };
+    const hasTags = (receipt: Receipt) => {
+      const tags = receipt?.message_tags;
+      const rows = Array.isArray(tags)
+        ? tags
+        : Object.entries(tags ?? {}).flatMap(([offset, values]) =>
+            /^\d+$/u.test(offset) && Array.isArray(values) ? values : [],
+          );
+      const ids = new Set(rows.filter((tag) => !tag?.type || tag.type === "page").map((tag) => tag?.id));
+      return !!receipt?.message && pageIds.every((id) => ids.has(id));
+    };
+    let receipt: Receipt;
     try {
-      const result = await this.client.get(`/${postId}`, {
-        headers,
-        params: { fields: "is_published,message,message_tags" },
-        timeout: 5000,
-        maxRedirects: 0,
-      });
-      receipt = result.data;
+      const read = async () => {
+        const response = await this.client.get<Receipt>(`/${postId}`, {
+          headers,
+          params: { fields: "is_published,message,message_tags" },
+          timeout: 5000,
+          maxRedirects: 0,
+        });
+        return response.data;
+      };
+      receipt = await read();
+      // Tag indexing can lag behind creation. Retry only the read on the exact
+      // unpublished object. Never attempt promotion without a complete receipt.
+      if (!scheduled && receipt?.is_published === false && !hasTags(receipt)) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        receipt = await read().catch(() => receipt);
+      }
     } catch {
       // A native schedule is already committed and must never be resubmitted.
       if (scheduled) return { ...accepted, message: warning };
@@ -160,8 +181,7 @@ export class FacebookPublisher extends Publisher {
         { postId },
       );
     }
-    const ids = new Set(Array.isArray(receipt?.message_tags) ? receipt.message_tags.map((tag) => tag?.id) : []);
-    const verified = !!receipt?.message && pageIds.every((id) => ids.has(id));
+    const verified = hasTags(receipt);
     if (scheduled || receipt?.is_published === true) return verified ? accepted : { ...accepted, message: warning };
     if (receipt?.is_published !== false)
       throw new PostError(

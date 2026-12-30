@@ -2592,5 +2592,13 @@
   "Show catalogs": "顯示目錄",
   "All catalogs": "所有目錄",
   "No catalogs available for this Instagram account.": "此 Instagram 帳號沒有可用的目錄。",
-  "Public Instagram profile": "Instagram 公開個人檔案"
+  "Public Instagram profile": "Instagram 公開個人檔案",
+  "Auto-reply": "自動回覆",
+  "Check inventory": "查看庫存",
+  "Connect inventory": "連結庫存",
+  "Delete this conversation from SimplePost? It will stay on Instagram.": "從 SimplePost 刪除此對話嗎？Instagram 上仍會保留。",
+  "Enable auto-reply": "啟用自動回覆",
+  "Instagram viewer": "Instagram 觀眾",
+  "Page inventory preview. Only Instagram search results can be tagged.": "粉絲專頁庫存預覽。只能標註 Instagram 搜尋結果中的商品。",
+  "Reply publicly once to the next exact match on this post. Expires in 24 hours.": "僅對這篇貼文下一個完全符合的留言公開回覆一次。24 小時後失效。"
 }

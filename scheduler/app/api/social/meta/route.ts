@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
+import { appSettings } from "@/lib/config/runtime";
 import { hasEngagement } from "@/lib/engagement";
 import { hasPlatformFeature } from "@/lib/feature-platforms";
 import { requireBrowserSession } from "@/lib/middleware/auth";
@@ -11,14 +12,24 @@ import { prisma } from "@/lib/prisma";
 import { refreshedAccount, safeNativeUrl } from "@/lib/social/activity";
 import { changeComment, instagramProfile, UnconfirmedCommentError } from "@/lib/social/meta-graph";
 import { hasInboxScopes } from "@/lib/social/permissions";
+import { eraseStory, subscribe } from "@/lib/social/story-replies";
 import { BadRequestError, ConflictError, ForbiddenError, handleApiError, NotFoundError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 
 const key = z.string().min(1).max(128);
 const text = z.string().trim().min(1).max(5000);
 const command = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("getRule"), itemId: key }),
+  z.object({ action: z.literal("clearRule"), itemId: key }),
+  z.object({
+    action: z.literal("setRule"),
+    itemId: key,
+    keyword: z.string().trim().min(2).max(80),
+    body: z.string().trim().min(1).max(500),
+  }),
   z.object({ action: z.literal("profile"), username: z.string().regex(/^[a-zA-Z0-9._]{1,30}$/u) }),
   z.object({ action: z.literal("posts") }),
+  z.object({ action: z.literal("eraseStory"), itemId: key }),
   z.object({ action: z.literal("create"), postId: key, body: text, key: z.string().uuid() }),
   z.object({ action: z.enum(["hide", "restore", "remove"]), itemId: key }),
   z.object({ action: z.enum(["edit", "delete"]), kind: z.enum(["comment", "reply"]), id: key, body: text.optional() }),
@@ -65,6 +76,11 @@ export async function POST(req: NextRequest) {
     }
     if (!stored || !(await hasPlatformFeature(userId, "SOCIAL_INBOX", platform))) throw new NotFoundError();
     await assertActiveSubscription(userId, { action: "social_inbox" });
+    if (input.action === "eraseStory") {
+      if (!(await hasEngagement("instagram", userId, user.id))) throw new NotFoundError();
+      await prisma.$transaction((tx) => eraseStory(tx, userId, accountId, input.itemId));
+      return NextResponse.json({ ok: true }, noStore);
+    }
     if (
       !hasInboxScopes(
         stored.scope,
@@ -72,6 +88,58 @@ export async function POST(req: NextRequest) {
       )
     )
       throw new BadRequestError("Reconnect to grant comment access.");
+    if (input.action === "getRule" || input.action === "setRule" || input.action === "clearRule") {
+      const source = await prisma.socialActivityItem.findFirst({
+        where: {
+          id: input.itemId,
+          userId,
+          accountId,
+          platform: "instagram",
+          kind: "comment",
+          post: { userId, accounts: { some: owner } },
+        },
+        select: { postId: true, nativePostId: true, post: { select: { accountResults: true } } },
+      });
+      if (!source?.postId || destination(source.post?.accountResults, accountId)?.postId !== source.nativePostId)
+        throw new NotFoundError();
+      const scope = { postId: source.postId, accountId };
+      if (input.action === "clearRule") {
+        await prisma.instagramReplyRule.deleteMany({ where: scope });
+        return NextResponse.json({ ok: true }, noStore);
+      }
+      if (
+        !appSettings.INSTAGRAM_WEBHOOK_VERIFY_TOKEN ||
+        !stored.scope?.split(/[,\s]+/u).includes("instagram_business_manage_comments") ||
+        !(await hasEngagement("instagram", userId, user.id))
+      )
+        throw new NotFoundError();
+      if (input.action === "getRule") {
+        const rule = await prisma.instagramReplyRule.findFirst({
+          where: { ...scope, expiresAt: { gt: new Date() } },
+          select: { keyword: true, body: true },
+        });
+        return NextResponse.json({ rule }, noStore);
+      }
+      const account = await refreshedAccount(userId, accountId, workspaceId);
+      if (
+        usesInstagramFacebookLogin(account.tokenMetadata) ||
+        account.platform !== "instagram" ||
+        !(await subscribe(account.platformAccountId, account.accessToken, false, "comments"))
+      )
+        throw new BadRequestError("Check comment permissions and reconnect the account.");
+      const data = {
+        ...scope,
+        keyword: input.keyword,
+        body: input.body,
+        mediaId: source.nativePostId,
+        createdAt: new Date(),
+        expiresAt: new Date(Date.now() + 86_400_000),
+      };
+      await prisma.instagramReplyRule.deleteMany({ where: { ...scope, expiresAt: { lte: new Date() } } });
+      const saved = await prisma.instagramReplyRule.createMany({ data: [data], skipDuplicates: true });
+      if (!saved.count) throw new ConflictError("Check the original post before trying again.");
+      return NextResponse.json({ ok: true }, noStore);
+    }
     const where = {
       userId,
       accounts: { some: owner },

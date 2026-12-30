@@ -51,6 +51,7 @@ export function TagSearch({
   const [query, setQuery] = useState("");
   const [catalogs, setCatalogs] = useState<Match[]>();
   const [catalogId, setCatalogId] = useState("");
+  const [stock, setStock] = useState<Match[]>();
   const [matches, setMatches] = useState<Match[]>();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<"permission" | "unavailable">();
@@ -61,10 +62,11 @@ export function TagSearch({
       : kind === "partner"
         ? copy("Instagram username")
         : copy("Search products");
-  async function search(listCatalogs = false) {
+  async function search(listCatalogs = false, inventory = false) {
     if (pending || (!listCatalogs && query.trim().length < 2)) return;
     setPending(true);
     setFailure(undefined);
+    setStock(undefined);
     setMatches(undefined);
     setConnect("");
     if (listCatalogs) {
@@ -73,13 +75,14 @@ export function TagSearch({
     }
     try {
       const params = listCatalogs
-        ? new URLSearchParams({ kind: "catalog" })
+        ? new URLSearchParams({ kind: inventory ? "inventory" : "catalog" })
         : new URLSearchParams({ kind, q: query.trim() });
       if (!listCatalogs && catalogId) params.set("catalogId", catalogId);
       const response = await fetch(`/api/v1/accounts/${encodeURIComponent(accountId)}/instagram-search?${params}`);
       const payload = await response.json();
       if (response.ok) {
-        if (listCatalogs) setCatalogs(payload.results);
+        if (inventory) setStock(payload.results);
+        else if (listCatalogs) setCatalogs(payload.results);
         else setMatches(payload.results);
       } else {
         if (kind === "product" && payload.reason === "permission" && payload.canConnect)
@@ -88,6 +91,7 @@ export function TagSearch({
               new URLSearchParams({
                 method: "facebook",
                 shopping: "1",
+                ...(inventory && { inventory: "1" }),
                 reconnectAccountId: accountId,
                 ...(payload.workspaceId ? { workspace: payload.workspaceId } : {}),
               }),
@@ -107,6 +111,21 @@ export function TagSearch({
           <Button type="button" disabled={pending} size="sm" variant="outline" onClick={() => void search(true)}>
             {copy("Show catalogs")}
           </Button>
+          <Button type="button" disabled={pending} size="sm" variant="ghost" onClick={() => void search(true, true)}>
+            {copy("Check inventory")}
+          </Button>
+          {stock && (
+            <div role="status" className="w-full max-h-40 overflow-auto text-muted-foreground">
+              <p>{copy("Page inventory preview. Only Instagram search results can be tagged.")}</p>
+              {stock.length === 0
+                ? copy("No results")
+                : stock.map((row) => (
+                    <p key={row.id} className="mt-1 break-words">
+                      {row.label}
+                    </p>
+                  ))}
+            </div>
+          )}
           {!!catalogs?.length && (
             <select
               className="min-w-0 max-w-full flex-1 truncate rounded-md border bg-background p-2"
@@ -170,7 +189,7 @@ export function TagSearch({
               : copy("Search unavailable. Enter the numeric ID.")}{" "}
           {connect && (
             <AppLink href={connect} target="_blank" rel="noopener noreferrer" className="underline">
-              {copy("Connect catalog")}
+              {connect.includes("inventory=1") ? copy("Connect inventory") : copy("Connect catalog")}
             </AppLink>
           )}
         </p>

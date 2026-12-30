@@ -7,6 +7,7 @@ import { hasEngagement } from "@/lib/engagement";
 import { hasPlatformFeature } from "@/lib/feature-platforms";
 import { authLogger } from "@/lib/logger";
 import { getPlatformOAuthConfig } from "@/lib/oauth/config";
+import { readMetaError } from "@/lib/oauth/meta-error";
 import { prisma } from "@/lib/prisma";
 import { decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
 import { storiesEnabled } from "@/lib/social/permissions";
@@ -105,13 +106,14 @@ export async function receiveStories(payload: unknown, { direct, page }: ReturnT
           AND (story.placement->>'postId' = ${event.story} OR story.placement->>'postUrl' ~ ${storyUrl})
       `;
     if (receipts.length === 0) {
-      authLogger.info("Instagram Story reply did not match a published Story.");
+      authLogger.info({ direct, page }, "Instagram Story reply did not match a published Story.");
       continue;
     }
     const accounts = await prisma.connectedAccount.findMany({
       where: { platform: "instagram", id: { in: receipts.map((r) => r.accountId) } },
       select: { id: true, scope: true, userId: true, tokenMetadata: true, platformAccountId: true },
     });
+    let stored = 0;
     for (const account of accounts) {
       const metadata = decryptTokenMetadata(account.tokenMetadata);
       if (
@@ -131,7 +133,7 @@ export async function receiveStories(payload: unknown, { direct, page }: ReturnT
       const matches = receipts.filter((r) => r.accountId === account.id && r.userId === account.userId);
       if (matches.length !== 1) continue;
       const nativeId = "story:" + event.mid;
-      await prisma.socialActivityItem.createMany({
+      const result = await prisma.socialActivityItem.createMany({
         skipDuplicates: true,
         data: {
           userId: account.userId,
@@ -148,7 +150,9 @@ export async function receiveStories(payload: unknown, { direct, page }: ReturnT
           canReply: true,
         },
       });
+      stored += result.count;
     }
+    authLogger.info({ direct, page, stored }, "Processed Instagram Story reply.");
   }
 }
 export function storyOpen(eventAt: Date) {
@@ -192,10 +196,11 @@ async function subscribe(profile: string, token: string, viaPage: boolean) {
   // Some subscribed_apps edges reject subscribed_fields as a projection but
   // include it in their default response. Never replace unknown fields.
   if (current.status === 400) {
-    const body = await current.json().catch(() => null);
-    if (body?.error?.code === 100) current = await read(url);
+    const error = await readMetaError(current);
+    if (error?.code !== 100) return logSubscriptionFailure(current.status, viaPage, "read", error);
+    current = await read(url);
   }
-  if (!current.ok) throw new BadRequestError("Could not check Instagram webhook subscriptions.");
+  if (!current.ok) return logSubscriptionFailure(current.status, viaPage, "read", await readMetaError(current));
   const apps = z
     .object({ data: z.array(z.object({ id: z.string(), subscribed_fields: z.array(z.string()).optional() })) })
     .parse(await current.json());
@@ -206,8 +211,11 @@ async function subscribe(profile: string, token: string, viaPage: boolean) {
   if (existing.some((a) => !a.subscribed_fields))
     throw new BadRequestError("Could not verify existing webhook fields.");
   const fields = new Set(existing.flatMap((a) => a.subscribed_fields ?? []));
-  if (fields.has("messages")) return;
-  fields.add("messages");
+  // Facebook Login needs the app installed on the linked Page via any Page field.
+  // Instagram messages are configured in the app dashboard. The Page field
+  // "messages" belongs to Messenger and requires a separate permission.
+  if (viaPage ? fields.size > 0 : fields.has("messages")) return;
+  fields.add(viaPage ? "feed" : "messages");
   const response = await fetch(url, {
     method: "POST",
     redirect: "error",
@@ -215,9 +223,20 @@ async function subscribe(profile: string, token: string, viaPage: boolean) {
     body: new URLSearchParams({ subscribed_fields: [...fields].join(",") }),
     signal: AbortSignal.timeout(8000),
   });
-  if (!response.ok) throw new BadRequestError("Could not subscribe to Instagram Story replies.");
+  if (!response.ok) return logSubscriptionFailure(response.status, viaPage, "subscribe", await readMetaError(response));
   const result = await response.json();
   if (!result.success) throw new BadRequestError("Could not subscribe to Instagram Story replies.");
+}
+function logSubscriptionFailure(
+  status: number,
+  viaPage: boolean,
+  phase: "read" | "subscribe",
+  error?: { code?: number; subcode?: number },
+) {
+  authLogger.warn(
+    { viaPage, phase, status, code: error?.code, subcode: error?.subcode },
+    "Instagram Story subscription failed. Reconnect to retry.",
+  );
 }
 export function validateStoryTarget(
   account: { platformAccountId: string; tokenMetadata?: unknown; accessToken: string; scope?: string | null },

@@ -10,6 +10,7 @@ import { S3MediaUploader } from "../../utils/s3";
 import { isTransientError, withTransientRetry } from "../../utils/transient-retry";
 import { validateContentForPlatform } from "../../validation";
 import { Publisher } from "../base";
+import { graphIdReviver } from "../meta-id";
 import { isMetaPublishRejection } from "../meta-publish-rejection";
 
 import type { AccountAnalytics, AnalyticsTarget, PostAnalytics } from "../../analytics";
@@ -121,6 +122,7 @@ export class InstagramPublisher extends Publisher {
         ? `https://graph.facebook.com/${FACEBOOK_GRAPH_API_VERSION}`
         : `https://graph.instagram.com/${INSTAGRAM_API_VERSION}`;
     this.client = axios.create({
+      parseReviver: graphIdReviver,
       baseURL,
       timeout: 30_000, // 30 seconds timeout
       maxContentLength: Infinity,
@@ -201,7 +203,12 @@ export class InstagramPublisher extends Publisher {
     const doRequest = () => {
       const requestUrl = this.withAccessToken(url);
       if (deadline === undefined) {
-        return method === "get" ? this.client.get<T>(requestUrl) : this.client.post<T>(requestUrl, data);
+        if (method === "get") return this.client.get<T>(requestUrl);
+        if (data instanceof URLSearchParams)
+          return this.client.post<T>(requestUrl, data.toString(), {
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          });
+        return this.client.post<T>(requestUrl, data);
       }
       if (Date.now() >= deadline) {
         throw new PostError(PostErrorType.PREPARATION_ERROR, "Instagram media processing timed out.");
@@ -391,9 +398,14 @@ export class InstagramPublisher extends Publisher {
   private async publishContainer(containerId: string): Promise<{ data: { id: string } }> {
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await this.apiRequest<{ id: string }>("post", `/${this.businessAccountId}/media_publish`, {
-          creation_id: containerId,
-        });
+        // Submit the exact opaque ID as a form field to Instagram Login.
+        // Keep the existing Facebook Page Graph payload unchanged.
+        const params = { creation_id: containerId };
+        return await this.apiRequest<{ id: string }>(
+          "post",
+          `/${this.businessAccountId}/media_publish`,
+          this.graphApi === "instagram" ? new URLSearchParams(params) : params,
+        );
       } catch (error) {
         const err = error as InstagramPublishErrorLike;
         const providerError = err.response?.data?.error;
@@ -612,12 +624,13 @@ export class InstagramPublisher extends Publisher {
         : await this.createMediaContainer(normalizedContent, _options?.instagram);
 
       // Wait for the container to be ready
+      if (!containerId) throw new PostError(PostErrorType.PREPARATION_ERROR, "Instagram returned no container ID.");
       await this.waitForMediaReady(containerId);
 
       // Publish the container
       publishSubmitted = true;
       const response = await this.publishContainer(containerId);
-      if (story && !response.data.id) throw new Error("Instagram did not return a published Story ID.");
+      if (!response.data.id) throw new Error("Instagram did not return a published media ID.");
 
       const result: PostResult = { id: response.data.id, error: PostErrorType.NO_ERROR };
 
@@ -654,7 +667,26 @@ export class InstagramPublisher extends Publisher {
         details.error?.code === 24 &&
         details.error.error_subcode === 2_207_006
       ) {
-        throw new PostError(PostErrorType.API_ERROR, "Instagram could not find the prepared media.", details);
+        // A read can confirm publication but cannot safely recover the media ID.
+        // Never repeat media_publish or return the container ID as a post ID.
+        if (containerId) {
+          const status = await this.apiRequest<{ status_code?: string }>(
+            "get",
+            `/${containerId}?fields=status_code`,
+            undefined,
+            Date.now() + 5000,
+          ).catch(() => null);
+          const code = status?.data?.status_code;
+          if (code && ["IN_PROGRESS", "FINISHED", "ERROR", "EXPIRED", "PUBLISHED"].includes(code))
+            details.statusCode = code;
+        }
+        throw new PostError(
+          PostErrorType.API_ERROR,
+          details.statusCode === "PUBLISHED"
+            ? "Instagram reports this media was published without returning its ID. Check Instagram before retrying."
+            : "Instagram could not find the prepared media.",
+          details,
+        );
       }
 
       const publishError =

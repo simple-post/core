@@ -1,0 +1,141 @@
+import { createHmac } from "node:crypto";
+
+import { POST } from "@/app/api/webhooks/instagram/route";
+import { prisma } from "@/lib/prisma";
+import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
+
+jest.mock("@/lib/oauth/config", () => ({ getPlatformOAuthConfig: (platform: string) => ({ clientSecret: platform }) }));
+jest.mock("@/lib/feature-platforms", () => ({ hasPlatformFeature: async () => true }));
+jest.mock("@/lib/engagement", () => ({ hasEngagement: async () => true }));
+jest.mock("@/lib/social/instagram-mentions", () => ({ receiveInstagramMentions: jest.fn() }));
+
+const userId = "story-reply-fixture";
+const accountId = "story-recipient";
+const postId = "original-story";
+const graphId = "17800000000000001";
+const native = "4000000000000000123";
+const placement = {
+  placement: "story",
+  success: true,
+  postId: graphId,
+  postUrl: `https://www.instagram.com/stories/studio/${native}/`,
+};
+const reply = {
+  sender: { id: "11" },
+  recipient: { id: "22" },
+  timestamp: Date.now(),
+  message: { mid: "test-mid", text: "A question", reply_to: { story: { id: native } } },
+};
+
+async function send(entry: unknown, app = "facebook") {
+  // Simulate Graph returning a number beyond JavaScript’s safe integer range.
+  const raw = JSON.stringify({ object: "instagram", entry: [null, entry] }).replace('"' + native + '"', native);
+  const signature = "sha256=" + createHmac("sha256", app).update(raw).digest("hex");
+  const response = await POST(
+    new Request("https://example.test/api/webhooks/instagram", {
+      method: "POST",
+      body: raw,
+      headers: { "x-hub-signature-256": signature },
+    }),
+  );
+  expect(response.status).toBe(200);
+}
+beforeEach(async () => {
+  jest.replaceProperty(process, "env", {
+    ...process.env,
+    INSTAGRAM_STORY_REPLIES: "true",
+    INSTAGRAM_WEBHOOK_VERIFY_TOKEN: "verify",
+  });
+  await prisma.user.deleteMany({ where: { id: userId } });
+  await prisma.user.create({ data: { id: userId, name: "Story", email: "story-test@example.invalid" } });
+  await prisma.connectedAccount.create({
+    data: {
+      id: accountId,
+      userId,
+      platform: "instagram",
+      platformAccountId: "22",
+      scope: "instagram_manage_messages",
+      ...encryptConnectedAccountSecrets({
+        accessToken: "fixture",
+        tokenMetadata: { instagramLogin: "facebook", verifiedInstagramProfileIds: ["44"] },
+      }),
+    },
+  });
+  await prisma.post.create({
+    data: {
+      id: postId,
+      userId,
+      status: "published",
+      message: "",
+      publishedAt: new Date(),
+      accounts: { connect: { id: accountId } },
+      accountOptions: { [accountId]: { placement: "both" } },
+      accountResults: {
+        [accountId]: {
+          success: true,
+          postId: "77",
+          placementResults: [{ placement: "post", postId: "77", success: true }, placement],
+        },
+      },
+    },
+  });
+});
+afterEach(async () => {
+  jest.restoreAllMocks();
+  await prisma.user.deleteMany({ where: { id: userId } });
+});
+afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+it("stores the exact native Story ID once across messaging and messages changes", async () => {
+  await send({ changes: [{ field: "messages", value: reply }] });
+  const items = await prisma.socialActivityItem.findMany({ where: { userId } });
+  expect(items).toMatchObject([
+    {
+      accountId,
+      postId,
+      kind: "story_reply",
+      nativePostId: native,
+      body: "A question",
+      providerData: { recipient: "11" },
+    },
+  ]);
+  await send({ messaging: [reply] });
+  expect(await prisma.socialActivityItem.count({ where: { userId } })).toBe(1);
+});
+
+it("retains matching by Graph ID and verified recipient alias on legacy Story results", async () => {
+  await prisma.post.update({
+    where: { id: postId },
+    data: {
+      accountOptions: { [accountId]: { placement: "story" } },
+      accountResults: { [accountId]: { success: true, postId: graphId } },
+    },
+  });
+  await send({
+    messaging: [
+      { ...reply, recipient: { id: "44" }, message: { ...reply.message, reply_to: { story: { id: graphId } } } },
+    ],
+  });
+  expect(await prisma.socialActivityItem.count({ where: { userId } })).toBe(1);
+});
+
+it("rejects a wrong app, another recipient, a feed ID, partial matches, unrelated URLs and failed placements", async () => {
+  await send({ messaging: [reply] }, "instagram");
+  await send({ messaging: [{ ...reply, recipient: { id: "33" } }] });
+  await send({ changes: [{ field: "comments", value: reply }] });
+  for (const id of ["77", native.slice(0, -1)])
+    await send({ messaging: [{ ...reply, message: { ...reply.message, reply_to: { story: { id } } } }] });
+  for (const invalid of [
+    { ...placement, success: false },
+    { ...placement, postUrl: "https://example.invalid/stories/studio/" + native + "/" },
+  ]) {
+    await prisma.post.update({
+      where: { id: postId },
+      data: { accountResults: { [accountId]: { placementResults: [invalid] } } },
+    });
+    await send({ messaging: [reply] });
+  }
+  expect(await prisma.socialActivityItem.count({ where: { userId } })).toBe(0);
+});

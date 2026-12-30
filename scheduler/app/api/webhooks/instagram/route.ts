@@ -47,7 +47,10 @@ export async function POST(req: Request) {
   if (!apps.direct && !apps.page) return new Response(null, { status: 403 });
   let payload: unknown;
   try {
-    payload = JSON.parse(raw.toString("utf8"));
+    // Normalize numeric sender, recipient and Story IDs only after authenticating the exact bytes.
+    payload = JSON.parse(raw.toString("utf8"), (key, value: unknown, context?: { source?: string }) =>
+      key === "id" && typeof value === "number" ? context?.source : value,
+    );
   } catch {
     return new Response(null, { status: 400 });
   }

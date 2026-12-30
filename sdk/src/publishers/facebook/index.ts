@@ -14,6 +14,7 @@ import { getDownloadedSourceUrl, rememberDownloadedSource } from "../../utils/re
 import { validateContentForPlatform } from "../../validation";
 import { locateMentions } from "../../validation/attribution";
 import { Publisher } from "../base";
+import { graphIdReviver } from "../meta-id";
 
 import type { AccountAnalytics, AnalyticsTarget, PostAnalytics } from "../../analytics";
 import type { CommentResult, PostResult } from "../../types";
@@ -50,6 +51,7 @@ export class FacebookPublisher extends Publisher {
 
     // Create the Facebook API client
     this.client = axios.create({
+      parseReviver: graphIdReviver,
       baseURL: `https://graph.facebook.com/${FACEBOOK_API_VERSION}`,
       timeout: 30_000,
     });
@@ -133,6 +135,58 @@ export class FacebookPublisher extends Publisher {
     return { id, error: PostErrorType.NO_ERROR };
   }
 
+  /** Facebook can accept a post while stripping its Page mentions. Verify the unpublished post first. */
+  private async publishMentionPost(postId: string, pageIds: string[], scheduled: boolean): Promise<PostResult> {
+    if (!/^\d+(?:_\d+)?$/u.test(postId))
+      throw new PostError(PostErrorType.API_ERROR, "Check Facebook for the submitted Page post.");
+    const headers = { Authorization: `Bearer ${this.pageAccessToken}` };
+    const accepted = { id: postId, error: PostErrorType.NO_ERROR };
+    const warning = "Facebook accepted the post. Check the original Page mentions on Facebook.";
+    let receipt: { is_published?: boolean; message?: string; message_tags?: { id?: string }[] };
+    try {
+      const result = await this.client.get(`/${postId}`, {
+        headers,
+        params: { fields: "is_published,message,message_tags" },
+        timeout: 5000,
+        maxRedirects: 0,
+      });
+      receipt = result.data;
+    } catch {
+      // A native schedule is already committed and must never be resubmitted.
+      if (scheduled) return { ...accepted, message: warning };
+      throw new PostError(
+        PostErrorType.API_ERROR,
+        "Could not verify the unpublished Facebook post. Check the Page before retrying.",
+        { postId },
+      );
+    }
+    const ids = new Set(Array.isArray(receipt?.message_tags) ? receipt.message_tags.map((tag) => tag?.id) : []);
+    const verified = !!receipt?.message && pageIds.every((id) => ids.has(id));
+    if (scheduled || receipt?.is_published === true) return verified ? accepted : { ...accepted, message: warning };
+    if (receipt?.is_published !== false)
+      throw new PostError(
+        PostErrorType.API_ERROR,
+        "Facebook did not confirm the post's visibility. Check the Page before retrying.",
+        { postId },
+      );
+    if (!verified)
+      throw new PostError(
+        PostErrorType.PREPARATION_ERROR,
+        "Facebook left this post unpublished because a Page mention is missing. Check Page Mentions access or remove the tag.",
+        { postId },
+      );
+    // Promote this exact object once. An ambiguous response is never permission to create another feed post.
+    try {
+      const published = await this.client.post(`/${postId}`, { is_published: true }, { headers, maxRedirects: 0 });
+      if (published.data?.success === true || published.data === true) return accepted;
+    } catch (error) {
+      this.throwIfCredentialRevoked(error);
+    }
+    throw new PostError(PostErrorType.API_ERROR, "Check Facebook for publication of the verified Page post.", {
+      postId,
+    });
+  }
+
   async postContent(content: Content, options: PostOptionsWithCredentials): Promise<PostResult> {
     if (options?.facebook?.placement === "both") return this.post(content, options);
     // Validate the content
@@ -206,13 +260,17 @@ export class FacebookPublisher extends Publisher {
         postData.attached_media = JSON.stringify(attachedMedia);
       }
 
-      // Post to Facebook page feed (for non-video posts)
+      const mentions = options.facebook?.facebookMentions;
+      // Preserve a caller's native schedule. Immediate mentions must pass verification before going live.
+      if (mentions?.length) postData.published = false;
       const response = await this.client.post(`/${this.pageId}/feed`, postData);
-
-      return {
-        id: response.data.id,
-        error: PostErrorType.NO_ERROR,
-      };
+      if (mentions?.length)
+        return await this.publishMentionPost(
+          response.data.id,
+          mentions.map(({ pageId }) => pageId),
+          Boolean(options.facebook?.publishAt),
+        );
+      return { id: response.data.id, error: PostErrorType.NO_ERROR };
     } catch (error: unknown) {
       this.throwIfCredentialRevoked(error);
       if (error instanceof PostError) throw error;

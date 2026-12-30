@@ -29,9 +29,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       input.kind === "catalog" ? "" : input.q,
       input.kind === "product" ? input.catalogId : undefined,
     );
-    return results
-      ? NextResponse.json({ results }, { headers: { "Cache-Control": "private, no-store" } })
-      : NextResponse.json(reason, { status: 502 });
+    const headers = { "Cache-Control": "private, no-store" };
+    if (results !== null) return NextResponse.json({ results }, { headers });
+    return NextResponse.json(reason, { headers, status: reason.reason === "permission" ? 403 : 502 });
   } catch (error) {
     return handleApiError(error, req);
   }

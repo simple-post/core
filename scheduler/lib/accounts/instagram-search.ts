@@ -1,3 +1,5 @@
+export class InstagramSearchPermissionError extends Error {}
+
 export type InstagramSearchKind = "location" | "partner" | "product";
 type GraphItem = {
   id?: string;
@@ -32,8 +34,15 @@ export async function searchInstagramTags(
       redirect: "error",
       signal,
     });
-    if (!response.ok) throw new Error("Instagram lookup unavailable");
-    return response.json();
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      if (response.status === 401 || response.status === 403 || [10, 190, 200].includes(body?.error?.code))
+        throw new InstagramSearchPermissionError("Instagram lookup needs permission");
+      throw new Error("Instagram lookup unavailable");
+    }
+    return JSON.parse(await response.text(), (key, value: unknown, context?: { source?: string }) =>
+      ["id", "catalog_id", "product_id"].includes(key) && typeof value === "number" ? context?.source : value,
+    );
   }
   let items: GraphItem[];
   if (kind === "partner") {

@@ -321,6 +321,7 @@ export function InstagramOptions({
               {products.map((product, index) => (
                 <div key={index} className="min-w-0 space-y-3 rounded-xl border border-border bg-card p-3">
                   <TagSearch
+                    key={accountId}
                     accountId={accountId}
                     kind="product"
                     choose={(productId) => updateProduct(index, { productId })}

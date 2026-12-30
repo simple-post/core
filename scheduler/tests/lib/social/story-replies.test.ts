@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 
 import { GET, POST } from "@/app/api/webhooks/instagram/route";
+import { authLogger } from "@/lib/logger";
 import { enabledInboxScopes } from "@/lib/social/permissions";
 import {
   sendStoryReply,
@@ -101,16 +102,61 @@ describe("enabled Story webhooks", () => {
     await subscribeStories("123", "fixture", true, "user", "instagram_manage_messages pages_manage_metadata");
     expect(request).not.toHaveBeenCalled();
   });
-  it("requires metadata access and retains other Page subscriptions", async () => {
+  it("installs the Page app with feed only after metadata access, without requesting Messenger", async () => {
     const request = jest
       .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(Response.json({ data: [{ id: "facebook", subscribed_fields: ["feed"] }] }))
+      .mockResolvedValueOnce(
+        Response.json({ data: [{ id: "instagram", subscribed_fields: ["messages", "mentions"] }] }),
+      )
       .mockResolvedValueOnce(Response.json({ success: true }));
     await subscribeStories("123", "fixture", true, "user", "instagram_manage_messages");
     expect(request).not.toHaveBeenCalled();
     await subscribeStories("123", "fixture", true, "user", "instagram_manage_messages pages_manage_metadata");
     expect(request).toHaveBeenCalledTimes(2);
-    expect(String(request.mock.calls[1][1]?.body)).toBe("subscribed_fields=feed%2Cmessages");
+    expect(request.mock.calls[1][0]).toBe("https://graph.facebook.com/v25.0/me/subscribed_apps");
+    expect(String(request.mock.calls[1][1]?.body)).toBe("subscribed_fields=feed");
+  });
+  it.each(["feed", "mention"])("reuses an existing Page subscription to %s without changing fields", async (field) => {
+    const request = jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json({ data: [{ id: "facebook", subscribed_fields: [field] }] }));
+    await subscribeStories("123", "fixture", true, "user", "instagram_manage_messages pages_manage_metadata");
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+  it("subscribes direct Instagram Login to messages and retains existing Instagram fields", async () => {
+    const request = jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ data: [{ id: "instagram", subscribed_fields: ["comments"] }] }))
+      .mockResolvedValueOnce(Response.json({ success: true }));
+    await subscribeStories("123", "fixture", false, "user", "instagram_business_manage_messages");
+    expect(request.mock.calls[1][0]).toBe("https://graph.instagram.com/v25.0/123/subscribed_apps");
+    expect(String(request.mock.calls[1][1]?.body)).toBe("subscribed_fields=comments%2Cmessages");
+  });
+  it("records a denied Page write without logging provider messages or retrying", async () => {
+    const warn = jest.spyOn(authLogger, "warn").mockImplementation(() => {});
+    const request = jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ data: [] }))
+      .mockResolvedValueOnce(
+        Response.json({ error: { code: 200, error_subcode: 123, message: "sensitive" } }, { status: 403 }),
+      );
+    await subscribeStories("123", "fixture", true, "user", "instagram_manage_messages pages_manage_metadata");
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledWith(
+      { viaPage: true, phase: "subscribe", status: 403, code: 200, subcode: 123 },
+      expect.any(String),
+    );
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("sensitive");
+  });
+  it("falls back to the default subscription response for an unsupported field projection", async () => {
+    const request = jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ error: { code: 100 } }, { status: 400 }))
+      .mockResolvedValueOnce(Response.json({ data: [{ id: "facebook", subscribed_fields: ["messages", "feed"] }] }));
+    await subscribeStories("123", "fixture", true, "user", "instagram_manage_messages pages_manage_metadata");
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls[1][0]).toBe("https://graph.facebook.com/v25.0/me/subscribed_apps");
+    expect(request.mock.calls[1][1]?.method).toBeUndefined();
   });
   it("subscribes nobody without advanced engagement", async () => {
     mockEngaged = false;

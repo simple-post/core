@@ -130,7 +130,9 @@ export async function handleInstagramCallback(ctx: CallbackContext): Promise<Nex
       return NextResponse.redirect(`${ctx.baseURL}/inbox?connection=account`);
     if (!ctx.reconnectAccountId) platformAccountId = ctx.inboxIdentity;
   }
+  const aliases = grantedIds.filter((value) => value !== platformAccountId);
   await upsertConnectedAccount({
+    ...(aliases.length > 0 && { tokenMetadata: { verifiedInstagramProfileIds: aliases } }),
     userId: ctx.userId,
     ...(ctx.workspaceId && { workspaceId: ctx.workspaceId, initiatorId: ctx.initiatorId }),
     ...(ctx.reconnectAccountId && { reconnectAccountId: ctx.reconnectAccountId }),

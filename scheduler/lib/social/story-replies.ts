@@ -7,6 +7,7 @@ import { hasEngagement } from "@/lib/engagement";
 import { hasPlatformFeature } from "@/lib/feature-platforms";
 import { authLogger } from "@/lib/logger";
 import { getPlatformOAuthConfig } from "@/lib/oauth/config";
+import { readMetaError } from "@/lib/oauth/meta-error";
 import { prisma } from "@/lib/prisma";
 import { decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
 import { storiesEnabled } from "@/lib/social/permissions";
@@ -28,6 +29,7 @@ const storyEvent = z.object({
     is_echo: z.literal(false).optional(),
     is_deleted: z.literal(false).optional(),
     is_self: z.literal(false).optional(),
+    is_self_reply: z.literal(false).optional(),
     reply_to: z.object({ story: z.object({ id }) }),
   }),
 });
@@ -58,95 +60,100 @@ async function storyAccess(userId: string) {
   return (await hasPlatformFeature(userId, "SOCIAL_INBOX", "instagram")) && (await hasEngagement("instagram", userId));
 }
 
+const messageChange = z.object({ field: z.literal("messages"), value: z.unknown() });
+const entrySchema = z.object({
+  messaging: z.array(z.unknown()).catch([]),
+  changes: z.array(z.unknown()).catch([]),
+});
+
+function* messages(entries: unknown[]) {
+  for (const raw of entries) {
+    const entry = entrySchema.safeParse(raw);
+    if (!entry.success) continue;
+    yield* entry.data.messaging;
+    for (const change of entry.data.changes) {
+      const parsed = messageChange.safeParse(change);
+      if (parsed.success) yield parsed.data.value;
+    }
+  }
+}
+
 export async function receiveStories(payload: unknown, { direct, page }: ReturnType<typeof webhookApps>) {
   if (!storiesEnabled() || (!direct && !page)) return;
-  const parsed = z
-    .object({
-      object: z.literal("instagram"),
-      entry: z.array(z.object({ messaging: z.array(z.unknown()).optional() })),
-    })
-    .safeParse(payload);
+  const parsed = z.object({ object: z.literal("instagram"), entry: z.array(z.unknown()) }).safeParse(payload);
   if (!parsed.success) return;
-  for (const entry of parsed.data.entry)
-    for (const value of entry.messaging ?? []) {
-      const event = parseStoryEvent(value);
-      if (!event) continue;
-      // Legacy recipient IDs are encrypted. Narrow possible aliases by the Story ID
-      // before decrypting, then verify both the recipient and exact placement below.
-      const aliases = await prisma.$queryRaw<{ id: string }[]>`
-        SELECT DISTINCT rel."A" AS id
+  for (const value of messages(parsed.data.entry)) {
+    const event = parseStoryEvent(value);
+    if (!event) continue;
+    // Webhook IDs can be the native number in the Instagram Story permalink.
+    // Compare only the actual provider receipt, never text, sender or a supplied URL.
+    const storyUrl = "^https://(www[.])?instagram[.]com/stories/[A-Za-z0-9._]+/" + event.story + "/?([?#].*)?$";
+    const receipts = await prisma.$queryRaw<{ accountId: string; postId: string; userId: string }[]>`
+        SELECT DISTINCT rel."A" AS "accountId", p.id AS "postId", p."userId"
         FROM "post" p JOIN "_ConnectedAccountToPost" rel ON rel."B" = p.id
+        CROSS JOIN LATERAL (SELECT p."accountResults" -> rel."A" AS result) account
+        CROSS JOIN LATERAL (
+          SELECT placement FROM jsonb_array_elements(
+            CASE WHEN jsonb_typeof(result->'placementResults') = 'array'
+              THEN result->'placementResults' ELSE '[]'::jsonb END
+          ) placement WHERE placement->>'placement' = 'story'
+          UNION ALL
+          SELECT result WHERE p."accountOptions" -> rel."A" ->> 'placement' = 'story'
+            AND result->'placementResults' IS NULL
+        ) story
         WHERE p."publishedAt" >= ${new Date(event.eventAt.getTime() - 2 * day)}
-          AND (p."accountResults" -> rel."A" ->> 'postId' = ${event.story}
-            OR p."accountResults" -> rel."A" -> 'placementResults'
-              @> jsonb_build_array(jsonb_build_object('postId', ${event.story}::text)))
+          AND story.placement->'success' = 'true'::jsonb
+          AND (story.placement->>'postId' = ${event.story} OR story.placement->>'postUrl' ~ ${storyUrl})
       `;
-      const accounts = await prisma.connectedAccount.findMany({
-        where: {
-          platform: "instagram",
-          OR: [{ platformAccountId: event.recipient }, { id: { in: aliases.map(({ id }) => id) } }],
-        },
-        select: { id: true, scope: true, userId: true, tokenMetadata: true, platformAccountId: true },
-      });
-      for (const account of accounts) {
-        const metadata = decryptTokenMetadata(account.tokenMetadata);
-        if (
-          account.platformAccountId !== event.recipient &&
-          !getVerifiedInstagramProfileIds(metadata).includes(event.recipient)
-        )
-          continue;
-        const viaPage = usesInstagramFacebookLogin(metadata);
-        if (
-          !(viaPage ? page : direct) ||
-          !account.scope
-            ?.split(/[,\s]+/u)
-            .includes(viaPage ? "instagram_manage_messages" : "instagram_business_manage_messages")
-        )
-          continue;
-        if (!(await storyAccess(account.userId))) continue;
-        // Resolve against the exact connection and the Story placement, never a caption or sender.
-        const post = await prisma.post.findFirst({
-          where: {
-            userId: account.userId,
-            accounts: { some: { id: account.id } },
-            OR: [
-              {
-                accountResults: {
-                  path: [account.id, "placementResults"],
-                  array_contains: [{ placement: "story", success: true, postId: event.story }],
-                },
-              },
-              {
-                AND: [
-                  { accountResults: { path: [account.id, "postId"], equals: event.story } },
-                  { accountOptions: { path: [account.id, "placement"], equals: "story" } },
-                ],
-              },
-            ],
-          },
-          select: { id: true },
-        });
-        if (!post) continue;
-        const nativeId = "story:" + event.mid;
-        await prisma.socialActivityItem.createMany({
-          skipDuplicates: true,
-          data: {
-            userId: account.userId,
-            accountId: account.id,
-            platform: "instagram",
-            postId: post.id,
-            kind: "story_reply",
-            nativeId,
-            nativePostId: event.story,
-            body: event.body,
-            providerData: { recipient: event.sender },
-            createdAtNative: event.eventAt,
-            eventAt: event.eventAt,
-            canReply: true,
-          },
-        });
-      }
+    if (receipts.length === 0) {
+      authLogger.info({ direct, page }, "Instagram Story reply did not match a published Story.");
+      continue;
     }
+    const accounts = await prisma.connectedAccount.findMany({
+      where: { platform: "instagram", id: { in: receipts.map((r) => r.accountId) } },
+      select: { id: true, scope: true, userId: true, tokenMetadata: true, platformAccountId: true },
+    });
+    let stored = 0;
+    for (const account of accounts) {
+      const metadata = decryptTokenMetadata(account.tokenMetadata);
+      if (
+        account.platformAccountId !== event.recipient &&
+        !getVerifiedInstagramProfileIds(metadata).includes(event.recipient)
+      )
+        continue;
+      const viaPage = usesInstagramFacebookLogin(metadata);
+      if (
+        !(viaPage ? page : direct) ||
+        !account.scope
+          ?.split(/[,\s]+/u)
+          .includes(viaPage ? "instagram_manage_messages" : "instagram_business_manage_messages")
+      )
+        continue;
+      if (!(await storyAccess(account.userId))) continue;
+      const matches = receipts.filter((r) => r.accountId === account.id && r.userId === account.userId);
+      if (matches.length !== 1) continue;
+      const nativeId = "story:" + event.mid;
+      const result = await prisma.socialActivityItem.createMany({
+        skipDuplicates: true,
+        data: {
+          userId: account.userId,
+          accountId: account.id,
+          platform: "instagram",
+          postId: matches[0].postId,
+          kind: "story_reply",
+          nativeId,
+          nativePostId: event.story,
+          body: event.body,
+          providerData: { recipient: event.sender },
+          createdAtNative: event.eventAt,
+          eventAt: event.eventAt,
+          canReply: true,
+        },
+      });
+      stored += result.count;
+    }
+    authLogger.info({ direct, page, stored }, "Processed Instagram Story reply.");
+  }
 }
 export function storyOpen(eventAt: Date) {
   return storiesEnabled() && Date.now() < eventAt.getTime() + day;
@@ -183,23 +190,32 @@ async function subscribe(profile: string, token: string, viaPage: boolean) {
   if (!storiesEnabled()) return;
   const url = graph(viaPage, profile) + "/subscribed_apps";
   const headers = { Authorization: "Bearer " + token };
-  const current = await fetch(url + "?fields=id,subscribed_fields", {
-    headers,
-    cache: "no-store",
-    redirect: "error",
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!current.ok) throw new BadRequestError("Could not check Instagram webhook subscriptions.");
+  const signal = AbortSignal.timeout(8000);
+  const read = (endpoint: string) => fetch(endpoint, { headers, cache: "no-store", redirect: "error", signal });
+  let current = await read(url + "?fields=id,subscribed_fields");
+  // Some subscribed_apps edges reject subscribed_fields as a projection but
+  // include it in their default response. Never replace unknown fields.
+  if (current.status === 400) {
+    const error = await readMetaError(current);
+    if (error?.code !== 100) return logSubscriptionFailure(current.status, viaPage, "read", error);
+    current = await read(url);
+  }
+  if (!current.ok) return logSubscriptionFailure(current.status, viaPage, "read", await readMetaError(current));
   const apps = z
     .object({ data: z.array(z.object({ id: z.string(), subscribed_fields: z.array(z.string()).optional() })) })
     .parse(await current.json());
-  const clients = new Set(["facebook", "instagram"].map((p) => getPlatformOAuthConfig(p)?.clientId).filter(Boolean));
-  const existing = apps.data.filter((a) => clients.has(a.id));
+  // A grant for the other login app cannot establish delivery for this connection.
+  const client = getPlatformOAuthConfig(viaPage ? "facebook" : "instagram")?.clientId;
+  if (!client) throw new BadRequestError("Missing webhook app configuration.");
+  const existing = apps.data.filter((a) => a.id === client);
   if (existing.some((a) => !a.subscribed_fields))
     throw new BadRequestError("Could not verify existing webhook fields.");
   const fields = new Set(existing.flatMap((a) => a.subscribed_fields ?? []));
-  if (fields.has("messages")) return;
-  fields.add("messages");
+  // Facebook Login needs the app installed on the linked Page via any Page field.
+  // Instagram messages are configured in the app dashboard. The Page field
+  // "messages" belongs to Messenger and requires a separate permission.
+  if (viaPage ? fields.size > 0 : fields.has("messages")) return;
+  fields.add(viaPage ? "feed" : "messages");
   const response = await fetch(url, {
     method: "POST",
     redirect: "error",
@@ -207,9 +223,20 @@ async function subscribe(profile: string, token: string, viaPage: boolean) {
     body: new URLSearchParams({ subscribed_fields: [...fields].join(",") }),
     signal: AbortSignal.timeout(8000),
   });
-  if (!response.ok) throw new BadRequestError("Could not subscribe to Instagram Story replies.");
+  if (!response.ok) return logSubscriptionFailure(response.status, viaPage, "subscribe", await readMetaError(response));
   const result = await response.json();
   if (!result.success) throw new BadRequestError("Could not subscribe to Instagram Story replies.");
+}
+function logSubscriptionFailure(
+  status: number,
+  viaPage: boolean,
+  phase: "read" | "subscribe",
+  error?: { code?: number; subcode?: number },
+) {
+  authLogger.warn(
+    { viaPage, phase, status, code: error?.code, subcode: error?.subcode },
+    "Instagram Story subscription failed. Reconnect to retry.",
+  );
 }
 export function validateStoryTarget(
   account: { platformAccountId: string; tokenMetadata?: unknown; accessToken: string; scope?: string | null },

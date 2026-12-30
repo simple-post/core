@@ -1,5 +1,9 @@
 import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
-import { searchInstagramTags, type InstagramSearchKind } from "@/lib/accounts/instagram-search";
+import {
+  InstagramSearchPermissionError,
+  searchInstagramTags,
+  type InstagramSearchKind,
+} from "@/lib/accounts/instagram-search";
 import { requireInstagramAdvanced } from "@/lib/features";
 import { prisma } from "@/lib/prisma";
 import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
@@ -19,13 +23,23 @@ export async function searchAccountInstagramTags(
   if (!account) throw new NotFoundError("Account not found");
   const workspace = await workspaceConnections(userId, account.workspaceId);
   if (!workspace.canEdit || account.userId !== workspace.userId) throw new ForbiddenError();
-  if ((kind === "product" || kind === "catalog") && userId !== account.userId)
-    await requireInstagramAdvanced(account.userId);
+  const shopping = kind === "product" || kind === "catalog";
+  if (shopping && userId !== account.userId) await requireInstagramAdvanced(account.userId);
   const { accessToken, tokenMetadata } = decryptConnectedAccountSecrets(account);
   if (!usesInstagramFacebookLogin(tokenMetadata)) throw new BadRequestError();
+  const permission = {
+    results: null,
+    reason: "permission",
+    canConnect: workspace.canConnect,
+    workspaceId: account.workspaceId,
+  } as const;
+  // A standard Facebook Login deliberately omits the optional shopping permission.
+  // Offer the scoped reconnect before making a Graph request that cannot succeed.
+  if (shopping && !account.scope?.split(/[,\s]+/u).includes("instagram_shopping_tag_products")) return permission;
   try {
     return { results: await searchInstagramTags(account.platformAccountId, accessToken, kind, query, catalogId) };
-  } catch {
-    return { results: null, canConnect: workspace.canConnect, workspaceId: account.workspaceId };
+  } catch (error) {
+    if (shopping && error instanceof InstagramSearchPermissionError) return permission;
+    return { results: null, reason: "unavailable", canConnect: false } as const;
   }
 }

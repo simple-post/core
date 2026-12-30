@@ -344,6 +344,7 @@ describe("InstagramPublisher", () => {
   describe("constructor", () => {
     it("should initialize with valid credentials", () => {
       expect(mockedAxios.create).toHaveBeenCalledWith({
+        parseReviver: expect.any(Function),
         baseURL: "https://graph.instagram.com/v25.0",
         timeout: 30_000,
         maxContentLength: Infinity,
@@ -367,6 +368,7 @@ describe("InstagramPublisher", () => {
       });
 
       expect(mockedAxios.create).toHaveBeenCalledWith({
+        parseReviver: expect.any(Function),
         baseURL: "https://graph.facebook.com/v25.0",
         timeout: 30_000,
         maxContentLength: Infinity,
@@ -601,6 +603,48 @@ describe("InstagramPublisher", () => {
       });
     });
 
+    it.each(["story", "post"] as const)(
+      "preserves unquoted Graph IDs through direct %s publication",
+      async (placement) => {
+        const reviver = mockedAxios.create.mock.calls[0][0]?.parseReviver;
+        const container = JSON.parse('{"id":17900000000000001}', reviver);
+        const published = JSON.parse('{"id":17900000000000003}', reviver);
+        mockAxiosInstance.post.mockResolvedValueOnce({ data: container }).mockResolvedValueOnce({ data: published });
+        mockAxiosInstance.get
+          .mockResolvedValueOnce({ data: { status_code: "FINISHED" } })
+          .mockResolvedValueOnce({ data: { permalink: "https://www.instagram.com/p/test/" } });
+        const result = await publisher.postContent(
+          { media: [{ type: "image", url: "https://cdn.example.com/image.jpg" }] },
+          { instagram: { ...options.instagram!, placement } },
+        );
+        expect(mockAxiosInstance.get.mock.calls[0][0]).toBe("/17900000000000001?fields=status_code,status");
+        expect(mockAxiosInstance.post).toHaveBeenLastCalledWith(
+          "/test_business_account_id/media_publish",
+          "creation_id=17900000000000001",
+          { headers: { "Content-Type": "application/x-www-form-urlencoded" } },
+        );
+        expect(result.id).toBe("17900000000000003");
+      },
+    );
+
+    it("checks a missing container once and never replays a published write", async () => {
+      mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: "123" } }).mockRejectedValueOnce({
+        response: { status: 400, data: { error: { code: 24, error_subcode: 2_207_006 } } },
+      });
+      mockAxiosInstance.get
+        .mockResolvedValueOnce({ data: { status_code: "FINISHED" } })
+        .mockResolvedValueOnce({ data: { status_code: "PUBLISHED" } });
+      await expect(
+        publisher.postContent({ media: [{ type: "image", url: "https://cdn.example.com/photo.jpg" }] }, options),
+      ).rejects.toMatchObject({
+        errorType: PostErrorType.API_ERROR,
+        details: { statusCode: "PUBLISHED" },
+        message: expect.stringContaining("was published"),
+      });
+      expect(mockAxiosInstance.post).toHaveBeenCalledTimes(2);
+      expect(mockAxiosInstance.get).toHaveBeenLastCalledWith("/123?fields=status_code", expect.any(Object));
+    });
+
     it("retries the same ready container when publishing reports that its media ID is not available", async () => {
       jest.useFakeTimers();
       const content: Content = {
@@ -633,7 +677,7 @@ describe("InstagramPublisher", () => {
         expect(mockAxiosInstance.post.mock.calls.filter(([url]: [string]) => url.endsWith("/media"))).toHaveLength(1);
         const publishes = mockAxiosInstance.post.mock.calls.filter(([url]: [string]) => url.endsWith("/media_publish"));
         expect(publishes).toHaveLength(4);
-        for (const [, payload] of publishes) expect(payload.creation_id).toBe("container_id_123");
+        for (const [, payload] of publishes) expect(payload).toBe("creation_id=container_id_123");
       } finally {
         jest.useRealTimers();
       }
@@ -708,9 +752,11 @@ describe("InstagramPublisher", () => {
           details: { phase: "publish", containerId: "container", httpStatus: status, error },
         });
         expect(mockAxiosInstance.post).toHaveBeenCalledTimes(2);
-        expect(mockAxiosInstance.post).toHaveBeenLastCalledWith("/test_business_account_id/media_publish", {
-          creation_id: "container",
-        });
+        expect(mockAxiosInstance.post).toHaveBeenLastCalledWith(
+          "/test_business_account_id/media_publish",
+          "creation_id=container",
+          expect.any(Object),
+        );
       },
     );
 
@@ -904,7 +950,7 @@ describe("InstagramPublisher", () => {
         expect(Date.now() - started).toBe(4000);
         expect(calls("/media")).toHaveLength(3);
         expect(calls("/media_publish")).toHaveLength(1);
-        expect(calls("/media_publish")[0][1]).toEqual({ creation_id: "container_1" });
+        expect(calls("/media_publish")[0][1]).toBe("creation_id=container_1");
       } finally {
         jest.useRealTimers();
       }

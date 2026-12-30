@@ -236,3 +236,20 @@ it("asks for nothing new and keeps Page inbox access closed without advanced eng
   );
   expect(inbox.status).toBe(400);
 });
+
+it("requests catalog management only for an explicit inventory check on a linked account", async () => {
+  jest.mocked(requireBrowserSession).mockResolvedValue({ user: { id: "owner" } } as never);
+  jest.mocked(requireInstagramAdvanced).mockImplementation(async () => {});
+  jest
+    .mocked(prisma.connectedAccount.findFirst)
+    .mockResolvedValue({ id: "stored", tokenMetadata: { instagramLogin: "facebook" } } as never);
+  const result = await start(
+    new NextRequest(
+      "https://simplepost.example/api/connect/instagram?method=facebook&reconnectAccountId=stored&shopping=1&inventory=1",
+    ),
+    { params: Promise.resolve({ platform: "instagram" }) },
+  );
+  expect(new URL(result.headers.get("location")!).searchParams.get("scope")?.split(",")).toEqual(
+    expect.arrayContaining(["catalog_management", "instagram_shopping_tag_products"]),
+  );
+});

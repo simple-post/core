@@ -66,3 +66,28 @@ it("preserves native numeric catalog and product IDs and labels permission failu
   expect(String(fetcher.mock.calls[1][0])).toContain("catalog_id=17900000000000001");
   await expect(searchInstagramTags("123", "access", "catalog", "")).rejects.toThrow("needs permission");
 });
+
+it("handles an omitted catalog field on a valid profile without hiding malformed responses", async () => {
+  const fetcher = jest
+    .spyOn(global, "fetch")
+    .mockResolvedValueOnce(Response.json({ id: "123" }))
+    .mockResolvedValueOnce(Response.json({ id: "456" }))
+    .mockResolvedValueOnce(Response.json({ id: "123", available_catalogs: {} }));
+  await expect(searchInstagramTags("123", "access", "catalog", "")).resolves.toEqual([]);
+  await expect(searchInstagramTags("123", "access", "product", "x")).rejects.toThrow("unavailable");
+  await expect(searchInstagramTags("123", "access", "product", "x")).rejects.toThrow("unavailable");
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+it("reads Page inventory independently and ignores client-supplied catalog IDs", async () => {
+  const fetcher = jest
+    .spyOn(global, "fetch")
+    .mockResolvedValueOnce(Response.json({ data: [{ id: "24", name: "Studio" }] }))
+    .mockResolvedValueOnce(
+      Response.json({ data: [{ id: "52", name: "Poster", availability: "out of stock", retailer_id: "SP" }] }),
+    );
+  await expect(searchInstagramTags("123", "access", "inventory", "", "666")).resolves.toEqual([
+    { id: "52", label: "Studio · Poster · SP · out of stock" },
+  ]);
+  expect(String(fetcher.mock.calls[0][0])).toContain("/me/product_catalogs?");
+  expect(String(fetcher.mock.calls[1][0])).toContain("/24/products?");
+});

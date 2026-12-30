@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { changeComment, UnconfirmedCommentError } from "@/lib/social/meta-graph";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 
+jest.mock("@/lib/social/story-replies", () => ({ subscribe: jest.fn(async () => true) }));
 jest.mock("@/lib/middleware/auth", () => ({ requireBrowserSession: async () => ({ user: { id: "owner" } }) }));
 jest.mock("@/lib/workspaces/connections", () => ({
   workspaceConnections: jest.fn(async () => ({ userId: "owner", workspaceId: "team" })),
@@ -28,6 +29,7 @@ jest.mock("@/lib/prisma", () => ({
   prisma: {
     connectedAccount: { findFirst: jest.fn() },
     post: { findFirst: jest.fn() },
+    instagramReplyRule: { deleteMany: jest.fn(), createMany: jest.fn() },
     pageComment: { createMany: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
     socialActivityItem: { findFirst: jest.fn(), updateMany: jest.fn() },
   },
@@ -111,4 +113,31 @@ it("requires a Facebook-linked Instagram account for public profile lookups", as
     "status",
     400,
   );
+});
+
+it("binds automatic responses to the owned post, checks the direct grant and ignores supplied media IDs", async () => {
+  const previous = process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN;
+  process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN = "fixture";
+  try {
+    jest.mocked(prisma.socialActivityItem.findFirst).mockResolvedValue({
+      postId: "post",
+      nativePostId: "123",
+      post: { accountResults: { instagram: { postId: "123", success: true } } },
+    } as never);
+    jest.mocked(prisma.instagramReplyRule.createMany).mockResolvedValue({ count: 1 });
+    const payload = { action: "setRule", itemId: "row", mediaId: "999", keyword: "palette", body: "Blue" };
+    const result = await send(payload, "instagram");
+    expect(result.status).toBe(200);
+    expect(prisma.instagramReplyRule.createMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ mediaId: "123", postId: "post", accountId: "instagram", keyword: "palette" })],
+      skipDuplicates: true,
+    });
+    jest.mocked(prisma.connectedAccount.findFirst).mockResolvedValue({ scope: "instagram_manage_comments" } as never);
+    const wrong = await send(payload, "instagram");
+    expect(wrong.status).toBe(404);
+    expect(prisma.instagramReplyRule.createMany).toHaveBeenCalledTimes(1);
+  } finally {
+    if (previous === undefined) delete process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN;
+    else process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN = previous;
+  }
 });

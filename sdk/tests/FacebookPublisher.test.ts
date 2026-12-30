@@ -165,7 +165,7 @@ describe("FacebookPublisher", () => {
       [null, PostErrorType.API_ERROR],
     ] as const)("leaves unverifiable Page mentions unpublished (%j)", async (data, errorType) => {
       mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: "123_456" } });
-      if (data) mockAxiosInstance.get.mockResolvedValueOnce({ data });
+      if (data) mockAxiosInstance.get.mockResolvedValueOnce({ data }).mockResolvedValueOnce({ data });
       else mockAxiosInstance.get.mockRejectedValueOnce(new Error("private provider response"));
       await expect(publisher.postContent(contentWithMentions, mentionOptions)).rejects.toMatchObject({
         errorType,
@@ -176,6 +176,25 @@ describe("FacebookPublisher", () => {
         "/test_page_id/feed",
         expect.objectContaining({ published: false, message: "Hello @[11] and @[22]" }),
       );
+    });
+
+    it("waits for offset-keyed Page tags without creating another draft", async () => {
+      mockAxiosInstance.get
+        .mockResolvedValueOnce({ data: { is_published: false, message: complete.message } })
+        .mockResolvedValueOnce({
+          data: {
+            ...complete,
+            message_tags: { "6": [{ type: "page", id: "11" }], "14": [{ type: "page", id: "22" }] },
+          },
+        });
+      mockAxiosInstance.post
+        .mockResolvedValueOnce({ data: { id: "123_456" } })
+        .mockResolvedValueOnce({ data: { success: true } });
+      await expect(publisher.postContent(contentWithMentions, mentionOptions)).resolves.toMatchObject({
+        id: "123_456",
+      });
+      expect(mockAxiosInstance.get).toHaveBeenCalledTimes(2);
+      expect(mockAxiosInstance.post).toHaveBeenCalledTimes(2);
     });
 
     it.each([true, false])("promotes a verified post only once, confirmed: %s", async (confirmed) => {

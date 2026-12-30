@@ -7,7 +7,7 @@ import { requireBrowserSession } from "@/lib/middleware/auth";
 import { handleApiError } from "@/lib/utils/errors";
 
 const search = z.union([
-  z.object({ kind: z.literal("catalog") }),
+  z.object({ kind: z.enum(["catalog", "inventory"]) }),
   z.object({
     kind: z.enum(["partner", "location", "product"]),
     q: z.string().trim().min(2).max(100),
@@ -26,7 +26,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       user.id,
       id,
       input.kind,
-      input.kind === "catalog" ? "" : input.q,
+      "q" in input ? input.q : "",
       input.kind === "product" ? input.catalogId : undefined,
     );
     const headers = { "Cache-Control": "private, no-store" };

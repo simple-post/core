@@ -2592,5 +2592,13 @@
   "Show catalogs": "Tampilkan katalog",
   "All catalogs": "Semua katalog",
   "No catalogs available for this Instagram account.": "Tidak ada katalog yang tersedia untuk akun Instagram ini.",
-  "Public Instagram profile": "Profil Instagram publik"
+  "Public Instagram profile": "Profil Instagram publik",
+  "Auto-reply": "Balasan otomatis",
+  "Check inventory": "Periksa stok",
+  "Connect inventory": "Hubungkan stok",
+  "Delete this conversation from SimplePost? It will stay on Instagram.": "Hapus percakapan ini dari SimplePost? Percakapan akan tetap ada di Instagram.",
+  "Enable auto-reply": "Aktifkan balasan otomatis",
+  "Instagram viewer": "Penonton Instagram",
+  "Page inventory preview. Only Instagram search results can be tagged.": "Pratinjau stok Halaman. Hanya hasil pencarian Instagram yang dapat ditandai.",
+  "Reply publicly once to the next exact match on this post. Expires in 24 hours.": "Balas secara publik sekali saat ada kecocokan persis berikutnya pada postingan ini. Berlaku selama 24 jam."
 }

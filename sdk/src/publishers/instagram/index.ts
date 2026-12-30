@@ -500,7 +500,7 @@ export class InstagramPublisher extends Publisher {
             media_type: mediaType,
             ...(!story && !isCarousel && caption !== undefined ? { caption } : {}),
             ...(!story && media.type === "image" && media.altText ? { alt_text: media.altText } : {}),
-            is_carousel_item: story ? undefined : isCarousel,
+            ...(!story && (isCarousel || this.graphApi === "facebook") && { is_carousel_item: isCarousel }),
             ...instagramPublishingFields(kind, settings, media, mediaIndex),
             ...(media.type === "video" ? { video_url: mediaUrl } : { image_url: mediaUrl }),
           }),
@@ -625,7 +625,20 @@ export class InstagramPublisher extends Publisher {
 
       // Wait for the container to be ready
       if (!containerId) throw new PostError(PostErrorType.PREPARATION_ERROR, "Instagram returned no container ID.");
+      // Direct images can report FINISHED on the first read while media_publish
+      // still cannot see the container. Allow one polling interval before the
+      // first write. An ambiguous post-submission failure is never replayed.
+      const readyAfter = Date.now() + PROCESSING_POLL_INTERVAL;
       await this.waitForMediaReady(containerId);
+      const remaining = readyAfter - Date.now();
+      if (
+        this.graphApi === "instagram" &&
+        normalizedContent.media!.length === 1 &&
+        normalizedContent.media![0].type === "image" &&
+        remaining > 0
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, remaining));
+      }
 
       // Publish the container
       publishSubmitted = true;

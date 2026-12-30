@@ -436,7 +436,6 @@ describe("InstagramPublisher", () => {
         expect.objectContaining({
           image_url: "https://s3.example.com/media1.jpg",
           caption: "Single image post",
-          is_carousel_item: false,
         }),
       );
       expect(result).toEqual({
@@ -514,7 +513,6 @@ describe("InstagramPublisher", () => {
           media_type: "REELS",
           video_url: "https://s3.example.com/video1.mp4",
           caption: "Single video post",
-          is_carousel_item: false,
         }),
       );
       expect(result).toEqual({
@@ -627,6 +625,29 @@ describe("InstagramPublisher", () => {
       },
     );
 
+    it("lets a direct photo propagate before the first publish attempt", async () => {
+      jest.useFakeTimers();
+      try {
+        mockAxiosInstance.post
+          .mockResolvedValueOnce({ data: { id: "123" } })
+          .mockResolvedValueOnce({ data: { id: "456" } });
+        mockAxiosInstance.get
+          .mockResolvedValueOnce({ data: { status_code: "FINISHED" } })
+          .mockResolvedValueOnce({ data: { permalink: "https://www.instagram.com/p/test/" } });
+        const publishing = publisher.postContent(
+          { media: [{ type: "image", url: "https://cdn.example.com/photo.jpg" }] },
+          options,
+        );
+        await jest.advanceTimersByTimeAsync(2999);
+        expect(mockAxiosInstance.post).toHaveBeenCalledTimes(1);
+        expect(mockAxiosInstance.post.mock.calls[0][1]).not.toHaveProperty("is_carousel_item");
+        await jest.advanceTimersByTimeAsync(1);
+        await expect(publishing).resolves.toMatchObject({ id: "456" });
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it("checks a missing container once and never replays a published write", async () => {
       mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: "123" } }).mockRejectedValueOnce({
         response: { status: 400, data: { error: { code: 24, error_subcode: 2_207_006 } } },
@@ -673,7 +694,7 @@ describe("InstagramPublisher", () => {
         await jest.runAllTimersAsync();
 
         expect(await result).toMatchObject({ id: "post_id_456", error: PostErrorType.NO_ERROR });
-        expect(Date.now() - started).toBe(35_000);
+        expect(Date.now() - started).toBe(38_000); // Includes direct image propagation before the first write.
         expect(mockAxiosInstance.post.mock.calls.filter(([url]: [string]) => url.endsWith("/media"))).toHaveLength(1);
         const publishes = mockAxiosInstance.post.mock.calls.filter(([url]: [string]) => url.endsWith("/media_publish"));
         expect(publishes).toHaveLength(4);

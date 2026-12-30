@@ -2661,5 +2661,13 @@
   "Show catalogs": "कैटलॉग दिखाएँ",
   "All catalogs": "सभी कैटलॉग",
   "No catalogs available for this Instagram account.": "इस Instagram खाते के लिए कोई कैटलॉग उपलब्ध नहीं है।",
-  "Public Instagram profile": "सार्वजनिक Instagram प्रोफ़ाइल"
+  "Public Instagram profile": "सार्वजनिक Instagram प्रोफ़ाइल",
+  "Auto-reply": "स्वचालित उत्तर",
+  "Check inventory": "स्टॉक जाँचें",
+  "Connect inventory": "स्टॉक जोड़ें",
+  "Delete this conversation from SimplePost? It will stay on Instagram.": "यह बातचीत SimplePost से मिटाएँ? यह Instagram पर रहेगी।",
+  "Enable auto-reply": "स्वचालित उत्तर चालू करें",
+  "Instagram viewer": "Instagram दर्शक",
+  "Page inventory preview. Only Instagram search results can be tagged.": "पेज के स्टॉक की झलक। सिर्फ़ Instagram खोज परिणामों को टैग किया जा सकता है।",
+  "Reply publicly once to the next exact match on this post. Expires in 24 hours.": "इस पोस्ट पर अगली बार सटीक मिलान होने पर एक बार सार्वजनिक उत्तर दें। 24 घंटे में समाप्त होगा।"
 }

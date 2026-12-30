@@ -443,6 +443,7 @@ model ConnectedAccount {
   postAnalytics           PostAnalytics[]
   analyticsSnapshots      AccountAnalyticsSnapshot[]
   pageComments PageComment[]
+  instagramReplyRules InstagramReplyRule[]
   socialActivityItems SocialActivityItem[]
   nativePostImport NativePostImport?
   importedNativePosts Post[] @relation("NativeSource")
@@ -697,6 +698,7 @@ model Post {
   media     MediaFile[]
   analytics PostAnalytics[]
   pageComments PageComment[]
+  instagramReplyRules InstagramReplyRule[]
   socialActivityItems SocialActivityItem[]
 
   @@unique([userId, idempotencyKey])
@@ -823,6 +825,32 @@ model PageComment {
   @@unique([accountId, key])
   @@index([accountId, postId, createdAt])
   @@map("page_comment")
+}
+
+// One explicit, single-use keyword reply per published Instagram post.
+model InstagramReplyRule {
+  id String @id @default(cuid())
+  accountId String
+  account ConnectedAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  postId String
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  mediaId String
+  keyword String
+  body String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@unique([accountId,postId])
+  @@index([mediaId, expiresAt])
+  @@map("instagram_reply_rule")
+}
+
+// Keep no message content or direct identifiers when an unsend arrives first.
+model InstagramUnsend {
+  digest String @id
+  expiresAt DateTime
+  @@index([expiresAt])
+  @@map("instagram_unsend")
 }
 
 model SocialActivityItem {

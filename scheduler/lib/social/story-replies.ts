@@ -1,5 +1,6 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 
 import { getVerifiedInstagramProfileIds, usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
@@ -9,9 +10,9 @@ import { authLogger } from "@/lib/logger";
 import { getPlatformOAuthConfig } from "@/lib/oauth/config";
 import { readMetaError } from "@/lib/oauth/meta-error";
 import { prisma } from "@/lib/prisma";
-import { decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
+import { decryptConnectedAccountSecrets, decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
 import { storiesEnabled } from "@/lib/social/permissions";
-import { BadRequestError } from "@/lib/utils/errors";
+import { BadRequestError, NotFoundError } from "@/lib/utils/errors";
 
 const day = 86_400_000;
 export function validSignature(raw: Buffer, signature: string, secret?: string) {
@@ -78,11 +79,101 @@ function* messages(entries: unknown[]) {
   }
 }
 
+const unsend = z.object({
+  sender: z.object({ id }),
+  recipient: z.object({ id }),
+  message: z.object({ mid: z.string().min(1).max(900), is_deleted: z.literal(true) }),
+});
+function deletionKey(viaPage: boolean, sender: string, recipient: string, mid: string) {
+  return createHash("sha256")
+    .update(JSON.stringify([viaPage, sender, recipient, mid]))
+    .digest("hex");
+}
+
+// Keep the unique activity key so a repeated delivery cannot resurrect a removed message.
+export async function eraseStory(tx: Prisma.TransactionClient, userId: string, accountId: string, itemId: string) {
+  const result = await tx.socialActivityItem.updateMany({
+    where: { id: itemId, userId, accountId, platform: "instagram", kind: "story_reply" },
+    data: { moderation: "deleted", body: "", author: Prisma.DbNull, providerData: Prisma.DbNull, canReply: false },
+  });
+  if (!result.count) throw new NotFoundError();
+  await tx.socialActivityReply.deleteMany({ where: { userId, accountId, activityItemId: itemId } });
+}
+
+async function forgetMessage(event: z.infer<typeof unsend>, viaPage: boolean) {
+  const { sender, recipient, message } = event;
+  const digest = deletionKey(viaPage, sender.id, recipient.id, message.mid);
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${digest},0))`;
+    await tx.instagramUnsend.upsert({
+      where: { digest },
+      create: { digest, expiresAt: new Date(Date.now() + day + 60_000) },
+      update: {},
+    });
+    const items = await tx.socialActivityItem.findMany({
+      where: {
+        platform: "instagram",
+        kind: "story_reply",
+        nativeId: "story:" + message.mid,
+        providerData: { path: ["recipient"], equals: sender.id },
+      },
+      select: {
+        id: true,
+        accountId: true,
+        userId: true,
+        providerData: true,
+        account: { select: { tokenMetadata: true, platformAccountId: true } },
+      },
+    });
+    for (const item of items) {
+      const original = z.object({ viaPage: z.boolean(), owner: id }).safeParse(item.providerData);
+      const meta = decryptTokenMetadata(item.account.tokenMetadata);
+      if (
+        original.success
+          ? original.data.viaPage !== viaPage || original.data.owner !== recipient.id
+          : usesInstagramFacebookLogin(meta) !== viaPage ||
+            ![item.account.platformAccountId, ...getVerifiedInstagramProfileIds(meta)].includes(recipient.id)
+      )
+        continue;
+      await eraseStory(tx, item.userId, item.accountId, item.id);
+    }
+  });
+  await prisma.instagramUnsend.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+}
+
+// A blocked or private profile must never prevent message delivery.
+async function senderProfile(sender: string, viaPage: boolean, token: string) {
+  const host = viaPage ? "graph.facebook.com" : "graph.instagram.com";
+  try {
+    const response = await fetch("https://" + host + "/v25.0/" + sender + "?fields=username,name", {
+      headers: { Authorization: "Bearer " + token },
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(1800),
+    });
+    if (!response.ok) return;
+    const profile = z
+      .object({ username: z.string().regex(/^[a-zA-Z0-9._]{1,30}$/u), name: z.string().max(150).nullish() })
+      .safeParse(await response.json());
+    if (profile.success)
+      return { username: profile.data.username, ...(profile.data.name && { name: profile.data.name }) };
+  } catch {
+    return;
+  }
+}
+
 export async function receiveStories(payload: unknown, { direct, page }: ReturnType<typeof webhookApps>) {
-  if (!storiesEnabled() || (!direct && !page)) return;
+  if (!direct && !page) return;
   const parsed = z.object({ object: z.literal("instagram"), entry: z.array(z.unknown()) }).safeParse(payload);
   if (!parsed.success) return;
   for (const value of messages(parsed.data.entry)) {
+    const deletion = unsend.safeParse(value);
+    if (deletion.success) {
+      if (page) await forgetMessage(deletion.data, true);
+      if (direct) await forgetMessage(deletion.data, false);
+      continue;
+    }
+    if (!storiesEnabled()) continue;
     const event = parseStoryEvent(value);
     if (!event) continue;
     // Webhook IDs can be the native number in the Instagram Story permalink.
@@ -111,7 +202,15 @@ export async function receiveStories(payload: unknown, { direct, page }: ReturnT
     }
     const accounts = await prisma.connectedAccount.findMany({
       where: { platform: "instagram", id: { in: receipts.map((r) => r.accountId) } },
-      select: { id: true, scope: true, userId: true, tokenMetadata: true, platformAccountId: true },
+      select: {
+        id: true,
+        scope: true,
+        userId: true,
+        accessToken: true,
+        refreshToken: true,
+        tokenMetadata: true,
+        platformAccountId: true,
+      },
     });
     let stored = 0;
     for (const account of accounts) {
@@ -133,23 +232,36 @@ export async function receiveStories(payload: unknown, { direct, page }: ReturnT
       const matches = receipts.filter((r) => r.accountId === account.id && r.userId === account.userId);
       if (matches.length !== 1) continue;
       const nativeId = "story:" + event.mid;
-      const result = await prisma.socialActivityItem.createMany({
-        skipDuplicates: true,
-        data: {
-          userId: account.userId,
-          accountId: account.id,
-          platform: "instagram",
-          postId: matches[0].postId,
-          kind: "story_reply",
-          nativeId,
-          nativePostId: event.story,
-          body: event.body,
-          providerData: { recipient: event.sender },
-          createdAtNative: event.eventAt,
-          eventAt: event.eventAt,
-          canReply: true,
-        },
+      const digest = deletionKey(viaPage, event.sender, event.recipient, event.mid);
+      const result = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${digest},0))`;
+        if (await tx.instagramUnsend.findUnique({ where: { digest } })) return { count: 0 };
+        return tx.socialActivityItem.createMany({
+          skipDuplicates: true,
+          data: {
+            userId: account.userId,
+            accountId: account.id,
+            platform: "instagram",
+            postId: matches[0].postId,
+            kind: "story_reply",
+            nativeId,
+            nativePostId: event.story,
+            body: event.body,
+            providerData: { recipient: event.sender, viaPage, owner: event.recipient },
+            createdAtNative: event.eventAt,
+            eventAt: event.eventAt,
+            canReply: true,
+          },
+        });
       });
+      if (result.count) {
+        const author = await senderProfile(event.sender, viaPage, decryptConnectedAccountSecrets(account).accessToken);
+        if (author)
+          await prisma.socialActivityItem.updateMany({
+            where: { accountId: account.id, nativeId, moderation: null },
+            data: { author },
+          });
+      }
       stored += result.count;
     }
     authLogger.info({ direct, page, stored }, "Processed Instagram Story reply.");
@@ -186,8 +298,12 @@ export async function subscribeStories(
     authLogger.warn({ viaPage }, "Instagram Story subscription failed. Reconnect to retry.");
   }
 }
-async function subscribe(profile: string, token: string, viaPage: boolean) {
-  if (!storiesEnabled()) return;
+export async function subscribe(
+  profile: string,
+  token: string,
+  viaPage: boolean,
+  field: "messages" | "comments" = "messages",
+) {
   const url = graph(viaPage, profile) + "/subscribed_apps";
   const headers = { Authorization: "Bearer " + token };
   const signal = AbortSignal.timeout(8000);
@@ -214,8 +330,14 @@ async function subscribe(profile: string, token: string, viaPage: boolean) {
   // Facebook Login needs the app installed on the linked Page via any Page field.
   // Instagram messages are configured in the app dashboard. The Page field
   // "messages" belongs to Messenger and requires a separate permission.
-  if (viaPage ? fields.size > 0 : fields.has("messages")) return;
-  fields.add(viaPage ? "feed" : "messages");
+  if (viaPage ? fields.size > 0 : fields.has(field)) {
+    authLogger.info(
+      { viaPage, field: viaPage ? "page" : field, installed: true },
+      "Confirmed Instagram webhook subscription.",
+    );
+    return true;
+  }
+  fields.add(viaPage ? "feed" : field);
   const response = await fetch(url, {
     method: "POST",
     redirect: "error",
@@ -226,6 +348,11 @@ async function subscribe(profile: string, token: string, viaPage: boolean) {
   if (!response.ok) return logSubscriptionFailure(response.status, viaPage, "subscribe", await readMetaError(response));
   const result = await response.json();
   if (!result.success) throw new BadRequestError("Could not subscribe to Instagram Story replies.");
+  authLogger.info(
+    { viaPage, field: viaPage ? "feed" : field, installed: true },
+    "Installed Instagram webhook subscription.",
+  );
+  return true;
 }
 function logSubscriptionFailure(
   status: number,

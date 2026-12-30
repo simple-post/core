@@ -14,6 +14,7 @@ import {
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
 import { accountsNeedingReconnect } from "@/lib/accounts/connection-summaries";
+import { usesInstagramFacebookLogin, getVerifiedInstagramProfileIds } from "@/lib/accounts/instagram-facebook";
 import { appSettings } from "@/lib/config/runtime";
 import { engagementPlatforms, hasEngagement } from "@/lib/engagement";
 import {
@@ -847,6 +848,12 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
         platform: item.platform,
         accountId: item.accountId,
         accountName: accountLabel(item.account),
+        ...(item.platform === "instagram" &&
+          item.kind === "comment" &&
+          item.postId &&
+          appSettings.INSTAGRAM_WEBHOOK_VERIFY_TOKEN &&
+          engaged.includes("instagram") &&
+          item.account.scope?.split(/[,\s]+/u).includes("instagram_business_manage_comments") && { canAutomate: true }),
         ...(item.platform === "instagram" && item.moderation === "hidden" && { hidden: true }),
         ...(item.kind === "story_reply" && { expiresAt: new Date(item.eventAt.getTime() + 86_400_000).toISOString() }),
         accountUsername: item.account.username ?? undefined,
@@ -860,7 +867,16 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
         author: item.author ? (object(item.author) as SocialComment["author"]) : undefined,
         canReply:
           item.canReply &&
-          (item.kind !== "story_reply" || storyOpen(item.eventAt)) &&
+          (item.kind !== "story_reply" ||
+            (storyOpen(item.eventAt) &&
+              (typeof object(item.providerData).viaPage !== "boolean" ||
+                item.account.scope
+                  ?.split(/[,\s]+/u)
+                  .includes(
+                    object(item.providerData).viaPage
+                      ? "instagram_manage_messages"
+                      : "instagram_business_manage_messages",
+                  ) === true))) &&
           !(item.platform === "threads" && reply?.status === "sent") &&
           (item.platform !== "linkedin" ||
             item.kind !== "mention" ||
@@ -1862,6 +1878,86 @@ async function checkThreadsReply(account: ConnectedAccount, item: Awaited<Return
   throw unavailable;
 }
 
+/** Re-read the top-level comment on the selected media before consuming a single-use rule. */
+export async function matchInstagramComment(ownerId: string, mediaId: string, commentId: string, text: string) {
+  const rules = await prisma.instagramReplyRule.findMany({
+    where: { mediaId, keyword: text, expiresAt: { gt: new Date() } },
+    include: { account: true, post: { select: { accountResults: true, userId: true } } },
+  });
+  for (const rule of rules) {
+    const { account, post } = rule;
+    if (
+      account.platform !== "instagram" ||
+      post.userId !== account.userId ||
+      !account.scope?.split(/[,\s]+/u).includes("instagram_business_manage_comments")
+    )
+      continue;
+    const receipt = object(object(post.accountResults)[account.id]);
+    if (receipt.success !== true || receipt.postId !== mediaId) continue;
+    const connected = decryptConnectedAccountSecrets(account);
+    const owners = new Set([account.platformAccountId, ...getVerifiedInstagramProfileIds(connected.tokenMetadata)]);
+    if (
+      usesInstagramFacebookLogin(connected.tokenMetadata) ||
+      !owners.has(ownerId) ||
+      !(await hasEngagement("instagram", account.userId)) ||
+      !(await hasPlatformFeature(account.userId, "SOCIAL_INBOX", "instagram"))
+    )
+      continue;
+    const target = {
+      key: account.id + ":" + mediaId,
+      accountId: account.id,
+      postId: rule.postId,
+      nativePostId: mediaId,
+      nativeUrl: safeNativeUrl(typeof receipt.postUrl === "string" ? receipt.postUrl : undefined),
+    };
+    const result = await listSocialPostComments(socialAccount(connected), target, { limit: 50 });
+    if (!result.ok) continue;
+    const row = result.data.data.find((c) => c.nativeId === commentId);
+    if (
+      !row ||
+      row.nativePostId !== mediaId ||
+      row.body.trim() !== rule.keyword ||
+      row.parentNativeId ||
+      !row.canReply ||
+      !row.createdAt ||
+      !(Date.parse(row.createdAt) >= rule.createdAt.getTime()) ||
+      !row.author?.id ||
+      owners.has(row.author.id) ||
+      isSelf(connected, target, row) ||
+      result.data.data.some((c) => c.parentNativeId === commentId && isSelf(connected, target, c))
+    )
+      continue;
+    const item = await prisma.$transaction(async (tx) => {
+      await saveItems(tx, account.userId, connected, target, "comments", [row]);
+      const current = await tx.socialActivityItem.findFirst({
+        where: {
+          userId: account.userId,
+          accountId: account.id,
+          nativeId: commentId,
+          postId: rule.postId,
+          moderation: null,
+          kind: "comment",
+          canReply: true,
+          isOwnActivity: false,
+          replies: { none: {} },
+        },
+        select: { id: true },
+      });
+      if (!current) return;
+      const claim = await tx.instagramReplyRule.deleteMany({ where: { id: rule.id, expiresAt: { gt: new Date() } } });
+      if (claim.count) return current;
+    });
+    // Claim once before contacting Meta. Never retry a write with unknown delivery.
+    if (item)
+      await sendSocialReply(account.userId, {
+        itemId: item.id,
+        body: rule.body,
+        workspaceId: account.workspaceId,
+        idempotencyKey: "ig_rule_" + rule.id,
+      });
+  }
+}
+
 export async function sendSocialReply(
   userId: string,
   input: {
@@ -1908,7 +2004,13 @@ export async function sendSocialReply(
   )
     throw new BadRequestError("Reconnect this Page with LinkedIn comment permissions.");
   await requireSocialInbox(userId);
-  if (item.kind === "story_reply") validateStoryTarget(account, object(item.providerData).recipient);
+  if (item.kind === "story_reply") {
+    const target = object(item.providerData);
+    // Sender IDs are scoped to the Meta app that received the Story response.
+    if (typeof target.viaPage === "boolean" && target.viaPage !== usesInstagramFacebookLogin(account.tokenMetadata))
+      throw new BadRequestError("Reconnect Instagram to reply privately.");
+    validateStoryTarget(account, target.recipient);
+  }
   if (item.platform === "threads") {
     await checkThreadsReply(account, item);
     // A competing delivery can finish during a paginated read. The pending
@@ -1947,6 +2049,16 @@ export async function sendSocialReply(
     throw new ConflictError("A reply is already pending for this item, or this key belongs to a different reply.");
   }
 
+  if (
+    item.kind === "story_reply" &&
+    !(await prisma.socialActivityItem.findFirst({
+      where: { id: item.id, userId, accountId: item.accountId, moderation: null, canReply: true },
+      select: { id: true },
+    }))
+  ) {
+    await prisma.socialActivityReply.deleteMany({ where: { id: reply.id, status: "pending" } });
+    throw new NotFoundError("Social inbox item not found");
+  }
   const response = await (
     item.kind === "story_reply"
       ? sendStoryReply(account, object(item.providerData).recipient, body)

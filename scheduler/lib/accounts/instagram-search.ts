@@ -22,6 +22,28 @@ type GraphResult = {
   business?: { id?: string };
   instagram_business_account?: { id?: string };
 };
+// Only used to explain an empty list. A missing or denied field does not
+// establish ineligibility, and a positive flag cannot authorize a product.
+export async function instagramTaggingUnavailable(igId: string, token: string): Promise<boolean> {
+  if (!/^\d+$/u.test(igId)) return false;
+  try {
+    const response = await fetch(
+      "https://graph.facebook.com/v25.0/" + igId + "?fields=id,shopping_product_tag_eligibility",
+      {
+        headers: { Authorization: "Bearer " + token },
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(2000),
+      },
+    );
+    if (!response.ok) return false;
+    const profile = await response.json();
+    return profile?.id === igId && profile.shopping_product_tag_eligibility === false;
+  } catch {
+    return false;
+  }
+}
+
 export async function searchInstagramTags(
   igId: string,
   token: string,

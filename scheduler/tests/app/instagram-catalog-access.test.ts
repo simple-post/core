@@ -43,7 +43,8 @@ it("distinguishes a refused grant, an outage and an empty catalog", async () => 
     .spyOn(global, "fetch")
     .mockResolvedValueOnce(Response.json({ error: { code: 10 } }, { status: 400 }))
     .mockResolvedValueOnce(new Response("sensitive", { status: 503 }))
-    .mockResolvedValueOnce(Response.json({ data: [] }));
+    .mockResolvedValueOnce(Response.json({ data: [] }))
+    .mockResolvedValueOnce(new Response(null, { status: 403 }));
   const scope = "instagram_basic instagram_shopping_tag_products";
   const forbidden = await request(scope);
   expect(await forbidden.json()).toMatchObject({ reason: "permission", canConnect: true });
@@ -52,6 +53,24 @@ it("distinguishes a refused grant, an outage and an empty catalog", async () => 
   const empty = await request(scope);
   expect(await empty.json()).toEqual({ results: [] });
 });
+
+it.each([
+  ["123", false, true],
+  ["123", true, false],
+  ["123", undefined, false],
+  ["456", false, false],
+])(
+  "explains an empty list only for explicit ineligibility on the connected profile %s %s",
+  async (id, eligible, warn) => {
+    const fetcher = jest
+      .spyOn(global, "fetch")
+      .mockResolvedValueOnce(Response.json({ data: [] }))
+      .mockResolvedValueOnce(Response.json({ id, shopping_product_tag_eligibility: eligible }));
+    const response = await request("instagram_shopping_tag_products");
+    expect(await response.json()).toEqual({ results: [], ...(warn && { taggingUnavailable: true }) });
+    expect(String(fetcher.mock.calls[1][0])).toContain("/123?fields=id,shopping_product_tag_eligibility");
+  },
+);
 
 it("keeps inventory owner-only and requires a distinct grant before reading Page stock", async () => {
   const fetcher = jest

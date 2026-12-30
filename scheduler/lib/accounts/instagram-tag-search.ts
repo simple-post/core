@@ -3,6 +3,7 @@ import { z } from "zod";
 import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import {
   InstagramSearchPermissionError,
+  instagramTaggingUnavailable,
   searchInstagramTags,
   type InstagramSearchKind,
 } from "@/lib/accounts/instagram-search";
@@ -70,7 +71,14 @@ export async function searchAccountInstagramTags(
         }),
       };
     }
-    return { results: await searchInstagramTags(account.platformAccountId, accessToken, kind, query, catalogId) };
+    const results = await searchInstagramTags(account.platformAccountId, accessToken, kind, query, catalogId);
+    if (
+      kind === "catalog" &&
+      results.length === 0 &&
+      (await instagramTaggingUnavailable(account.platformAccountId, accessToken))
+    )
+      return { results, taggingUnavailable: true } as const;
+    return { results };
   } catch (error) {
     if (shopping && error instanceof InstagramSearchPermissionError) return permission;
     return { results: null, reason: "unavailable", canConnect: false } as const;

@@ -50,6 +50,7 @@ export function TagSearch({
   const { copy } = useUiCopy();
   const [query, setQuery] = useState("");
   const [catalogs, setCatalogs] = useState<Match[]>();
+  const [taggingUnavailable, setTaggingUnavailable] = useState(false);
   const [catalogId, setCatalogId] = useState("");
   const [stock, setStock] = useState<Match[]>();
   const [matches, setMatches] = useState<Match[]>();
@@ -82,8 +83,10 @@ export function TagSearch({
       const payload = await response.json();
       if (response.ok) {
         if (inventory) setStock(payload.results);
-        else if (listCatalogs) setCatalogs(payload.results);
-        else setMatches(payload.results);
+        else if (listCatalogs) {
+          setTaggingUnavailable(payload.taggingUnavailable === true);
+          setCatalogs(payload.results);
+        } else setMatches(payload.results);
       } else {
         if (kind === "product" && payload.reason === "permission" && payload.canConnect)
           setConnect(
@@ -148,7 +151,9 @@ export function TagSearch({
           )}
           {catalogs?.length === 0 && (
             <span role="status">
-              {copy("No catalogs available for this Instagram account.")}{" "}
+              {taggingUnavailable
+                ? copy("This Instagram account is not eligible for product tagging.")
+                : copy("No catalogs available for this Instagram account.")}{" "}
               <AppLink
                 href="https://business.facebook.com/commerce/"
                 target="_blank"

@@ -76,7 +76,8 @@ it("keeps business inventory read-only and links to Commerce Manager for an empt
       ok: true,
       json: async () => ({ results: [{ id: "401", label: "Prints · Poster · SP · out of stock" }] }),
     })
-    .mockResolvedValueOnce({ ok: true, json: async () => ({ results: [] }) });
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ results: [] }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ results: [], taggingUnavailable: true }) });
   global.fetch = fetcher;
   try {
     render(createElement(InstagramOptions, { ...props, onChange, viaFacebook: true, advanced: true }));
@@ -87,6 +88,9 @@ it("keeps business inventory read-only and links to Commerce Manager for an empt
     const commerce = await screen.findByText("Commerce Manager");
     expect(commerce.getAttribute("href")).toBe("https://business.facebook.com/commerce/");
     expect(screen.queryByText(/Prints · Poster/)).toBeNull();
+    expect(screen.getByText(/No catalogs available/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Show catalogs"));
+    expect(await screen.findByText(/not eligible for product tagging/)).toBeTruthy();
     expect(onChange).not.toHaveBeenCalled();
   } finally {
     global.fetch = original;

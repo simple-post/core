@@ -87,6 +87,7 @@ it("keeps the platform defaults separate from explicit exceptions", async () => 
     "bluesky",
     "pinterest",
     "tiktok",
+    "youtube",
   ]);
   expect(await featurePlatforms("u", "SOCIAL_INBOX", client(null))).toEqual(["x", "twitter", "bluesky"]);
   expect(await featurePlatforms("u", "SOCIAL_INBOX", client({ restrictPlatforms: true, platforms: [] }))).toEqual([]);

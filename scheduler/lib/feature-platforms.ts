@@ -22,7 +22,9 @@ export function storedPlatformNames(platforms: readonly string[]): string[] {
 function releasePlatforms(feature: PlatformFeature) {
   // Never part of a plan, so only an individual grant opens it.
   if (feature === "ENGAGEMENT_ADVANCED") return [];
-  return storedPlatformNames(feature === "POST_ANALYTICS" ? ["x", "bluesky", "pinterest", "tiktok"] : ["x", "bluesky"]);
+  return storedPlatformNames(
+    feature === "POST_ANALYTICS" ? ["x", "bluesky", "pinterest", "tiktok", "youtube"] : ["x", "bluesky"],
+  );
 }
 /** No list means inherited access. An empty list grants no platforms. */
 export async function featurePlatforms(

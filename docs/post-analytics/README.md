@@ -218,5 +218,6 @@ all their previous platforms until edited. Connections and saved metrics are
 retained. When a user needs an extra provider permission for a newly allowed
 platform, reconnect the account to grant it.
 
-YouTube analytics are dashboard-only even for users granted YouTube. The
+Every hosted plan includes YouTube analytics in the signed-in web dashboard.
+Select **YouTube** in Analytics to see video metrics and channel reports. The
 public API, CLI and MCP omit YouTube metrics from totals and results.

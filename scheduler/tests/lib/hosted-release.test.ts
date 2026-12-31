@@ -29,6 +29,9 @@ it.each(["dev", "prod"])("enables the hosted release in %s without grants", asyn
       await import("@/lib/billing/plans");
     const { getUiFeatures } = await import("@/lib/ui-features");
     const { featurePlatforms } = await import("@/lib/feature-platforms");
+    const { analyticsPlatforms } = await import("@/lib/post-analytics/platform-access");
+    const { analyticsImplemented } = await import("@/lib/post-analytics/platform-support");
+    const { splitPlatformSupport } = await import("@/lib/platform-support");
     const { hasPhotoVideoAccess } = await import("@/lib/photo-video/access");
 
     expect(BILLING_PLANS.map(({ key }) => key)).toEqual(["starter", "creator", "studio", "agency"]);
@@ -57,7 +60,13 @@ it.each(["dev", "prod"])("enables the hosted release in %s without grants", asyn
       "bluesky",
       "pinterest",
       "tiktok",
+      "youtube",
     ]);
+    const web = await analyticsPlatforms(user.id, "workspace-owner", true);
+    const support = splitPlatformSupport(web, analyticsImplemented, "analytics");
+    expect(support.supported).toContain("youtube");
+    expect(support.comingSoon).not.toContain("youtube");
+    expect(await analyticsPlatforms(user.id, "workspace-owner")).not.toContain("youtube");
     expect(await featurePlatforms(user.id, "SOCIAL_INBOX")).toEqual(["x", "twitter", "bluesky"]);
     expect(await hasPhotoVideoAccess(user.id)).toBe(true);
 

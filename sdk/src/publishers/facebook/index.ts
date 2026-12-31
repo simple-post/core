@@ -143,7 +143,12 @@ export class FacebookPublisher extends Publisher {
     const accepted = { id: postId, error: PostErrorType.NO_ERROR };
     const warning = "Facebook accepted the post. Check the original Page mentions on Facebook.";
     type Tag = { id?: string | number; type?: string };
-    type Receipt = { is_published?: boolean; message?: string; message_tags?: Tag[] | Record<string, Tag[]> };
+    type Receipt = {
+      is_published?: boolean;
+      message?: string;
+      message_tags?: Tag[] | Record<string, Tag[]>;
+      permalink_url?: string;
+    };
     const inspect = (receipt: Receipt) => {
       const tags = receipt?.message_tags;
       const rows = Array.isArray(tags)
@@ -165,7 +170,7 @@ export class FacebookPublisher extends Publisher {
       const read = async () => {
         const response = await this.client.get<Receipt>(`/${postId}`, {
           headers,
-          params: { fields: "is_published,message,message_tags" },
+          params: { fields: "is_published,message,message_tags,permalink_url" },
           timeout: 5000,
           maxRedirects: 0,
         });
@@ -191,7 +196,18 @@ export class FacebookPublisher extends Publisher {
       );
     }
     const { verified, missing, hasMessage, tagCount } = inspect(receipt);
-    if (scheduled || receipt?.is_published === true) return verified ? accepted : { ...accepted, message: warning };
+    if (scheduled) return verified ? accepted : { ...accepted, message: warning };
+    // A Page's public URL can use a different ID from the Graph Page ID.
+    // Only expose the native post link once publication is confirmed.
+    const link = receipt?.permalink_url;
+    const publishedResult =
+      typeof link === "string" &&
+      /^https:\/\/(?:www\.)?facebook\.com\/[a-zA-Z0-9][a-zA-Z0-9.]*\/posts\/(?:[0-9]+|pfbid[a-zA-Z0-9]+)\/?$/u.test(
+        link,
+      )
+        ? { ...accepted, url: link }
+        : accepted;
+    if (receipt?.is_published === true) return verified ? publishedResult : { ...publishedResult, message: warning };
     if (receipt?.is_published !== false)
       throw new PostError(
         PostErrorType.API_ERROR,
@@ -209,7 +225,7 @@ export class FacebookPublisher extends Publisher {
     // Promote this exact object once. An ambiguous response is never permission to create another feed post.
     try {
       const published = await this.client.post(`/${postId}`, { is_published: true }, { headers, maxRedirects: 0 });
-      if (published.data?.success === true || published.data === true) return accepted;
+      if (published.data?.success === true || published.data === true) return publishedResult;
     } catch (error) {
       this.throwIfCredentialRevoked(error);
     }

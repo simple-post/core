@@ -155,6 +155,48 @@ describe("FacebookPublisher", () => {
     const contentWithMentions = { text: "Hello One and Two" };
     const complete = { is_published: false, message: "Hello One and Two", message_tags: [{ id: "11" }, { id: "22" }] };
 
+    it("uses the native Facebook post link after verified publication even when its Page ID differs", async () => {
+      const url = "https://www.facebook.com/987/posts/456";
+      mockAxiosInstance.post
+        .mockResolvedValueOnce({ data: { id: "123_456" } })
+        .mockResolvedValueOnce({ data: { success: true } });
+      mockAxiosInstance.get.mockResolvedValueOnce({ data: { ...complete, permalink_url: url } });
+      await expect(publisher.postContent(contentWithMentions, mentionOptions)).resolves.toMatchObject({
+        id: "123_456",
+        url,
+      });
+      expect(mockAxiosInstance.get).toHaveBeenCalledWith(
+        "/123_456",
+        expect.objectContaining({ params: { fields: "is_published,message,message_tags,permalink_url" } }),
+      );
+      expect(mockAxiosInstance.post).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      undefined,
+      "https://www.facebook.com.example.org/123/posts/456",
+      "https://facebook.com/123/posts/456?token=value",
+      "https://www.facebook.com/123/posts/456/../../settings",
+    ])("keeps the existing fallback for a missing or unexpected permalink (%s)", async (link) => {
+      mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: "123_456" } }).mockResolvedValueOnce({ data: true });
+      mockAxiosInstance.get.mockResolvedValueOnce({ data: { ...complete, permalink_url: link } });
+      const result = await publisher.postContent(contentWithMentions, mentionOptions);
+      expect(result.id).toBe("123_456");
+      expect(result.url).toBeUndefined();
+    });
+
+    it("keeps the private link out of a scheduled post receipt", async () => {
+      mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: "123_456" } });
+      mockAxiosInstance.get.mockResolvedValueOnce({
+        data: { ...complete, permalink_url: "https://www.facebook.com/987/posts/456" },
+      });
+      const result = await publisher.postContent(contentWithMentions, {
+        facebook: { ...mentionOptions.facebook, publishAt: new Date(Date.now() + 3_600_000).toISOString() },
+      });
+      expect(result.url).toBeUndefined();
+      expect(mockAxiosInstance.post).toHaveBeenCalledTimes(1);
+    });
+
     it.each([
       [
         { is_published: false, message: "Hello One and .", message_tags: [{ id: "11" }] },

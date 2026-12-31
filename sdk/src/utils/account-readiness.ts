@@ -259,23 +259,19 @@ export async function checkAccountReadiness(
     case "facebook": {
       const credentials = options?.facebook?.credentials;
       if (credentials) {
-        const page = await get<{ id?: string; tasks?: string[] }>(
+        // Tasks belong to the user’s /me/accounts edge, not the Page node queried with a Page token.
+        const page = await get<{ id?: string; can_post?: boolean }>(
           `https://graph.facebook.com/v25.0/${encodeURIComponent(credentials.pageId)}`,
           credentials.pageAccessToken,
-          { fields: "id,tasks" },
+          { fields: "id,can_post" },
         );
-        if (
-          page.tasks &&
-          !page.tasks.some((task) => ["CREATE_CONTENT", "MANAGE", "PROFILE_PLUS_CREATE_CONTENT"].includes(task))
-        )
+        if (page?.id !== credentials.pageId || typeof page.can_post !== "boolean")
+          issues.push(readinessFailure(platform, null));
+        else if (!page.can_post)
           block(
             displayMessage(
               "This Facebook Page connection does not have permission to create content. Reconnect with Page publishing access.",
             ),
-          );
-        else if (!page.tasks)
-          warning(
-            displayMessage("Facebook did not expose Page publishing tasks; publishing permission remains unverified."),
           );
       }
 

@@ -61,6 +61,36 @@ it("distinguishes definitive token failures from optional scope failures without
   });
 });
 
+describe("Facebook Page preflight", () => {
+  const check = () =>
+    checkAccountReadiness("facebook", {}, { facebook: { credentials: { pageId: "123", pageAccessToken: "secret" } } });
+
+  it("reads can_post on the publishing Page using its Page token", async () => {
+    get.mockResolvedValueOnce({ data: { id: "123", can_post: true } });
+    expect(await check()).toEqual([]);
+    expect(get).toHaveBeenCalledWith(
+      "https://graph.facebook.com/v25.0/123",
+      expect.objectContaining({ headers: { Authorization: "Bearer secret" }, params: { fields: "id,can_post" } }),
+    );
+    expect(axios.post).not.toHaveBeenCalled();
+  });
+
+  it("blocks an explicit denial from the selected Page", async () => {
+    get.mockResolvedValueOnce({ data: { id: "123", can_post: false } });
+    expect(await check()).toContainEqual(expect.objectContaining({ severity: "error", code: "account_ineligible" }));
+  });
+
+  it.each([{ id: "123" }, { id: "123", can_post: "false" }, { id: "456", can_post: true }, { can_post: false }])(
+    "warns when the Page cannot be verified (%j)",
+    async (data) => {
+      get.mockResolvedValueOnce({ data });
+      expect(await check()).toContainEqual(
+        expect.objectContaining({ severity: "warning", code: "account_readiness_unverified" }),
+      );
+    },
+  );
+});
+
 describe("Threads reply preflight", () => {
   const check = () =>
     checkAccountReadiness(

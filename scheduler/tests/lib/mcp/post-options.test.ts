@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { getBillingStatus } from "@/lib/billing/subscriptions";
 import { PostsModel } from "@/lib/db";
+import { toMcpErrorDiagnostic } from "@/lib/mcp/tool-errors";
 import {
   createPost,
   createPostOutputSchema,
@@ -30,7 +31,11 @@ jest.mock("@/lib/media-ingestion", () => ({
   ingestPostMedia: jest.fn(async (_userId, input) => input),
 }));
 jest.mock("@/lib/prisma", () => ({
-  prisma: { $transaction: jest.fn(), connectedAccount: { findMany: jest.fn() }, post: { update: jest.fn() } },
+  prisma: {
+    $transaction: jest.fn(),
+    connectedAccount: { findMany: jest.fn() },
+    post: { update: jest.fn() },
+  },
 }));
 jest.mock("@/lib/mcp/tools/accounts", () => ({
   ...jest.requireActual("@/lib/mcp/tools/accounts"),
@@ -1033,6 +1038,40 @@ it("tells the client a fittable failure is retryable with imageFit", async () =>
   expect(error).toMatchObject({ code: "POST_IMAGE_FIT_AVAILABLE", recovery: "retry_with_image_fit" });
   expect(error.maxAutomaticRetries).toBe(1);
   expect(savePost).not.toHaveBeenCalled();
+});
+
+it("offers a Threads-only edit without saving or retrying the scheduled update", async () => {
+  jest
+    .mocked(prisma.connectedAccount.findMany)
+    .mockResolvedValueOnce([{ id: "threads-1", platform: "threads" }] as never);
+  loadPost.mockResolvedValue({
+    id: "post-1",
+    message: "Original",
+    status: "scheduled",
+    accountIds: ["threads-1"],
+    media: [],
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    scheduledFor: new Date(Date.now() + 86_400_000),
+  });
+  const errors = [{ platform: "threads", severity: "error", code: "text_too_long", message: "Too long" }];
+  (validatePostForAccounts as jest.Mock).mockResolvedValueOnce({
+    accounts: [{ id: "threads-1", platform: "threads" }],
+    platforms: ["threads"],
+    results: [{ accountId: "threads-1", platform: "threads", isValid: false, errors, warnings: [] }],
+    summary: { isValid: false, errors, warnings: [] },
+  });
+  const error = await updateScheduledPost(
+    "user-1",
+    updateScheduledPostSchema.parse({ postId: "post-1", message: "A".repeat(501) }),
+  ).catch((error_) => error_);
+  expect(error).toMatchObject({ code: "POST_VALIDATION_FAILED" });
+  expect(toMcpErrorDiagnostic(error)).toMatchObject({
+    suggestion: expect.stringContaining("shorter Threads version"),
+    recovery: "stop",
+    maxAutomaticRetries: 0,
+  });
+  expect(updatePost).not.toHaveBeenCalled();
 });
 
 it("leaves a non-fittable failure as a plain stop", async () => {

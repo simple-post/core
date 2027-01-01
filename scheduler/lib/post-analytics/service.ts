@@ -337,7 +337,11 @@ export async function refreshPostAnalytics(params: {
         }
       } catch (error) {
         const timedOut = error instanceof DeadlineExceededError;
-        if (timedOut) log.warn({ accountId }, "Post analytics provider did not answer before the deadline");
+        if (timedOut)
+          log.warn(
+            { accountId, platform: rows[0]?.platform, postCount: rows.length },
+            "Post analytics provider did not answer before the deadline",
+          );
         else log.error({ err: serializeError(error), accountId }, "Post analytics refresh failed for account");
         // Back off so a broken or hanging account cannot occupy the front of the queue on every
         // run. Clearing the lease also makes a late provider answer a no-op (storeResults
@@ -355,7 +359,7 @@ export async function refreshPostAnalytics(params: {
               new Date().toISOString(),
             ),
           ),
-          { keepFetchedAt: true, unsentXReservations },
+          { keepFetchedAt: true, unsentXReservations, backgroundTimeout: timedOut && params.reason === "background" },
         ).catch(() => releaseLease(rows, leaseToken));
         outcome.failed += rows.length;
       }
@@ -694,7 +698,7 @@ function failure(
 async function storeResults(
   rows: ClaimedRow[],
   results: SdkPostAnalytics[],
-  options: { keepFetchedAt?: boolean; unsentXReservations?: ReadonlySet<string> } = {},
+  options: { keepFetchedAt?: boolean; backgroundTimeout?: boolean; unsentXReservations?: ReadonlySet<string> } = {},
 ): Promise<void> {
   const now = new Date();
   for (const row of rows) {
@@ -729,6 +733,7 @@ async function storeResults(
             status: result.status,
             failureCount,
             deferred: result.deferred,
+            backgroundTimeoutPlatform: options.backgroundTimeout ? row.platform : undefined,
             now,
           }),
           leaseToken: null,

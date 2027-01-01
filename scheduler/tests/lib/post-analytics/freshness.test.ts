@@ -23,6 +23,22 @@ describe("analytics freshness", () => {
     expect(delay("not_found", 1)).toBe(7 * 24 * HOUR);
   });
 
+  it.each(["threads", "instagram"])("retries only the first %s background timeout early", (platform) => {
+    const params = {
+      publishedAt: ago(HOUR),
+      now,
+      status: "error" as const,
+      failureCount: 1,
+      backgroundTimeoutPlatform: platform,
+    };
+    const delay = (options: Parameters<typeof nextRefreshAt>[0]) => nextRefreshAt(options).getTime() - now.getTime();
+    expect(delay(params)).toBe(5 * 60_000);
+    expect(delay({ ...params, failureCount: 2 })).toBe(2 * HOUR);
+    expect(delay({ ...params, status: "rate_limited" })).toBe(30 * 60_000);
+    expect(delay({ ...params, backgroundTimeoutPlatform: "x" })).toBe(HOUR);
+    expect(delay({ ...params, backgroundTimeoutPlatform: undefined })).toBe(HOUR);
+  });
+
   it("retries deferred lookups promptly even after earlier permission failures", () => {
     const next = nextRefreshAt({ publishedAt: ago(HOUR), status: "pending", failureCount: 6, deferred: true, now });
     expect(next.getTime() - now.getTime()).toBe(120_000);

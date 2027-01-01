@@ -1,5 +1,5 @@
 import { isMcpBillingDenial, McpToolError, mcpToolLogLevel, toMcpErrorDiagnostic } from "@/lib/mcp/tool-errors";
-import { BadRequestError, PaymentRequiredError } from "@/lib/utils/errors";
+import { BadRequestError, PaymentRequiredError, ValidationError } from "@/lib/utils/errors";
 
 describe("toMcpErrorDiagnostic", () => {
   it("preserves structured MCP recovery instructions", () => {
@@ -18,6 +18,15 @@ describe("toMcpErrorDiagnostic", () => {
       recovery: "retry_same",
       maxAutomaticRetries: 1,
       message: "Retry once.",
+    });
+  });
+
+  it("offers a user-approved time when slots are full without retrying", () => {
+    const error = new ValidationError({ reason: "NO_FREE_POSTING_SLOT" });
+    expect(toMcpErrorDiagnostic(error)).toMatchObject({
+      recovery: "stop",
+      maxAutomaticRetries: 0,
+      suggestion: expect.stringContaining("time the user approved"),
     });
   });
 

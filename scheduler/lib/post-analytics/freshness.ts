@@ -47,10 +47,20 @@ export function nextRefreshAt(params: {
   status: AnalyticsStatus | "pending";
   failureCount: number;
   deferred?: boolean;
+  backgroundTimeoutPlatform?: string;
   now?: Date;
 }): Date {
   const now = params.now ?? new Date();
   if (params.deferred) return new Date(now.getTime() + FORCED_REFRESH_MIN_INTERVAL_MS);
+  // Give a transient Meta timeout one early retry. Repeated timeouts use
+  // normal backoff, and paid reads and quota responses keep their schedules.
+  if (
+    params.status === "error" &&
+    params.failureCount === 1 &&
+    (params.backgroundTimeoutPlatform === "instagram" || params.backgroundTimeoutPlatform === "threads")
+  ) {
+    return new Date(now.getTime() + 5 * MINUTE);
+  }
   const delay =
     params.status === "ok"
       ? freshnessWindowMs(params.publishedAt, now)

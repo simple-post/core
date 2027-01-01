@@ -17,6 +17,9 @@ function makeQueryClient() {
     // — structural identifiers, never request values.
     queryCache: new QueryCache({
       onError: (error, query) => {
+        // The API records expired sessions and the billing query rechecks sign-in.
+        if (error instanceof ApiResponseError && error.status === 401 && query.queryKey[0] === queryKeys.billing[0])
+          return;
         if (error instanceof ApiResponseError && error.status === 402) {
           // Access can expire while the dashboard is open. Ask the server for
           // fresh billing status so the gate can show the subscription CTA.
@@ -40,7 +43,7 @@ function makeQueryClient() {
         staleTime: 60 * 1000, // 1 minute
         refetchOnWindowFocus: false,
         retry: (failureCount, error) =>
-          !(error instanceof ApiResponseError && error.status === 402) && failureCount < 3,
+          !(error instanceof ApiResponseError && [401, 402].includes(error.status)) && failureCount < 3,
       },
     },
   });

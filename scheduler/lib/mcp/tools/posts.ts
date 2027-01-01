@@ -904,8 +904,12 @@ function validationFailureError(
   message: AuthoredMessage,
   canOfferImageFitting: boolean,
   logContext: { accountIds: string[]; platforms: string[] },
+  threadsTextTooLong: boolean,
 ): McpToolError {
   return new McpToolError({
+    suggestion: threadsTextTooLong
+      ? "Propose a shorter Threads version. Ask for approval before saving and preserve all existing entries for other destinations when replacing accountOverrides."
+      : undefined,
     code: canOfferImageFitting ? "POST_IMAGE_FIT_AVAILABLE" : "POST_VALIDATION_FAILED",
     message: canOfferImageFitting
       ? serverMessage("{{message}} {{help}}", { message, help: serverMessage(IMAGE_FIT_HELP) })
@@ -1446,13 +1450,17 @@ export async function updateScheduledPost(
   // Drafts save unconditionally here too; the returned `validation` is what
   // tells the user the draft is not publishable yet.
   if (targetPostingMode === "schedule" && !validation.isValid) {
-    const errorMessages = joinedValidationMessages(validation.accounts.flatMap((account) => account.errors));
+    const errors = validation.accounts.flatMap((account) => account.errors);
+    const errorMessages = joinedValidationMessages(errors);
     throw validationFailureError(
       serverMessage("Couldn't save these changes because the scheduled post would be invalid: {{errors}}", {
         errors: errorMessages,
       }),
       validation.imageFitHelp !== undefined,
       { accountIds, platforms: validation.platforms },
+      validation.accounts.some(
+        (account) => account.platform === "threads" && account.errors.some((issue) => issue.code === "text_too_long"),
+      ),
     );
   }
 
@@ -1865,6 +1873,7 @@ export async function createPost(
           }),
       canOfferImageFitting,
       { accountIds: input.accountIds, platforms: validation.platforms },
+      validation.summary.errors.some((issue) => issue.platform === "threads" && issue.code === "text_too_long"),
     );
   }
 

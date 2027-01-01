@@ -56,6 +56,7 @@ interface InstagramPublishErrorLike {
 
 /** Safe diagnostic fields only: never Axios config/request objects, media URLs or tokens. */
 interface InstagramDiagnostic {
+  mediaIndex?: number;
   phase: InstagramPhase;
   containerId?: string;
   httpStatus?: number;
@@ -511,14 +512,17 @@ export class InstagramPublisher extends Publisher {
     } catch (error: unknown) {
       this.throwIfCredentialRevoked(error);
       if (error instanceof PostError && error.errorType === PostErrorType.CREDENTIALS_ERROR) throw error;
-      const apiMessage = this.failureMessage(error);
-      this.logger.error(`Failed to create Instagram media object: ${apiMessage}`);
+      const provider = this.providerError(error);
+      const message =
+        provider?.code === -2 && provider.error_subcode === 2_207_003
+          ? `Instagram timed out downloading media item ${mediaIndex + 1}.`
+          : `Failed to create media object: ${this.failureMessage(error)}`;
+      this.logger.error(message);
 
-      throw new PostError(
-        PostErrorType.PREPARATION_ERROR,
-        `Failed to create media object: ${apiMessage}`,
-        this.diagnostic(error, { phase: "create_media" }),
-      );
+      throw new PostError(PostErrorType.PREPARATION_ERROR, message, {
+        ...this.diagnostic(error, { phase: "create_media" }),
+        mediaIndex,
+      });
     }
   }
 

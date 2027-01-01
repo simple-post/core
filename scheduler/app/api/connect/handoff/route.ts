@@ -15,7 +15,21 @@ export async function POST(request: NextRequest) {
   try {
     const session = await requireAuth(request, { action: "connect_social_account_handoff" });
     measurementUserId = session.user.id;
-    const { platform, handoffToken } = await request.json();
+    let body;
+    try {
+      body = await request.json();
+    } catch (error) {
+      // The browser can navigate away while the incoming body is streaming.
+      // Scope cancellation to the read so real OAuth and database errors still surface.
+      if (
+        request.signal.aborted ||
+        (error instanceof Error && (error.name === "AbortError" || ("code" in error && error.code === "ECONNRESET")))
+      ) {
+        return new NextResponse(null, { status: 499 });
+      }
+      throw error;
+    }
+    const { platform, handoffToken } = body;
     if (typeof platform !== "string" || !isSocialPlatformEnabled(platform))
       throw new BadRequestError(serverMessage("This platform is not available for connection."));
     if (isExternalRestSession(session) && platform === "youtube") youtubeUnsupported();

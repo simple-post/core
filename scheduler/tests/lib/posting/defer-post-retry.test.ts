@@ -1,3 +1,4 @@
+import { postingLogger } from "@/lib/logger";
 import type { PostingResult } from "@/lib/posting";
 import { deferPostRetry, getDeferredAccountIds, mergeDeferredFailures } from "@/lib/posting/defer-post-retry";
 import { prisma } from "@/lib/prisma";
@@ -284,4 +285,97 @@ it("checks Threads first without replaying Instagram or an uncertain destination
   expect(next.scheduledFor).toEqual(new Date(due));
   expect(getDeferredAccountIds(next.errorDetails)).toEqual(new Set(["instagram"]));
   expect(mergeDeferredFailures(next.errorDetails, [{ ...timeout, success: true }])).toEqual([unknown]);
+});
+
+describe("Meta media download recovery", () => {
+  const provider = { code: -2, error_subcode: 2_207_003, is_transient: false };
+  const instagram = { ...instagramFailure, details: { phase: "create_media", httpStatus: 400, error: provider } };
+  const threads = {
+    ...instagram,
+    accountId: "th",
+    platform: "threads",
+    details: { stage: "create_child", httpStatus: 400, error: { ...provider, code: 1 } },
+  };
+  const report = { userId: "u", source: "scheduler" as const, accounts: [{ id: "th", username: "studio" }] };
+
+  it("retries only the failed destinations, preserves partial successes and stops after three retries", async () => {
+    const ok = { accountId: "published", platform: "facebook", success: true, postId: "live" };
+    const segments = { th: [{ index: 0, success: true, postId: "root" }] };
+    let previous: unknown;
+    const log = jest.spyOn(postingLogger, "error").mockImplementation(() => {});
+    try {
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        expect(
+          await deferPostRetry("p", [instagram, threads, ok], { published: ok }, segments, false, previous, { report }),
+        ).toBe(true);
+        const data = update.mock.calls.at(-1)![0].data;
+        expect(data).toMatchObject({
+          status: "scheduled",
+          scheduledFor: new Date(Date.now() + 60_000),
+          accountResults: { published: ok },
+          threadResults: segments,
+          errorDetails: { retryAccountIds: ["instagram", "th"], metaDownloadRetryCount: attempt },
+        });
+        expect(log.mock.invocationCallOrder.at(-1)).toBeGreaterThan(update.mock.invocationCallOrder.at(-1)!);
+        expect(log).toHaveBeenLastCalledWith(
+          expect.objectContaining({ accountHandle: "@studio", willRetry: true, providerCode: 2_207_003 }),
+          "Platform retry scheduled",
+        );
+        previous = data.errorDetails;
+      }
+      expect(await deferPostRetry("p", [threads], {}, segments, false, previous, { report })).toBe(false);
+      expect(update).toHaveBeenCalledTimes(3);
+      expect(log).toHaveBeenLastCalledWith(expect.objectContaining({ willRetry: false }), "Platform post failed");
+      expect(log).toHaveBeenCalledTimes(7);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("only queues the remaining account when Instagram succeeds", async () => {
+    const single = { ...threads, details: { ...threads.details, stage: "create_parent" } };
+    expect(
+      await deferPostRetry("p", [{ ...instagram, success: true }, single], {}, {}, false, {
+        metaDownloadRetryCount: 1,
+      }),
+    ).toBe(true);
+    expect(update.mock.calls[0][0].data.errorDetails).toMatchObject({
+      retryAccountIds: ["th"],
+      metaDownloadRetryCount: 2,
+    });
+  });
+
+  it.each([
+    { ...instagram, error: "PUBLISH_OUTCOME_UNKNOWN" },
+    {
+      ...instagram,
+      placementResults: [
+        { placement: "post" as const, success: false, error: "PREPARATION_ERROR" },
+        { placement: "story" as const, success: false, error: "PUBLISH_OUTCOME_UNKNOWN" },
+      ],
+    },
+    { ...instagram, details: { ...instagram.details, phase: "publish" } },
+    { ...instagram, details: { ...instagram.details, httpStatus: 403 } },
+    { ...instagram, details: { ...instagram.details, error: { ...provider, code: 190 } } },
+    { ...threads, details: { ...threads.details, stage: "publish" } },
+    { ...threads, details: { ...threads.details, stage: "wait_child" } },
+    { ...threads, details: { ...threads.details, error: { code: 1, message: "Timeout" } } },
+    { ...threads, platform: "facebook" },
+  ])("does not infer safety from a timeout or an unrelated response: %j", async (result) => {
+    expect(await deferPostRetry("p", [result], {}, {})).toBe(false);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("never announces a retry if persistence fails", async () => {
+    const log = jest.spyOn(postingLogger, "error").mockImplementation(() => {});
+    try {
+      update.mockRejectedValueOnce(new Error("queue unavailable"));
+      await expect(deferPostRetry("p", [instagram], {}, {}, false, undefined, { report })).rejects.toThrow(
+        "queue unavailable",
+      );
+      expect(log).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+    }
+  });
 });

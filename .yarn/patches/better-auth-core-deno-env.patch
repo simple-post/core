@@ -1,0 +1,9 @@
+diff --git a/dist/env/env-impl.mjs b/dist/env/env-impl.mjs
+--- a/dist/env/env-impl.mjs
++++ b/dist/env/env-impl.mjs
+@@ -4 +4 @@
+-const _getEnv = (useShim) => globalThis.process?.env || globalThis.Deno?.env.toObject() || globalThis.__env__ || (useShim ? _envShim : globalThis);
++const _getEnv = (useShim) => globalThis.process?.env || globalThis.Deno?.env?.toObject?.() || globalThis.__env__ || (useShim ? _envShim : globalThis);
+@@ -43 +43 @@
+-	if (isDeno()) return Deno.env.get(key) ?? fallback;
++	if (isDeno()) return globalThis.Deno?.env?.get?.(key) ?? fallback;

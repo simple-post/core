@@ -31,6 +31,7 @@ import { withAccountPublishSpan, withPostingBatch } from "@/lib/observability/te
 import { getPlatformAccountHandle } from "@/lib/posting/account-identity";
 import { recordRevokedMetaSession } from "@/lib/posting/credential-rejection";
 import { publishFingerprint, runDurablePublish } from "@/lib/posting/durable-publish";
+import { isMetaMediaRetry } from "@/lib/posting/meta-media-retry";
 import { pauseTikTokUploads, resumeTikTokUploads, pausedTikTokResults } from "@/lib/posting/tiktok-pause";
 import { reserveTikTokUploadInit } from "@/lib/posting/tiktok-rate-limit";
 import { tikTokCapCode } from "@/lib/posting/tiktok-recovery";
@@ -853,6 +854,8 @@ async function postToAccountsInternal(
           "Platform post succeeded",
         );
       } else if (result.platform !== "threads" || !getThreadsVideoProcessing(result.details)) {
+        // deferPostRetry reports these once it knows whether the retry was saved.
+        if (observability?.postId && isMetaMediaRetry(result)) return;
         const account = accounts.find((candidate) => candidate.id === result.accountId);
         log.error(
           {

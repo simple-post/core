@@ -1,6 +1,7 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { useBillingStatus } from "@/hooks/use-billing";
 import { useSession } from "@/lib/auth/auth-client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { ApiResponseError } from "@/lib/utils/api-response-error";
@@ -28,14 +29,20 @@ function useTimeZoneKey() {
 /** The timezone assistants use to read posting slots. The web app itself shows the browser's local time. */
 export function usePublishingTimeZone() {
   const key = useTimeZoneKey();
+  const { data: billing } = useBillingStatus();
   return useQuery({
     queryKey: key,
-    enabled: !!key[1],
+    enabled: !!key[1] && !!(billing?.active || billing?.selfHosted),
     staleTime: 5 * 60_000,
     retry: false,
     queryFn: async (): Promise<PublishingTimeZone> => {
       const response = await fetch(ENDPOINT, { cache: "no-store" });
-      if (!response.ok) throw new Error("Publishing timezone unavailable");
+      if (!response.ok)
+        throw new ApiResponseError(
+          await response.json().catch(() => null),
+          "Publishing timezone unavailable",
+          response.status,
+        );
       const { timeZone, timeZoneConfirmed } = await response.json();
       return { timeZone, timeZoneConfirmed };
     },

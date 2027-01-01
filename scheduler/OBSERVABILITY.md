@@ -113,6 +113,15 @@ budget. These failures occur before publication; generic preparation errors,
 credential failures and uncertain publish outcomes are not automatically replayed.
 Successful destinations and thread progress are preserved during retries.
 
+Instagram and Threads can return HTTP 400 with subcode `2207003` when fetching
+media for an unpublished container. SimplePost retries these specific download
+timeouts on the original post up to three times, at least one minute apart.
+The response must be an Instagram `create_media` failure with code -2 or a
+Threads `create_child` or `create_parent` failure with code 1. Never classify
+a timeout at the publish step as a safe retry. For Meta media failures,
+`retry.scheduled` becomes true only after the queue update succeeds. Use
+`post.id` and `account.id` to group attempts and check the final outcome.
+
 Trace export sanitizes span names, attributes, events, links and resources before
 OTLP/HTTP delivery. URL queries/fragments, Telegram bot-token paths, credential
 fields and SQL statements are redacted; timing, status and trace correlation are

@@ -70,6 +70,7 @@ jest.mock("@/lib/validation/sdk-validation", () => ({
 }));
 
 jest.mock("@simple-post/sdk", () => ({
+  getThreadsVideoProcessing: () => undefined,
   isThreadCapable: (platform: string) => ["x", "threads", "bluesky", "mastodon"].includes(platform),
   isRepostCapablePlatform: (platform: string) => ["x", "bluesky", "threads", "linkedin"].includes(platform),
   isQuoteCapablePlatform: (platform: string) => ["x", "bluesky", "threads", "linkedin"].includes(platform),
@@ -1570,6 +1571,51 @@ it("recovers stale pending first comments as failed", async () => {
       }),
       data: expect.objectContaining({
         firstCommentStatus: "failed",
+      }),
+    }),
+  );
+});
+
+it("resumes a Meta download timeout without reposting successful destinations or firing a failure webhook", async () => {
+  const post = duePost({
+    id: "meta-retry",
+    accounts: [
+      { id: "a1", platform: "facebook" },
+      { id: "a2", platform: "threads" },
+    ],
+  });
+  mockFindMany({ due: [post] });
+  postToAccountsMock.mockResolvedValueOnce([
+    ...successFor(["a1"], "facebook"),
+    {
+      accountId: "a2",
+      platform: "threads",
+      success: false,
+      error: "PREPARATION_ERROR",
+      details: {
+        stage: "create_child",
+        childIndex: 2,
+        httpStatus: 400,
+        error: { code: 1, error_subcode: 2_207_003, is_transient: false },
+      },
+    },
+  ]);
+  await dispatchDueScheduledPosts();
+  const saved = prismaMock.post.update.mock.calls.find(([query]) => query.data.status === "scheduled")![0].data;
+  expect(saved.errorDetails).toMatchObject({ retryAccountIds: ["a2"], metaDownloadRetryCount: 1 });
+  expect(dispatchPostWebhooks).not.toHaveBeenCalled();
+  mockFindMany({ due: [{ ...post, ...saved, scheduledFor: post.scheduledFor }] });
+  postToAccountsMock.mockResolvedValueOnce(successFor(["a2"], "threads"));
+  await dispatchDueScheduledPosts();
+  expect(postToAccountsMock.mock.calls[1][3]).toEqual(["a2"]);
+  expect(dispatchPostWebhooks).toHaveBeenCalledTimes(1);
+  expect(dispatchPostWebhooks).toHaveBeenCalledWith(
+    "user-1",
+    "post.published",
+    expect.objectContaining({
+      accountResults: expect.objectContaining({
+        a1: expect.objectContaining({ postId: "post-a1" }),
+        a2: expect.objectContaining({ postId: "post-a2" }),
       }),
     }),
   );

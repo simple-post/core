@@ -821,6 +821,27 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@better-auth/core@patch:@better-auth/core@npm%3A1.7.29#./.yarn/patches/better-auth-core-deno-env.patch::locator=%40simple-post%2Fcore%40workspace%3A.":
+  version: 1.7.29
+  resolution: "@better-auth/core@patch:@better-auth/core@npm%3A1.7.29#./.yarn/patches/better-auth-core-deno-env.patch::version=1.7.29&hash=991214&locator=%40simple-post%2Fcore%40workspace%3A."
+  dependencies:
+    "@standard-schema/spec": "npm:^1.1.0"
+    zod: "npm:^4.5.4"
+  peerDependencies:
+    "@better-auth/utils": ^0.4.2 || ^0.5.0
+    "@better-fetch/fetch": 1.3.3
+    "@opentelemetry/api": ^1.9.0
+    better-call: ~1.4.5
+    jose: ^6.1.0
+    kysely: ^0.28.5 || ^0.29.0
+    nanostores: ^1.0.1
+  peerDependenciesMeta:
+    "@opentelemetry/api":
+      optional: true
+  checksum: 10c0/db1b9388f82606bed9acf9cbb3e755489fc6197c93eef56b1c97c446dbc3c63bc43f272066ad9b4ac603f97e3f1c88ce77a8bb1a74c87b4ad00bb6150a016a85
+  languageName: node
+  linkType: hard
+
 "@better-auth/drizzle-adapter@npm:1.7.29":
   version: 1.7.29
   resolution: "@better-auth/drizzle-adapter@npm:1.7.29"

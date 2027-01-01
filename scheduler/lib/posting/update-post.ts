@@ -530,6 +530,8 @@ export async function executePostUpdate(
       accountResults,
       threadResultsByAccount,
       tiktokRetryApproved,
+      undefined,
+      { report: { userId, source: "api", accounts: validation.accounts } },
     );
     if (deferred) {
       // Retry confirmed processing failures and minute limits, preserving successful targets.

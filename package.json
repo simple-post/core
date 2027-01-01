@@ -40,6 +40,7 @@
     "test:error-reporting": "node --test tests/error-reporting.test.mjs"
   },
   "resolutions": {
+    "@better-auth/core@npm:1.7.29": "patch:@better-auth/core@npm%3A1.7.29#./.yarn/patches/better-auth-core-deno-env.patch",
     "postcss": "^8.5.16",
     "body-parser@npm:1.20.3": "1.20.9",
     "effect@npm:3.16.12": "3.22.5",

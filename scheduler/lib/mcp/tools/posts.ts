@@ -22,9 +22,9 @@ import {
   toBillingSocialAccounts,
 } from "@/lib/billing/subscriptions";
 import { PostsModel } from "@/lib/db";
+import { engagementPlatforms } from "@/lib/engagement";
 import { hasFeature, requireBigBang } from "@/lib/features";
 import { executeImmediateFirstComment } from "@/lib/first-comment/dispatch";
-import { engagementPlatforms } from "@/lib/engagement";
 import { buildPublishedFirstCommentState, normalizeFirstCommentSettings } from "@/lib/first-comment/settings";
 import type { AuthoredMessage } from "@/lib/i18n/server";
 import { authoredError, canonicalMessage, serverMessage, serverT } from "@/lib/i18n/server";
@@ -41,6 +41,7 @@ import { postToAccounts, getPostingSummary } from "@/lib/posting";
 import { toAccountResultsMap, videoPlacementsChanged } from "@/lib/posting/account-results";
 import { latestPublishTime } from "@/lib/posting/account-schedules";
 import { deferPostRetry } from "@/lib/posting/defer-post-retry";
+import { isMetaMediaRetry } from "@/lib/posting/meta-media-retry";
 import { disconnectedPublications } from "@/lib/posting/published-links";
 import { getCredentialIssuesForSchedule } from "@/lib/posting/schedule-credentials";
 import { scheduleTikTokRetry } from "@/lib/posting/schedule-tiktok-retry";
@@ -1656,7 +1657,19 @@ function mapPostingResultsForMcp(
             tool: "inspect_posts",
             instructions: "Inspect this post for the final outcome. The existing post is already queued.",
           }
-        : recoveryForResult(r, retryScheduled),
+        : retryScheduled && isMetaMediaRetry(r)
+          ? {
+              code: "meta_media_retry",
+              title: "Media retry scheduled",
+              message: "SimplePost will retry this destination automatically.",
+              state: "waiting",
+              automaticRetry: true,
+              canScheduleRetry: false,
+              actions: [],
+              tool: "inspect_posts",
+              instructions: "Inspect this post for the final outcome. Do not resubmit it.",
+            }
+          : recoveryForResult(r, retryScheduled),
     postUrl: r.postUrl,
     parentPostId: r.parentPostId,
     replyVerification: r.replyVerification,
@@ -1986,7 +1999,15 @@ export async function createPost(
       const hasThreadResults = Object.keys(threadResultsByAccount).length > 0;
       const accountResults = sanitizeForJson(toAccountResultsMap(results)) as AccountResultsMap;
 
-      const deferred = await deferPostRetry(post.id, results, accountResults, threadResultsByAccount);
+      const deferred = await deferPostRetry(
+        post.id,
+        results,
+        accountResults,
+        threadResultsByAccount,
+        false,
+        undefined,
+        { report: { userId, source: "mcp", accounts: validation.accounts } },
+      );
       if (deferred) {
         // The original record is queued; no failure webhook is emitted.
       } else if (summary.overallSuccess) {

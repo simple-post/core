@@ -160,6 +160,16 @@ describe("rejections from the refresh endpoint", () => {
   });
 
   it.each([
+    {
+      platform: "instagram",
+      status: 400,
+      body: {
+        error: {
+          code: 190,
+          message: "Error validating access token: Session key is malformed because of invalid user id.",
+        },
+      },
+    },
     { platform: "pinterest", status: 401, body: { message: "The authorization grant is invalid" } },
     { platform: "pinterest", status: 400, body: { message: "The authorization grant is invalid." } },
     {
@@ -207,6 +217,12 @@ describe("rejections from the refresh endpoint", () => {
       status: 400,
       body: { error: { code: 190, error_subcode: 463, message: "Error validating access token: Session has expired" } },
     },
+    {
+      platform: "instagram",
+      status: 400,
+      body: { error: { code: 190, is_transient: true, message: "Session key is malformed" } },
+    },
+    { platform: "instagram", status: 503, body: { error: { code: 190, message: "Session key is malformed" } } },
     { platform: "threads", status: 400, body: { error: { code: 190, message: "Try again" } } },
     {
       platform: "threads",

@@ -66,12 +66,42 @@ const accountOptions = {
   "facebook-1": { published: false as const },
 };
 
+const metaRetry = {
+  code: "meta_media_retry",
+  state: "waiting",
+  automaticRetry: true,
+  canScheduleRetry: false,
+  tool: "inspect_posts",
+  instructions: expect.stringContaining("Do not resubmit"),
+};
+
 it.each([
+  {
+    platform: "threads",
+    details: {
+      stage: "create_child",
+      childIndex: 2,
+      httpStatus: 400,
+      error: { code: 1, error_subcode: 2_207_003, is_transient: false },
+    },
+    counter: "metaDownloadRetryCount",
+    recovery: metaRetry,
+  },
+  {
+    platform: "instagram",
+    details: {
+      phase: "create_media",
+      httpStatus: 400,
+      error: { code: -2, error_subcode: 2_207_003, is_transient: false },
+    },
+    counter: "metaDownloadRetryCount",
+    recovery: metaRetry,
+  },
   {
     platform: "instagram",
     details: { phase: "processing", statusCode: "ERROR", containerId: "failed-container" },
     counter: "instagramProcessingRetryCount",
-    recovery: undefined,
+    recovery: metaRetry,
   },
   {
     platform: "tiktok",
@@ -85,7 +115,7 @@ it.each([
     },
   },
 ])(
-  "queues an immediate $platform media failure and returns the original scheduled post",
+  "queues an immediate $platform media failure ($counter) and returns the original scheduled post",
   async ({ platform, details, counter, recovery }) => {
     jest.mocked(getPostingSummary).mockReturnValueOnce({ overallSuccess: false, successCount: 0, failureCount: 1 });
     const accountId = `${platform}-1`;

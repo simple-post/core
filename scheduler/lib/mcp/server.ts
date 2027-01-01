@@ -1401,6 +1401,9 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
         // A draft is always saved, so the blockers have to be said out loud
         // here — over MCP this text is the only thing the user ever sees.
         const blockerCount = result.validation && !result.validation.isValid ? result.validation.summary.errorCount : 0;
+        const queuedMessage = result.postingResults.some((entry) => entry.recovery?.code === "rate_limit_exceeded")
+          ? "Queued for TikTok's request limit."
+          : "Your post is saved.";
         const summaryText =
           mcpUiTranslation().locale === "en"
             ? result.post.status === "draft"
@@ -1411,7 +1414,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
                 }.\n\n${formatPostContent(input.message, input.thread, input.accountOverrides)}`
               : result.post.status === "scheduled"
                 ? result.postingMode === "now"
-                  ? `Queued for TikTok's request limit. Another attempt is scheduled automatically for ${formatDateTime(result.post.scheduledFor ?? "")}. You do not need to resubmit the post.\n\n${formatPostContent(input.message, input.thread, input.accountOverrides)}`
+                  ? `${queuedMessage} SimplePost will retry the waiting destinations on or after ${formatDateTime(result.post.scheduledFor ?? "")}. You do not need to resubmit the post.\n\n${formatPostContent(input.message, input.thread, input.accountOverrides)}`
                   : result.post.accountSchedules?.length
                     ? `Scheduled one post (ID ${result.post.id}) for ${plural(
                         result.summary.scheduledCount,

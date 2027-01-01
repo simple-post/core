@@ -22,9 +22,9 @@ import {
   toBillingSocialAccounts,
 } from "@/lib/billing/subscriptions";
 import { PostsModel } from "@/lib/db";
+import { engagementPlatforms } from "@/lib/engagement";
 import { hasFeature, requireBigBang } from "@/lib/features";
 import { executeImmediateFirstComment } from "@/lib/first-comment/dispatch";
-import { engagementPlatforms } from "@/lib/engagement";
 import { buildPublishedFirstCommentState, normalizeFirstCommentSettings } from "@/lib/first-comment/settings";
 import type { AuthoredMessage } from "@/lib/i18n/server";
 import { authoredError, canonicalMessage, serverMessage, serverT } from "@/lib/i18n/server";
@@ -41,6 +41,7 @@ import { postToAccounts, getPostingSummary } from "@/lib/posting";
 import { toAccountResultsMap, videoPlacementsChanged } from "@/lib/posting/account-results";
 import { latestPublishTime } from "@/lib/posting/account-schedules";
 import { deferPostRetry } from "@/lib/posting/defer-post-retry";
+import { isMetaMediaRetry } from "@/lib/posting/meta-media-retry";
 import { disconnectedPublications } from "@/lib/posting/published-links";
 import { getCredentialIssuesForSchedule } from "@/lib/posting/schedule-credentials";
 import { scheduleTikTokRetry } from "@/lib/posting/schedule-tiktok-retry";
@@ -903,8 +904,12 @@ function validationFailureError(
   message: AuthoredMessage,
   canOfferImageFitting: boolean,
   logContext: { accountIds: string[]; platforms: string[] },
+  threadsTextTooLong: boolean,
 ): McpToolError {
   return new McpToolError({
+    suggestion: threadsTextTooLong
+      ? "Propose a shorter Threads version. Ask for approval before saving and preserve all existing entries for other destinations when replacing accountOverrides."
+      : undefined,
     code: canOfferImageFitting ? "POST_IMAGE_FIT_AVAILABLE" : "POST_VALIDATION_FAILED",
     message: canOfferImageFitting
       ? serverMessage("{{message}} {{help}}", { message, help: serverMessage(IMAGE_FIT_HELP) })
@@ -1445,13 +1450,17 @@ export async function updateScheduledPost(
   // Drafts save unconditionally here too; the returned `validation` is what
   // tells the user the draft is not publishable yet.
   if (targetPostingMode === "schedule" && !validation.isValid) {
-    const errorMessages = joinedValidationMessages(validation.accounts.flatMap((account) => account.errors));
+    const errors = validation.accounts.flatMap((account) => account.errors);
+    const errorMessages = joinedValidationMessages(errors);
     throw validationFailureError(
       serverMessage("Couldn't save these changes because the scheduled post would be invalid: {{errors}}", {
         errors: errorMessages,
       }),
       validation.imageFitHelp !== undefined,
       { accountIds, platforms: validation.platforms },
+      validation.accounts.some(
+        (account) => account.platform === "threads" && account.errors.some((issue) => issue.code === "text_too_long"),
+      ),
     );
   }
 
@@ -1656,7 +1665,19 @@ function mapPostingResultsForMcp(
             tool: "inspect_posts",
             instructions: "Inspect this post for the final outcome. The existing post is already queued.",
           }
-        : recoveryForResult(r, retryScheduled),
+        : retryScheduled && isMetaMediaRetry(r)
+          ? {
+              code: "meta_media_retry",
+              title: "Media retry scheduled",
+              message: "SimplePost will retry this destination automatically.",
+              state: "waiting",
+              automaticRetry: true,
+              canScheduleRetry: false,
+              actions: [],
+              tool: "inspect_posts",
+              instructions: "Inspect this post for the final outcome. Do not resubmit it.",
+            }
+          : recoveryForResult(r, retryScheduled),
     postUrl: r.postUrl,
     parentPostId: r.parentPostId,
     replyVerification: r.replyVerification,
@@ -1852,6 +1873,7 @@ export async function createPost(
           }),
       canOfferImageFitting,
       { accountIds: input.accountIds, platforms: validation.platforms },
+      validation.summary.errors.some((issue) => issue.platform === "threads" && issue.code === "text_too_long"),
     );
   }
 
@@ -1986,7 +2008,15 @@ export async function createPost(
       const hasThreadResults = Object.keys(threadResultsByAccount).length > 0;
       const accountResults = sanitizeForJson(toAccountResultsMap(results)) as AccountResultsMap;
 
-      const deferred = await deferPostRetry(post.id, results, accountResults, threadResultsByAccount);
+      const deferred = await deferPostRetry(
+        post.id,
+        results,
+        accountResults,
+        threadResultsByAccount,
+        false,
+        undefined,
+        { report: { userId, source: "mcp", accounts: validation.accounts } },
+      );
       if (deferred) {
         // The original record is queued; no failure webhook is emitted.
       } else if (summary.overallSuccess) {

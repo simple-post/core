@@ -1122,7 +1122,10 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
         threadResultsByAccount,
         post.tiktokRetryApproved ?? false,
         post.errorDetails,
-        staggered ? { trackRetryAccounts: true, notLaterThan: nextAt, carriedRetries: carried } : undefined,
+        {
+          report: { userId: post.userId, userEmail: post.user?.email, source: "scheduler", accounts: post.accounts },
+          ...(staggered && { trackRetryAccounts: true, notLaterThan: nextAt, carriedRetries: carried }),
+        },
       )
     )
       return { postId: post.id, success: false, status: "scheduled" };

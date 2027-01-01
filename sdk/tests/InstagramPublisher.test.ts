@@ -1160,6 +1160,29 @@ describe("InstagramPublisher", () => {
       }
     });
 
+    it("identifies which media download timed out before publication", async () => {
+      const error = { code: -2, error_subcode: 2_207_003, is_transient: false, message: "Timeout" };
+      mockAxiosInstance.post
+        .mockResolvedValueOnce({ data: { id: "first" } })
+        .mockRejectedValueOnce({ response: { status: 400, data: { error } } });
+      mockAxiosInstance.get.mockResolvedValue({ data: { status_code: "FINISHED" } });
+      const result = await publisher.post(
+        {
+          media: [
+            { type: "image", url: "https://cdn.example.com/one.jpg" },
+            { type: "image", url: "https://cdn.example.com/two.jpg" },
+          ],
+        },
+        options,
+      );
+      expect(result).toMatchObject({
+        error: PostErrorType.PREPARATION_ERROR,
+        message: expect.stringContaining("timed out downloading media item 2"),
+        details: { phase: "create_media", mediaIndex: 1, httpStatus: 400, error },
+      });
+      expect(mockAxiosInstance.post).toHaveBeenCalledTimes(2);
+    });
+
     it("sanitizes container creation diagnostics", async () => {
       mockAxiosInstance.post.mockRejectedValueOnce({
         message: "request https://graph.instagram.com/v25.0/media?access_token=DO_NOT_STORE failed",
@@ -1186,6 +1209,7 @@ describe("InstagramPublisher", () => {
         message: "Failed to create media object: Unsupported video format. See [redacted URL] for details.",
         details: {
           phase: "create_media",
+          mediaIndex: 0,
           httpStatus: 400,
           networkCode: "ERR_BAD_REQUEST",
           error: {

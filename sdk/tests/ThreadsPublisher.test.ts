@@ -289,6 +289,26 @@ describe("ThreadsPublisher", () => {
       },
     );
 
+    it("explains the media download timeout hidden behind a generic Threads response", async () => {
+      const error = { code: 1, error_subcode: 2_207_003, is_transient: false, message: "An unknown error occurred" };
+      mockAxiosInstance.get.mockResolvedValue({ data: { id: "user_123", status: "FINISHED" } });
+      mockAxiosInstance.post
+        .mockResolvedValueOnce({ data: { id: "first" } })
+        .mockRejectedValueOnce({ response: { status: 400, data: { error } } });
+      const result = await publisher.post({
+        media: [
+          { type: "image", url: "https://cdn.example.com/one.jpg" },
+          { type: "image", url: "https://cdn.example.com/two.jpg" },
+        ],
+      });
+      expect(result).toMatchObject({
+        error: PostErrorType.PREPARATION_ERROR,
+        message: "Threads timed out downloading media item 2.",
+        details: { stage: "create_child", childIndex: 1, httpStatus: 400, error },
+      });
+      expect(mockAxiosInstance.post).toHaveBeenCalledTimes(2);
+    });
+
     it("preserves a thrown PostError's type and useful details while sanitizing context", async () => {
       mockSuccessfulGetSequence();
       const original = new PostError(PostErrorType.API_ERROR, "Invalid parameter", {

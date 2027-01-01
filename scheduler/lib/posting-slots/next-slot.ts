@@ -225,7 +225,7 @@ export async function computeNextSlotTimes(input: ComputeNextSlotInput): Promise
     );
     if (!effective || free.length === 0) {
       throw new ValidationError(
-        { accountId },
+        { accountId, reason: "NO_FREE_POSTING_SLOT" },
         serverMessage(
           "No free posting slot for {{account}} in the next {{days}} days. Add posting slots in Settings.",
           {

@@ -1,10 +1,10 @@
-import { appSettings } from "@/lib/config/runtime";
 import crypto from "node:crypto";
 
 import { derToRaw, getMetaCredentialRejection, isMetaCredentialPlatform } from "@simple-post/sdk";
 import { displayMessage, withDisplayMessage, type DisplayMessage } from "@simple-post/sdk/validation";
 
 import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
+import { appSettings } from "@/lib/config/runtime";
 import { createLogger, serializeError } from "@/lib/logger";
 import { addBlueskyClientAuthentication, getBlueskyClientId, getBlueskyOAuthIssuer } from "@/lib/oauth/bluesky-client";
 import {
@@ -577,6 +577,13 @@ function rejectedRenewalCredential(platform: string, status: number, data: Recor
   if (platform === "pinterest") {
     const { message } = providerErrorDetails(data);
     return !!message && /^the authorization grant is invalid\.?$/i.test(message.trim());
+  }
+  // Instagram can reject a malformed session without a revocation subcode.
+  // Normal expiry and generic OAuth errors can still recover.
+  if (platform === "instagram") {
+    return (
+      error.code === 190 && typeof error.message === "string" && /\bsession key is malformed\b/i.test(error.message)
+    );
   }
   // Threads renews with the access token itself, unlike a provider with
   // a separate refresh token. Code 190 alone is too broad.

@@ -6,6 +6,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { TikTokRecoveryNotice, retryScheduleTimes } from "@/components/tiktok-recovery-notice";
 import type { SocialPost } from "@/types";
 
+jest.mock("@/lib/auth/auth-client", () => ({ useSession: () => ({ refetch: jest.fn() }) }));
+
 function post(status = "failed", code = "spam_risk_too_many_pending_share"): SocialPost {
   return {
     id: "post",

@@ -700,10 +700,19 @@ export class ThreadsPublisher extends Publisher {
         ? safeDetails.map((item) => addContext(item))
         : addContext(safeDetails);
       const providerError = err?.response?.data?.error;
-      const providerMessage =
-        providerError?.error_subcode === 4_279_111
-          ? `Threads allows up to ${THREADS_MAX_UNIQUE_LINKS} unique links per post. Remove links or move them to a reply.`
-          : `Failed to post to Threads: ${providerError?.message || err?.message || "Unknown error"}`;
+      let providerMessage = `Failed to post to Threads: ${providerError?.message || err?.message || "Unknown error"}`;
+      if (providerError?.error_subcode === 4_279_111) {
+        providerMessage = `Threads allows up to ${THREADS_MAX_UNIQUE_LINKS} unique links per post. Remove links or move them to a reply.`;
+      } else if (
+        providerError?.code === 1 &&
+        providerError.error_subcode === 2_207_003 &&
+        (context.stage === "create_child" || context.stage === "create_parent")
+      ) {
+        providerMessage =
+          context.childIndex === undefined
+            ? "Threads timed out downloading the media."
+            : `Threads timed out downloading media item ${context.childIndex + 1}.`;
+      }
       const message = failure instanceof PostError ? failure.message : providerMessage;
       // Until threads_publish has been sent nothing can have been published, so
       // an unclassified failure (including an API_ERROR wrapped by a helper such

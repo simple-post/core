@@ -117,6 +117,38 @@ it("reports a Post Now minute limit as queued, with no instruction to resubmit",
   expect(content[0].text).not.toContain("1 account failed");
 });
 
+it("explains automatic Instagram recovery without mentioning TikTok or asking for a second submission", async () => {
+  const base = result({ status: "scheduled", postingMode: "now" });
+  jest.mocked(createPost).mockResolvedValue({
+    ...base,
+    post: { ...base.post, scheduledFor: "2099-01-01T10:01:00Z" },
+    postingResults: [
+      {
+        accountId: "ig-1",
+        platform: "instagram",
+        success: false,
+        error: "PREPARATION_ERROR",
+        recovery: {
+          code: "meta_media_retry",
+          title: "Media retry scheduled",
+          message: "Waiting",
+          state: "waiting",
+          automaticRetry: true,
+          canScheduleRetry: false,
+          actions: [],
+          tool: "inspect_posts",
+          instructions: "Inspect this post.",
+        },
+      },
+    ],
+    summary: { ...base.summary, overallSuccess: false, failureCount: 1, scheduledCount: 1 },
+  });
+  const { content } = await createPostHandler()({ ...input, postingMode: "now" });
+  expect(content[0].text).toContain("queued for automatic retry");
+  expect(content[0].text).toContain("You do not need to resubmit");
+  expect(content[0].text).not.toContain("TikTok");
+});
+
 it("tells the user a saved draft cannot be published, and why", async () => {
   jest.mocked(createPost).mockResolvedValue(
     result({

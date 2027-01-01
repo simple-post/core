@@ -57,7 +57,8 @@ test.beforeAll(async () => {
             "@/components/billing/subscription-gate": "export const SubscriptionGate = ({children}) => children;",
             "@/hooks/use-features":
               "export const useFeatures = () => ({hasFeature: (flag) => flag === 'POST_ANALYTICS' && new URLSearchParams(location.search).has('pilot'), isPending: false});",
-            "@/hooks/use-billing": "export const useWorkspaceReadOnly = () => false;",
+            "@/hooks/use-billing":
+              "export const useWorkspaceReadOnly = () => false; export const useBillingStatus = () => ({data:{active:true}});",
             "@/components/create-post-webmcp": "export const WebMcpProvider = ({children}) => children;",
             "@/components/schedule-calendar-context":
               "export const ScheduleCalendarProvider = ({children}) => children;",
@@ -87,6 +88,8 @@ async function install(page: Page, handoffStatus = 200, reconnect = false) {
     const url = new URL(route.request().url());
     if (url.pathname === "/bundle.css") return route.fulfill({ contentType: "text/css", body: styles });
     if (url.pathname === "/bundle.js") return route.fulfill({ contentType: "text/javascript", body: bundle });
+    if (url.pathname === "/api/v1/publishing-preferences")
+      return route.fulfill({ json: { timeZone: "UTC", timeZoneConfirmed: true } });
     if (url.pathname === "/api/v1/accounts") {
       return route.fulfill({
         json: {

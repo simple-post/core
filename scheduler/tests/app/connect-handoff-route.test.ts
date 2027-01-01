@@ -75,3 +75,11 @@ it("rejects unavailable, unknown, and unconfigured providers", async () => {
   jest.mocked(getPlatformOAuthConfig).mockReturnValueOnce(undefined);
   expect(await responseStatus(request("x"))).toBe(400);
 });
+
+it("does not record a failed connection when the browser closes during the request", async () => {
+  const req = request("x");
+  jest.spyOn(req, "json").mockRejectedValueOnce(Object.assign(new Error("aborted"), { code: "ECONNRESET" }));
+  expect(await responseStatus(req)).toBe(499);
+  expect(recordFunnelEvent).not.toHaveBeenCalled();
+  expect(getPlatformOAuthConfig).not.toHaveBeenCalled();
+});

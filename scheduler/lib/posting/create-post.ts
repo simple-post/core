@@ -432,7 +432,15 @@ export async function createPost(
         const accountResults = sanitizeForJson(toAccountResultsMap(results)) as AccountResultsMap;
 
         // Update post status based on results
-        const deferred = await deferPostRetry(post.id, results, accountResults, threadResultsByAccount);
+        const deferred = await deferPostRetry(
+          post.id,
+          results,
+          accountResults,
+          threadResultsByAccount,
+          false,
+          undefined,
+          { report: { userId, source: "api", accounts: validation.accounts } },
+        );
         if (deferred) {
           postStateSaved = true;
           // Keep the original queued for a safe retry, preserving successful targets.
